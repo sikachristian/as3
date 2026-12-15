@@ -220,3 +220,5 @@ For an uncompressed XFL project, choose Open XFL folder and select the directory
 ## Filter stacks
 
 Choose an Effect in Properties, then Add effect. Select a numbered filter to edit it. Choose None to remove it. Earlier and Later change the rendering order. Alt or Option toggles the other filters and Control toggles the entire stack. Copy effect or Copy all effects, then select a destination and use Paste effects to append independent copies.
+
+Expand Filter presets to save the complete stack. Applying a preset replaces the destination stack and supports Undo. Save, rename, import and delete operate on the browser's local library across projects. Export XML produces a StudioPreset file for sharing with another Studio installation.

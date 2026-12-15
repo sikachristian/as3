@@ -99,6 +99,54 @@ export async function checkEffects(page, upload, click, download) {
   assert.equal(await style(), "none");
   await click("undo");
   assert.match(await style(), /^blur.*brightness/);
+  const panel = page.locator('details[aria-label="Filter presets"]');
+  const preset = (label) =>
+    panel.getByRole("button", { name: label, exact: true });
+  const title = panel.getByLabel("Filter preset name");
+  await panel.locator("summary").click();
+  await preset("Save preset").click();
+  await page.getByText("Choose a unique preset name.").waitFor();
+  await title.fill("Ink <1>");
+  await preset("Save preset").click();
+  await title.fill("Ink & shadow");
+  await preset("Rename preset").click();
+  const pending = page.waitForEvent("download");
+  await preset("Export XML").click();
+  const archive = await pending;
+  await preset("Delete preset").click();
+  assert.ok(await preset("Apply preset").isDisabled());
+  const importPreset = async (data) => {
+    const pending = page.waitForEvent("filechooser");
+    await preset("Import XML").click();
+    await (await pending).setFiles(data);
+  };
+  for (const text of [
+    "a".repeat(262145),
+    "<wrong/>",
+    '<StudioPreset type="Filter" name="x">[{"type":"blur","color":"#111111"}]</StudioPreset>',
+  ]) {
+    await importPreset({
+      name: "broken.xml",
+      mimeType: "text/xml",
+      buffer: Buffer.from(text),
+    });
+    await page.getByText("Invalid Filter preset XML.").waitFor();
+  }
+  await importPreset(await archive.path());
+  await panel
+    .getByRole("option", { name: "Ink & shadow" })
+    .waitFor({ state: "attached" });
+  await title.fill("Second");
+  await preset("Save preset").click();
+  await panel.locator("select").selectOption("Ink & shadow");
+  assert.equal(await title.inputValue(), "Ink & shadow");
+  await button("Disable all effects");
+  await panel.locator("summary").click();
+  await preset("Apply preset").click();
+  assert.match(await style(), /^blur.*brightness/);
+  await click("undo");
+  assert.equal(await style(), "none");
+  await click("redo");
   const saved = await download("save");
   await click("projects");
   await page.setInputFiles("#file", await saved.path());
