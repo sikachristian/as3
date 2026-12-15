@@ -168,7 +168,7 @@ function rigScript(prefix, handles) {
 import flash.display.MovieClip;
 function ${prefix}Grab(e:MouseEvent):void {
   var handle:MovieClip = e.currentTarget as MovieClip;
-  handle.startDrag(true);
+  handle.startDrag(false);
   stage.addEventListener(MouseEvent.MOUSE_UP,${prefix}Release);
 }
 function ${prefix}Release(e:MouseEvent):void {

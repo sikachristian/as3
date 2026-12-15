@@ -172,6 +172,22 @@ export async function editor(origin, map) {
     );
     assert.equal(await page.getByLabel("IK target").inputValue(), "leftHand");
     assert.equal(await page.getByLabel("Upper length").inputValue(), "64");
+    await click("test");
+    await bones.waitFor({ timeout: 15000 });
+    const sampleHand = (x, y) =>
+      bones.evaluate(
+        (c, [x, y]) =>
+          Array.from(c.getContext("2d").getImageData(x, y, 1, 1).data),
+        [x, y],
+      );
+    const handColor = await sampleHand(120, 245);
+    assert.notDeepEqual(handColor, await sampleHand(216, 184));
+    await atJoint(120, 245);
+    await page.mouse.down();
+    await atJoint(220, 160);
+    await page.mouse.up();
+    assert.deepEqual(await sampleHand(216, 184), handColor);
+    await page.click("#movie [data-close]");
     await click("undo");
     await page.click('[title="leftUpperArm · 1"]');
     assert.equal(await page.getByLabel("Lower bone").inputValue(), "");
