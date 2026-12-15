@@ -12,7 +12,7 @@ function encode(bytes) {
   return btoa(binary);
 }
 // Inspect the frame header before submitting compressed images to the browser.
-function jpegSize(raw, view) {
+export function jpegSize(raw, view) {
   for (let i = 2; i + 9 < raw.length;) {
     check(raw[i] === 255);
     const marker = raw[i + 1],

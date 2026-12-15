@@ -171,6 +171,11 @@ export function writeXfl(doc, pose, matrix, scenes) {
 // Keep optional audio separate from the XML and PNG budget. A long
 // recording should leave a usable project with an unresolved Library item.
 const audioLimit = 8000000;
+const videoLimit = 64 * 1024 * 1024;
+const videoMember = /^LIBRARY\/.*\.(mp4|webm)$/i;
+const imageMember = /^LIBRARY\/.*\.(png|jpe?g|gif)$/i;
+// Index possible sound caches without inflating unrelated binary artwork.
+const cacheMember = /^bin\/[^/\\]+\.dat$/i;
 const audioMember = /^LIBRARY\/.*\.(wav|mp3)$/i;
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let bit = 0; bit < 8; bit++)
@@ -194,21 +199,37 @@ function parseMember(bytes) {
 }
 export async function readFolder(files, main) {
   const docs = new Map();
-  let total = 0, audioBytes = 0;
+  let total = 0, audioBytes = 0, videoBytes = 0;
   for (const file of files) {
     const path = file.webkitRelativePath.split("/").slice(1).join("/");
+    if (cacheMember.test(path)) {
+      const data = docs.soundData ??= new Map();
+      if (data.size < 512) data.set(path, {
+        size: file.size,
+        read: async () => new Uint8Array(await file.arrayBuffer()),
+      });
+      continue;
+    }
+    const image = imageMember.test(path);
     const sound = audioMember.test(path);
-    if (!sound && path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
+    const video = videoMember.test(path);
+    if (!image && !sound && !video && path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
       continue;
     if (sound) {
       if (audioBytes + file.size > audioLimit) continue;
       audioBytes += file.size;
+    } else if (video) {
+      if (videoBytes + file.size > videoLimit) continue;
+      videoBytes += file.size;
     } else total += file.size;
-    supported(total <= 8000000 && docs.size + (docs.audio?.size ?? 0) < 512);
+    supported(total <= 8000000 && docs.size + (docs.images?.size ?? 0) + (docs.audio?.size ?? 0) + (docs.video?.size ?? 0) < 512);
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (sound) (docs.audio ??= new Map()).set(path, bytes);
+    else if (image) (docs.images ??= new Map()).set(path, bytes);
+    else if (video) (docs.video ??= new Map()).set(path, bytes);
     else docs.set(path, parseMember(bytes));
   }
+  docs.soundBudget = audioLimit - audioBytes;
   return project(docs, files[0].webkitRelativePath.split("/")[0], main);
 }
 async function unpack(file) {
@@ -222,6 +243,7 @@ async function unpack(file) {
   const docs = new Map();
   let offset = long(end + 16),
     audioBytes = 0,
+    videoBytes = 0,
     total = 0;
   for (let n = 0; n < word(end + 10); n++) {
     supported(long(offset) === 0x02014b50);
@@ -234,40 +256,48 @@ async function unpack(file) {
       buf.slice(offset + 46, offset + 46 + word(offset + 28)),
     );
     offset += 46 + word(offset + 28) + word(offset + 30) + word(offset + 32);
-    const png = /^LIBRARY\/.*\.png$/i.test(name);
+    async function read() {
+      supported(long(local) === 0x04034b50 && [0, 8].includes(method));
+      const start = local + 30 + word(local + 26) + word(local + 28);
+      let stream = file.slice(start, start + length).stream();
+      if (method === 8)
+        stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
+      const bytes = new Uint8Array(size);
+      let i = 0;
+      for await (const chunk of stream) {
+        supported(i + chunk.length <= size);
+        bytes.set(chunk, i);
+        i += chunk.length;
+      }
+      supported(i === size && checksum(bytes) === expected);
+      return bytes;
+    }
+    if (cacheMember.test(name)) {
+      (docs.soundData ??= new Map()).set(name, { size, read });
+      continue;
+    }
+    const image = imageMember.test(name);
     const sound = audioMember.test(name);
-    if (!png && !sound && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
+    const video = videoMember.test(name);
+    if (!image && !sound && !video && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
       continue;
     if (sound) {
       if (audioBytes + size > audioLimit) continue;
       audioBytes += size;
+    } else if (video) {
+      if (videoBytes + size > videoLimit) continue;
+      videoBytes += size;
     } else total += size;
-    supported(
-      long(local) === 0x04034b50 &&
-        [0, 8].includes(method) &&
-        total <= 8000000 &&
-        !docs.has(name),
-    );
-    const start = local + 30 + word(local + 26) + word(local + 28);
-    let stream = file.slice(start, start + length).stream();
-    if (method === 8)
-      stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
-    const bytes = new Uint8Array(size);
-    let i = 0;
-    for await (const chunk of stream) {
-      supported(i + chunk.length <= size);
-      bytes.set(chunk, i);
-      i += chunk.length;
-    }
-    supported(i === size && checksum(bytes) === expected);
+    supported(total <= 8000000 && !docs.has(name));
+    const bytes = await read();
     // FLA ZIPs can contain directory entries, publish settings and fonts.
     // Only project XML is input to the artwork importer.
     if (sound) (docs.audio ??= new Map()).set(name, bytes);
-    else if (png) {
-      docs.png ??= new Map();
-      docs.png.set(name, bytes);
-    } else docs.set(name, parseMember(bytes));
+    else if (image) (docs.images ??= new Map()).set(name, bytes);
+    else if (video) (docs.video ??= new Map()).set(name, bytes);
+    else docs.set(name, parseMember(bytes));
   }
+  docs.soundBudget = audioLimit - audioBytes;
   return docs;
 }
 function num(el, name, fallback = 0) {
@@ -298,7 +328,7 @@ function project(docs, name, main) {
   );
   if (
     [...docs.values()].some((xml) =>
-      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
+      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,DOMVideoInstance,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],DOMFrame[tweenType=shape][duration],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
     )
   ) {
     return import("./xfl-timeline.js").then(({ timelineProject }) =>

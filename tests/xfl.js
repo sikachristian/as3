@@ -72,15 +72,15 @@ export function pack(records) {
   const locals = [],
     directory = [];
   let offset = 0;
-  for (const [name, source] of records) {
+  for (const [name, source, stored = false] of records) {
     const file = Buffer.from(name),
       bytes = Buffer.from(source),
-      compressed = deflateRawSync(bytes);
+      compressed = stored ? bytes : deflateRawSync(bytes);
     const local = Buffer.alloc(30),
       central = Buffer.alloc(46);
     local.writeUInt32LE(0x04034b50);
     local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(stored ? 0 : 8, 8);
     local.writeUInt32LE(crc32(bytes), 14);
     local.writeUInt32LE(compressed.length, 18);
     local.writeUInt32LE(bytes.length, 22);

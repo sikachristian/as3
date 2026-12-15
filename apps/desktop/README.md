@@ -644,3 +644,10 @@ Instance effects import in stack order. Studio reads blur, glow, drop shadow, be
 ZIP-based FLA and unpacked XFL projects can carry local WAV and MP3 Library members. Studio imports up to 8 MB of those files in total. The main timeline and symbol timelines recover Event, Start, Stop and Stream cues, repeat counts up to 99, continuous loops, trims and stereo envelopes. Missing, oversized or undecodable assets remain references. Studio does not follow file paths or URLs outside the project. Saving a Studio project retains its recovered sounds. The XFL writer does not export them.
 
 Classic motion spans recover fractional project frame rates, acceleration and directed turns. The last drawn pose in an exposure is interpolated up to the next key. Custom easing and Motion XML still require review.
+
+### Recover XFL media and shape animation
+
+- Local JPEG, PNG and GIF artwork can be recovered from the Library in either an archive or a project folder. GIF artwork uses its first frame. Images are limited to 8,192 pixels per side and 32 megapixels in total.
+- Timeline video can use local MP4 or WebM members. FFmpeg samples them at the project frame rate. Sound cues import separately. Studio limits this recovery to 16 sources, 64 MiB of input and 32 MiB of encoded frame data across 128 megapixels. Missing or undecodable media produce import warnings.
+- When an original sound is missing, Studio checks the referenced binary cache. Supported layouts include 16-bit mono or stereo PCM marked 44 kHz and MP3 with a matching low-rate preview. The PCM metadata can disagree with the original recording. Check pitch, duration and sync against a reference.
+- A shape tween between single closed, solid, opaque fills with up to 96 vertices becomes an editable contour animation. Studio preserves corners and interpolates color and geometry. Complex fills and multiple contours remain separate keyframes. Compare correspondence and timing before final export.

@@ -1,3 +1,4 @@
+import { jpegSize } from "./binary-bitmap.js";
 import { readEffects } from "./effects.js";
 // Timeline-oriented XFL import. XML is only used as data. Embedded scripts
 // are kept outside the compiler inputs, along with their original locations.
@@ -104,6 +105,95 @@ function box() {
     },
   };
 }
+// A shape span joins independent drawings, not Library instances. Retain the
+// source polygon's vertices when possible by splitting its longest edges.
+function silhouette(d) {
+  if (d.art.length !== 1 || d.gradient) return;
+  const [kind, , , paths, , fill] = d.art[0];
+  if (kind !== "paint" || paths.length !== 1 || fill.length !== 7) return;
+  const polygon = paths[0];
+  if (polygon[0].join() !== polygon.at(-1).join() || polygon.length > 97) return;
+  const points = polygon.slice(0, -1).map(([x, y]) => [x - d.left, y - d.top]);
+  const lengths = points.map(([x, y], i) => {
+    const [u, v] = points[(i + 1) % points.length];
+    return Math.hypot(x-u, y-v);
+  });
+  // Reserve a sample for every corner. Apportion the remaining samples by
+  // edge length so two adjacent edges share exactly one corner sample.
+  const perimeter = lengths.reduce((sum, n) => sum + n, 0);
+  if (!perimeter) return;
+  let distance = 0, used = 0;
+  const sampled = [];
+  for (const [i, [x, y]] of points.entries()) {
+    const [u, v] = points[(i + 1) % points.length];
+    distance += lengths[i];
+    const extras = Math.round(distance / perimeter * (96 - points.length));
+    const count = 1 + extras - used;
+    used = extras;
+    for (let j = 0; j < count; j++)
+      sampled.push([x + (u-x)*j/count, y + (v-y)*j/count]);
+  }
+  return { kind: "custom", fill, points: sampled };
+}
+
+function rebase(p, v) {
+  const angle = (p.rotation * Math.PI) / 180,
+    dx = (v.left + (p.shearX ?? 0) * v.top) * p.scaleX,
+    dy = v.top * p.scaleY;
+  p.x += dx * Math.cos(angle) - dy * Math.sin(angle);
+  p.y += dx * Math.sin(angle) + dy * Math.cos(angle);
+}
+
+function shapeSpans(frames, children, symbols, num, warnings) {
+  const byStart = new Map(children.map(p => [p.show[0], p]));
+  const removed = new Set();
+  for (const [i, frame] of frames.entries()) {
+    if (frame.getAttribute("tweenType") !== "shape") continue;
+    const start = num(frame, "index") + 1, end = start + num(frame, "duration", 1);
+    const p = byStart.get(start), q = byStart.get(end);
+    const single = f => f?.querySelector("elements")?.children.length === 1 &&
+      f.querySelector("elements").firstElementChild.localName === "DOMShape";
+    if (!single(frame) || !single(frames[i+1]) || !q || q.keys) {
+      warnings.add("Shape tweens kept as keyframes");
+      continue;
+    }
+    const d = symbols[p.symbol], target = symbols[q.symbol];
+    const first = p.keys?.[start].shape ?? silhouette(d);
+    const last = silhouette(target);
+    if (!first || !last) {
+      warnings.add("Shape tweens kept as keyframes");
+      continue;
+    }
+    function key(source, shape, x, y) {
+      shape.points = shape.points.map(([u,v]) => [u / d.w, v / d.h]);
+      return { x, y, scaleX: source.scaleX, scaleY: source.scaleY,
+        alpha: source.alpha, rotation: source.rotation, shearX: source.shearX ?? 0, visible: true, shape };
+    }
+    if (!p.keys) {
+      rebase(p, d);
+      p.keys = { [start]: key(p, first, p.x, p.y) };
+      d.kind = "paint";
+      d.fill = first.fill;
+      d.polygons = [first.points];
+      d.art[0][3] = [first.points.map(([x,y]) => [x*d.w, y*d.h])];
+      delete d.left;
+      delete d.top;
+    }
+    const from = p.keys[start];
+    from.tween = true;
+    const ease = Math.max(-1, Math.min(1, num(frame, "acceleration") / 100));
+    if (ease) from.ease = [1/3, (1+ease)/3, 2/3, (2+ease)/3];
+    if (frame.getAttribute("shapeTweenBlend") === "angular") from.shapeBlend = "angular";
+    rebase(q, target);
+    p.keys[end] = key(q, last, q.x, q.y);
+    p.show[1] = q.show[1];
+    p.keys[p.show[1] + 1] = { visible: false };
+    byStart.set(end, p);
+    removed.add(q);
+    delete symbols[q.symbol];
+  }
+  return children.filter(p => !removed.has(p));
+}
 // XFL stores parentLayerIndex in front-to-back order. A Studio mask
 // references a single placement, so retain the whole mask layer as a
 // synchronized Graphic. An empty exposure then clips everything without
@@ -166,6 +256,89 @@ function linkMasks(records, def, symbols, used, allocate, warnings) {
     if (layer.getAttribute("locked") === "true") p.locked = true;
     def.children.push(p);
   }
+}
+// Match only bytes present in the selected archive or folder. Never open
+// sourceExternalFilepath or resolve an href against the page's URL.
+function libraryMedia(files, ref) {
+  if (!ref || /[:\\?#]|^\/|(?:^|\/)\.{1,2}(?:\/|$)/.test(ref)) return;
+  const path = "LIBRARY/" + ref.replace(/^LIBRARY\//i, "");
+  return files?.get(path) ?? files?.get(path.replaceAll("%20", " "));
+}
+function imageSize(bytes, check) {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  check(bytes.length >= 13);
+  if (data.getUint16(0) === 0xffd8) return jpegSize(bytes, data);
+  if (data.getUint32(0) === 0x89504e47)
+    return [data.getUint32(16), data.getUint32(20)];
+  check(/^GIF8[79]a$/.test(String.fromCharCode(...bytes.subarray(0, 6))));
+  const w = data.getUint16(6, true),
+    h = data.getUint16(8, true);
+  // createImageBitmap takes the first presentation frame. Check both the
+  // logical canvas and the first image descriptor before decoding.
+  let at = 13;
+  if (bytes[10] & 128) at += 6 << (bytes[10] & 7);
+  while (bytes[at] === 0x21) {
+    at += 2;
+    while (bytes[at]) at += 1 + bytes[at];
+    at++;
+  }
+  check(
+    bytes[at] === 0x2c &&
+      at + 10 <= bytes.length &&
+      data.getUint16(at + 1, true) + data.getUint16(at + 5, true) <= w &&
+      data.getUint16(at + 3, true) + data.getUint16(at + 7, true) <= h,
+  );
+  return [w, h];
+}
+// A cache is a fallback, not a replacement for the original file. Some
+// 48 kHz WAVs are tagged 44 kHz in the XFL, so always prefer the WAV.
+async function cachedSound(docs, media, path, warnings) {
+  const key = "bin/" + media.getAttribute("soundDataHRef");
+  const entry = docs.soundData?.get(key);
+  if (!entry || entry.size + 44 > docs.soundBudget) return;
+  // Each referenced member can be inflated only once, even on failure.
+  docs.soundData.delete(key);
+  docs.soundBudget -= entry.size + 44;
+  const raw = await entry.read();
+  const sampleCount = Number(media.getAttribute("sampleCount"));
+  const format = media.getAttribute("format");
+  if (/\.mp3$/i.test(path)) {
+    // Only the prefix is MPEG audio. The trailing byte and low-rate
+    // stereo samples belong to the editor's preview cache.
+    const length = Number(media.getAttribute("dataLength"));
+    const cached = Number(media.getAttribute("cachedSampleCount"));
+    if (
+      Number.isSafeInteger(length) && length >= 4 &&
+      Number.isSafeInteger(cached) && cached > 0 &&
+      media.getAttribute("cacheFormat") === "5kHz 8bit Stereo" &&
+      raw.length === length + 1 + 2 * cached &&
+      raw[0] === 0xff && (raw[1] & 0xfe) === 0xfa
+    ) return raw.slice(0, length);
+    return;
+  }
+  const channels = format === "44kHz 16bit Stereo" ? 2 : 1;
+  if (
+    !/\.wav$/i.test(path) ||
+    !/^44kHz 16bit (Mono|Stereo)$/.test(format) ||
+    !Number.isSafeInteger(sampleCount) || sampleCount < 1 ||
+    raw.length !== sampleCount * 2 * channels
+  ) return;
+  const bytes = new Uint8Array(44 + raw.length);
+  const header = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode("RIFF    WAVEfmt "));
+  bytes.set(new TextEncoder().encode("data"), 36);
+  header.setUint32(4, bytes.length - 8, true);
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, channels, true);
+  header.setUint32(24, 44100, true);
+  header.setUint32(28, 88200 * channels, true);
+  header.setUint16(32, channels * 2, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(40, raw.length, true);
+  bytes.set(raw, 44);
+  warnings.add("Recovered PCM from the XFL cache at the declared 44.1 kHz. Check playback speed.");
+  return bytes;
 }
 // A sound must be a local Library member. Ignore sourceExternalFilepath,
 // which may refer to another computer, and never fetch a URL from the XML.
@@ -237,6 +410,60 @@ function readSoundCue(frame, id, duration, num) {
   if (envelope) cue.envelope = envelope;
   return cue;
 }
+// Only resolve files already supplied in the archive or selected folder.
+// Never fetch a URL from the XML or follow a local filesystem path.
+function videoReader(docs, scene, warnings) {
+  const cache = new Map();
+  let pixels = 0, bytes = 0;
+  return async (media, title) => {
+    const href = media.getAttribute("href");
+    const source = libraryMedia(docs.video, href || title) ||
+      (!href && libraryMedia(docs.video, media.getAttribute("sourceExternalFilepath")));
+    if (!source) {
+      warnings.add("Missing local video: " + title);
+      return;
+    }
+    if (cache.has(source)) return cache.get(source);
+    if (cache.size >= 16) {
+      warnings.add("Video import limited to 16 sources");
+      return;
+    }
+    cache.set(source, null);
+    try {
+      const response = await fetch("/import-video", {
+        method: "POST",
+        mode: "same-origin",
+        redirect: "error",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Frame-Rate": String(scene.fps),
+          "X-Soundtrack": "false",
+        },
+        body: source,
+      });
+      if (!response.ok) throw Error();
+      const { video, w, h } = await response.json();
+      const area = w * h * video.length;
+      const size = video.reduce((n, frame) => n + frame.length + 3, 0);
+      if (pixels + area > 128000000 || bytes + size > 32 * 1024 * 1024) {
+        warnings.add("Video exceeds project budget: " + title);
+        return;
+      }
+      pixels += area;
+      bytes += size;
+      const id = "video" + cache.size;
+      scene.symbols[id] = {
+        kind: "video", title, w, h, frames: video.length, video,
+        registration: { sync: "once" },
+      };
+      cache.set(source, id);
+      warnings.add("Video imported without soundtrack. Timeline sounds are separate.");
+      return id;
+    } catch {
+      warnings.add("Could not decode local video: " + title);
+    }
+  };
+}
 export async function timelineProject(docs, project, num, check) {
   const { scene } = project,
     { symbols } = scene,
@@ -274,39 +501,47 @@ export async function timelineProject(docs, project, num, check) {
     symbols[id] = { title, frames: 1, labels: {}, children: [], art: [] };
     timelines.set(id, xml);
   }
+  const readVideo = videoReader(docs, scene, warnings), videos = new Map();
   const sounds = new Map(), decoded = new Map();
-  let pixels = 0;
+  let pixels = 0, imageBytes = 0;
   for (const media of doc.querySelectorAll("media > *")) {
     const title = media.getAttribute("name");
     legacy.media.push({ name: title, type: media.localName });
+    if (media.localName === "DOMVideoItem" && title) {
+      const video = await readVideo(media, title);
+      if (video) videos.set(title, video);
+      continue;
+    }
     if (media.localName === "DOMSoundItem" && title) {
       const path = "LIBRARY/" + (media.getAttribute("href") || title).replace(/^LIBRARY\//,"");
-      const data = docs.audio?.get(path);
-      if (data) {
-        try {
-          if (!decoded.has(path)) {
+      try {
+        if (!decoded.has(path)) {
+          const source = docs.audio?.get(path);
+          const data = source?.length ? source : await cachedSound(docs, media, path, warnings);
+          if (data) {
             const id = "sound" + (decoded.size + 1);
             const asset = await soundAsset(title, data);
             (scene.sounds ??= {})[id] = asset;
             decoded.set(path, id);
           }
+        }
+        if (decoded.has(path)) {
           sounds.set(title, decoded.get(path));
           continue;
-        } catch {
-          warnings.add("Could not decode " + title);
         }
+      } catch {
+        warnings.add("Could not decode " + title);
       }
     }
-    const bytes = docs.png?.get("LIBRARY/" + media.getAttribute("href"));
+    const bytes = libraryMedia(docs.images, media.getAttribute("href") || title);
     if (media.localName !== "DOMBitmapItem" || !bytes) {
       warnings.add(media.localName + " retained as a library reference only");
       continue;
     }
-    const data = new DataView(bytes.buffer);
-    const w = data.getUint32(16),
-      h = data.getUint32(20);
+    // Repeated references still occupy space in the saved JSON.
+    const [w, h] = imageSize(bytes, check);
     check(
-      data.getUint32(0) === 0x89504e47 &&
+      (imageBytes += bytes.length) <= 8000000 &&
         w > 0 &&
         h > 0 &&
         w <= 8192 &&
@@ -432,6 +667,13 @@ export async function timelineProject(docs, project, num, check) {
   function instance(el, title, depth = 0) {
     check(depth < 24 && ++placements < 6000);
     const type = el.localName;
+    if (type === "DOMVideoInstance") {
+      const name = el.getAttribute("libraryItemName");
+      const id = videos.get(name);
+      if (id) return id;
+      warnings.add("Unresolved video placement: " + name);
+      return;
+    }
     if (type === "DOMSymbolInstance" || type === "DOMBitmapInstance")
       return ids.get(el.getAttribute("libraryItemName"));
     const id = "part" + ++serial;
@@ -489,7 +731,8 @@ export async function timelineProject(docs, project, num, check) {
       timeline[0].querySelectorAll("layers > DOMLayer"),
       (layer) => ({ layer, children: [] }),
     );
-    for (const { layer, children } of [...records].reverse()) {
+    for (const record of [...records].reverse()) {
+      const { layer, children } = record;
       const label = layer.getAttribute("name") ?? "Layer";
       const frames = [...layer.querySelectorAll("frames > DOMFrame")];
       const track = label + " · audio " + ++soundTrack;
@@ -528,8 +771,6 @@ export async function timelineProject(docs, project, num, check) {
             frame: start,
             source: script.textContent,
           });
-        if (frame.getAttribute("tweenType") === "shape")
-          warnings.add("Shape tweens kept as keyframes");
         for (const [j, el] of [
           ...(frame.querySelector("elements")?.children ?? []),
         ].entries()) {
@@ -552,8 +793,9 @@ export async function timelineProject(docs, project, num, check) {
             p.hidden = true;
           if (layer.getAttribute("layerType") === "guide") p.guide = true;
           if (layer.getAttribute("locked") === "true") p.locked = true;
-          if (el.getAttribute("symbolType") === "graphic") {
-            const mode = el.getAttribute("loop");
+          const video = symbols[symbol].kind === "video";
+          if (video || el.getAttribute("symbolType") === "graphic") {
+            const mode = el.getAttribute("loop") ?? (video ? "play once" : "loop");
             p.sync = mode === "single frame" ? "single" : mode === "play once" ? "once" : "loop";
             const first = num(el,"firstFrame");
             if (first > 0) p.start = Math.floor(first)+1;
@@ -605,6 +847,7 @@ export async function timelineProject(docs, project, num, check) {
           children.push(p);
         }
       }
+      record.children = shapeSpans(frames, children, symbols, num, warnings);
     }
     linkMasks(records, def, symbols, used, () => {
       check(++placements < 6000);
@@ -618,11 +861,7 @@ export async function timelineProject(docs, project, num, check) {
       const v = symbols[p.symbol];
       if (v.art?.length !== 1 || v.art[0][0] !== "paint" || p.keys) continue;
       const [, , , paths, , fill] = v.art[0];
-      const angle = (p.rotation * Math.PI) / 180,
-        dx = (v.left + (p.shearX ?? 0) * v.top) * p.scaleX,
-        dy = v.top * p.scaleY;
-      p.x += dx * Math.cos(angle) - dy * Math.sin(angle);
-      p.y += dx * Math.sin(angle) + dy * Math.cos(angle);
+      rebase(p, v);
       for (const path of paths)
         for (const point of path) {
           point[0] = round(point[0] - v.left);
