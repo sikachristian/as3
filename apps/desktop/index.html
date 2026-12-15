@@ -157,11 +157,25 @@
           <label><input id="bones" type="checkbox" checked /> Pose</label>
           <label><input id="snap" type="checkbox" checked /> Snap 8</label
           ><label><input id="grid" type="checkbox" checked /> Grid</label
-          ><button id="onion">Onion skin</button>
+          ><button id="onion">Onion skin</button
+          ><select id="onionSize" aria-label="Onion range">
+            <option value="1">±1</option>
+            <option value="2" selected>±2</option>
+            <option value="5">±5</option>
+            <option value="all">All</option>
+            <option disabled value="custom">Custom</option></select
+          ><button id="anchorOnion" title="Anchor onion markers">Pin</button
+          ><button
+            id="editRange"
+            title="Move this layer across the marked frames"
+          >
+            Edit range
+          </button>
         </div>
         <div id="mat">
           <div id="surface">
             <div id="art"></div>
+            <canvas id="ghosts" hidden></canvas>
             <div id="guide"></div>
             <div id="overlays">
               <div id="selection"></div>

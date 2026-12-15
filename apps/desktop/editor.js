@@ -69,6 +69,10 @@ async function openProject(data) {
   for (const d of Object.values(data.scene.symbols))
     if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
   images = cache;
+  $("onionSize").value = "2";
+  $("editRange").classList.remove("active");
+  $("onion").classList.remove("active");
+  $("anchorOnion").classList.remove("active");
   copiedPose = null;
   frameClipboard = null;
   $("linkedKit").checked = false;
@@ -604,29 +608,115 @@ new ResizeObserver(() => {
   if (!$("work").hidden) layout();
 }).observe($("mat"));
 $("grid").onchange = () => ($("guide").hidden = !$("grid").checked);
+let onionAnchor = 1,
+  customRange;
+function markerStart(event) {
+  stop();
+  const cell = event.currentTarget,
+    header = cell.parentNode;
+  const [a, b] = onionRange(),
+    f = Array.from(header.children).indexOf(cell);
+  const width = cell.getBoundingClientRect().width;
+  cell.setPointerCapture(event.pointerId);
+  cell.onpointerup = (end) => {
+    cell.onpointerup = null;
+    const delta = Math.round((end.clientX - event.clientX) / width);
+    if (!delta) return;
+    const center = $("anchorOnion").classList.contains("active")
+      ? onionAnchor
+      : frame;
+    const left = f === a ? Math.max(1, Math.min(a + delta, b)) : a;
+    const right = f === b ? Math.min(root.frames, Math.max(b + delta, a)) : b;
+    customRange = [left - center, right - center];
+    $("onionSize").value = "custom";
+    refresh();
+  };
+}
+function onionRange() {
+  const center = $("anchorOnion").classList.contains("active")
+    ? onionAnchor
+    : frame;
+  const size = $("onionSize").value;
+  if (size === "custom")
+    return customRange.map((offset) =>
+      Math.min(root.frames, Math.max(1, center + offset)),
+    );
+  const width = size === "all" ? root.frames : +size;
+  return [
+    Math.max(1, Math.min(root.frames, center) - width),
+    Math.min(root.frames, center + width),
+  ];
+}
 $("onion").onclick = () => {
+  $("editRange").classList.remove("active");
   $("onion").classList.toggle("active");
   paint();
 };
+$("editRange").onclick = () => {
+  $("onion").classList.add("active");
+  $("editRange").classList.toggle("active");
+  paint();
+};
+$("anchorOnion").onclick = () => {
+  onionAnchor = frame;
+  $("anchorOnion").classList.toggle("active");
+  $("onion").classList.add("active");
+  paint();
+};
+$("onionSize").onchange = () => {
+  $("onion").classList.add("active");
+  paint();
+};
+function drawOnions(player, active, copy, source, first, last) {
+  const output = $("ghosts");
+  output.width = source.width;
+  output.height = source.height;
+  const g = output.getContext("2d");
+  g.globalAlpha = 0.3;
+  for (const child of active.children) child.visible = !child.placement.locked;
+  for (let n = first; n <= last; n++) {
+    if (n === frame) continue;
+    active.enter(n);
+    for (const child of active.children) {
+      const p = child.placement;
+      if (!p.sync)
+        child.enter(
+          (((p.start ?? 1) + n - 2) % copy.symbols[p.symbol].frames) + 1,
+        );
+    }
+    player.redraw();
+    g.drawImage(source, 0, 0);
+  }
+  player.destroy();
+}
 function paint() {
   layout();
   for (const p of players) p.destroy();
   players = [];
-  const frames =
-    $("onion").classList.contains("active") && frame > 1
-      ? [frame - 1, frame]
-      : [frame];
-  for (const f of frames) {
+  const enabled = $("onion").classList.contains("active");
+  $("ghosts").hidden = !enabled;
+  const [first, last] = onionRange();
+  const header = $("rows").firstElementChild;
+  for (let f = 1; f < header.children.length; f++) {
+    const cell = header.children[f];
+    cell.classList.toggle("ghostSpan", enabled && f >= first && f <= last);
+    const edge = enabled && (f === first || f === last);
+    cell.classList.toggle("ghostEdge", edge);
+    cell.onpointerdown = edge ? markerStart : null;
+  }
+  for (const ghost of enabled ? [false, true] : [false]) {
     const copy = canvasScene();
     const levels = contextStack();
     copy.root = path.at(-1 - levels.length);
-    const def = copy.symbols[path.at(-1)];
-    for (const p of def.children)
-      if (!p.sync)
-        p.start =
-          (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
+    const container = ghost ? document.createElement("div") : $("art");
+    if (ghost) delete copy.symbols[copy.root].art;
+    else
+      for (const p of copy.symbols[path.at(-1)].children)
+        if (!p.sync)
+          p.start =
+            (((p.start ?? 1) + frame - 2) % copy.symbols[p.symbol].frames) + 1;
     createPlayer({
-      container: $("art"),
+      container,
       images,
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
     }).then((player) => {
@@ -637,10 +727,19 @@ function paint() {
       for (const level of levels) {
         active.enter(level.frame);
         for (const sibling of active.children)
-          if (sibling.name !== level.name) sibling.alpha *= 0.28;
+          if (sibling.name !== level.name) sibling.alpha *= ghost ? 0 : 0.28;
         active = active.getChildByName(level.name);
       }
-      active.enter(f);
+      if (ghost)
+        return drawOnions(
+          player,
+          active,
+          copy,
+          container.querySelector("canvas"),
+          first,
+          last,
+        );
+      active.enter(frame);
       player.resize();
       players.push(player);
     });
@@ -1912,6 +2011,7 @@ function timeline() {
 }
 function navigate(next) {
   stop();
+  $("anchorOnion").classList.remove("active");
   const parent = next.length < path.length && contexts[next.length];
   contexts = contexts.slice(0, next.length);
   path = next;
@@ -2608,7 +2708,16 @@ $("surface").onpointerup = (e) => {
   checkpoint();
   if (tool === "select") {
     const { x, y } = point(e);
-    move(current(), drag.origin.x + x - drag.x, drag.origin.y + y - drag.y);
+    if ($("editRange").classList.contains("active")) {
+      const [a, b] = onionRange(),
+        keys = captureFrames(current(), a, b);
+      for (const v of Object.values(keys)) {
+        v.x += x - drag.x;
+        v.y += y - drag.y;
+      }
+      replaceFrames(current(), a, b, keys);
+    } else
+      move(current(), drag.origin.x + x - drag.x, drag.origin.y + y - drag.y);
   } else {
     const { x, y, w, h } = boxAt(e),
       id = tool + crypto.randomUUID().slice(0, 6);

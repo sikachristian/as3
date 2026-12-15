@@ -236,6 +236,7 @@ export interface Player {
   resume(): void;
   step(): void;
   resize(): void;
+  redraw(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
 }

@@ -2112,6 +2112,7 @@ export async function createPlayer({
     resume: play,
     resize,
     setMuted,
+    redraw: paint,
     destroy,
     step() {
       tick();

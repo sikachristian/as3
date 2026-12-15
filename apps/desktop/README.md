@@ -192,3 +192,9 @@ During a drag, read `token.dropTarget` to identify the topmost artwork under the
 ### Edit symbols in context
 
 Double-click an unlocked visible instance with the Select tool. The selected instance stays in its parent position while siblings dim. Draw or drag in the nested coordinate system, including inside rotated and scaled instances. Double-click empty space to step back one level or choose a breadcrumb. The editor returns to the original parent frame. Changes affect every instance of the definition. Zero-scale instances can be opened with Edit symbol in isolation.
+
+### Compare and move several poses
+
+Turn on Onion skin to see neighboring canvas artwork. The range menu shows one, two or five frames on each side, or the entire timeline. Drag either amber endpoint in the timeline header to adjust the interval. Pin keeps the endpoints in place while you scrub. Lock a static layer to leave it out of the preview.
+
+Enable Edit range, then drag a visible instance with Select. Its poses across the highlighted interval move by the same distance, including position keys between the endpoints. Undo reverses the range move. Turn off Edit range to drag one pose again. Native controls stay interactive only in playback and are omitted from onion imagery.

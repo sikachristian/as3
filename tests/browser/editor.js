@@ -147,6 +147,8 @@ export async function editor(origin, map) {
     await prop("Scale X %", 100);
     await frame(7);
     await inPlace.click();
+    await click("onion");
+    await click("onion");
     await draw("rect", 64, 112, -16, 32);
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),
@@ -337,6 +339,60 @@ export async function editor(origin, map) {
     await frame(5);
     await click("key");
     await prop("X", 240);
+    await frame(3);
+    await page.selectOption("#onionSize", "2");
+    const opacity = (x) =>
+      page
+        .locator("#ghosts")
+        .evaluate(
+          (el, x) => el.getContext("2d").getImageData(x, 96, 1, 1).data[3],
+          x,
+        );
+    await keyCell("Scene", 1).click();
+    await keyCell("rangeBox", 3).click();
+    await slideKey("Scene", 1, 2);
+    assert.equal(await page.locator(".ghostSpan").count(), 4);
+    await slideKey("Scene", 5, 6);
+    assert.equal(await page.locator(".ghostSpan").count(), 5);
+    await page.selectOption("#onionSize", "2");
+    await click("editRange");
+    await draw("select", 180, 96, 32, 8);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "192",
+    );
+    await frame(5);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "272",
+    );
+    await frame(6);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "240",
+    );
+    await click("undo");
+    await frame(3);
+    await click("editRange");
+    assert.ok((await opacity(90)) > 0);
+    assert.ok((await opacity(345)) > 0);
+    assert.equal(await opacity(15), 0);
+    await click("anchorOnion");
+    await slideKey("Scene", 5, 6);
+    await page.selectOption("#onionSize", "2");
+    await frame(12);
+    assert.ok((await opacity(90)) > 0);
+    assert.equal(await page.locator(".ghostSpan").count(), 5);
+    await page.getByLabel("Lock · rangeBox").click();
+    assert.equal(await opacity(90), 0);
+    await page.getByLabel("Lock · rangeBox").click();
+    await click("anchorOnion");
+    await page.selectOption("#onionSize", "5");
+    assert.equal(await page.locator(".ghostSpan").count(), 11);
+    await page.selectOption("#onionSize", "all");
+    assert.equal(await page.locator(".ghostSpan").count(), 48);
+    await page.selectOption("#onionSize", "2");
+    await click("onion");
     const rangeCell = (n) => keyCell("rangeBox", n);
     await rangeCell(2).click();
     await op("reverse");
@@ -661,6 +717,8 @@ export async function editor(origin, map) {
     await frame(1);
     await page.click('[title="east · 1"]');
     await page.getByLabel("Playback", { exact: true }).selectOption("loop");
+    await click("onion");
+    await click("onion");
     await prop("First frame", 7);
     await click("convert");
     await click("makeClip");
