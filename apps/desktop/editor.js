@@ -2061,7 +2061,14 @@ function joinPen(p, fromStart, matrix) {
   pen.index = pen.fromStart ? 0 : pen.nodes.length - 1;
   commitPen(p);
 }
-function penContacts(svg) {
+// Keep anchor and tangent hit targets circular in screen space. The
+// circle center follows the path, but its radius ignores its transform.
+function penDotMatrix(svg) {
+  const inverse = svg.getScreenCTM().inverse();
+  inverse.e = inverse.f = 0;
+  return (x, y) => new DOMMatrix().translate(x, y).multiply(inverse).toString();
+}
+function penContacts(svg, position = penDotMatrix(svg)) {
   const owner = pen.owner;
   if (!pen.adding || (owner && !penCandidate(owner))) return;
   for (const p of items) {
@@ -2072,8 +2079,7 @@ function penContacts(svg) {
       const n = symbol(p).anchors.at(start ? 0 : -1);
       const pt = m.transformPoint({ x: n.at[0], y: n.at[1] });
       const dot = document.createElementNS(svg.namespaceURI, "circle");
-      dot.setAttribute("cx", pt.x);
-      dot.setAttribute("cy", pt.y);
+      dot.setAttribute("transform", position(pt.x, pt.y));
       dot.setAttribute("r", 5);
       dot.setAttribute("fill", owner ? "#ffb65f" : "#65e897");
       dot.style.cursor = owner ? "alias" : "crosshair";
@@ -2105,13 +2111,16 @@ function penOverlay(svg) {
   svg.setAttribute("viewBox", $("joints").getAttribute("viewBox"));
   if (!nodes.length) return penContacts(svg);
   const group = document.createElementNS(svg.namespaceURI, "g");
-  group.setAttribute("transform", penMatrix().toString());
+  const matrix = penMatrix(),
+    position = penDotMatrix(svg);
+  group.setAttribute("transform", matrix.toString());
   svg.append(group);
-  const node = (type, attrs) => {
+  const node = (type, attrs, parent = group) => {
     const el = document.createElementNS(svg.namespaceURI, type);
+    el.setAttribute("vector-effect", "non-scaling-stroke");
     for (const [key, value] of Object.entries(attrs))
       el.setAttribute(key, value);
-    group.append(el);
+    parent.append(el);
     return el;
   };
   node("path", {
@@ -2141,14 +2150,14 @@ function penOverlay(svg) {
   node("polyline", {
     points: [active.left, active.at, active.right].join(" "),
   });
-  function dot([cx, cy], i, part, label, fill) {
+  function dot([x, y], i, part, label, fill) {
+    const pt = matrix.transformPoint({ x, y });
     const el = node("circle", {
-      cx,
-      cy,
+      transform: position(pt.x, pt.y),
       r: 5,
       fill,
       "aria-label": label + " " + (i + 1),
-    });
+    }, svg);
     el.onpointerdown = (e) => {
       e.stopPropagation();
       penDown(e, i, part);
@@ -2166,7 +2175,7 @@ function penOverlay(svg) {
   nodes.forEach((n, i) =>
     dot(n.at, i, "anchor", "Pen anchor", i === index ? "#65e897" : "#ffffff"),
   );
-  if (pen.owner) penContacts(svg);
+  if (pen.owner) penContacts(svg, position);
 }
 function penLocal(e, snap = true) {
   const { x, y } = penMatrix().inverse().transformPoint(point(e, snap));
@@ -2196,13 +2205,23 @@ function penDown(e, i, part) {
   drawPathHandles();
 }
 function constrainPen(point, origin) {
-  const dx = point[0] - origin[0],
-    dy = point[1] - origin[1],
-    step = Math.PI / 4;
-  const angle = Math.round(Math.atan2(dy, dx) / step) * step;
-  const length = Math.hypot(dx, dy);
-  point[0] = origin[0] + Math.round(length * Math.cos(angle));
-  point[1] = origin[1] + Math.round(length * Math.sin(angle));
+  // Constrain the visible direction before mapping the vector back into
+  // an instance with nonuniform scale, shear or a transformed ancestor.
+  const m = contextMatrix().multiply(penMatrix());
+  m.e = m.f = 0;
+  const { x, y } = m.transformPoint({
+    x: point[0] - origin[0],
+    y: point[1] - origin[1],
+  });
+  const step = Math.PI / 4;
+  const angle = Math.round(Math.atan2(y, x) / step) * step;
+  const length = Math.hypot(x, y);
+  const local = m.inverse().transformPoint({
+    x: Math.round(length * Math.cos(angle)),
+    y: Math.round(length * Math.sin(angle)),
+  });
+  point[0] = origin[0] + local.x;
+  point[1] = origin[1] + local.y;
 }
 function penMove(e) {
   const { nodes, index, drag } = pen;

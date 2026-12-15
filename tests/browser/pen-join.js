@@ -189,5 +189,28 @@ export async function checkPenJoin(page, upload, click, download) {
   assert.equal(reduced.scene.symbols.app.cues[1].layer, "left · audio");
   await click("undo");
   assert.equal((await save()).scene.symbols.app.children.length, 2);
+  // Shift constrains the extension on the Stage even when local axes are
+  // rotated and scaled differently. Anchors stay usable at either scale.
+  const stretched = structuredClone(doc);
+  stretched.scene.symbols.app.children = [
+    layer("base", 240, 64, { rotation: 90, scaleX: 2, scaleY: 0.1 }),
+  ];
+  await upload(stretched);
+  await pen();
+  await press("Continue base · end");
+  const dot = await target("Pen anchor 2").boundingBox();
+  await page.keyboard.down("Shift");
+  await point(200, 264);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const [u, v] = (await nodes())[2].at;
+  assert.ok(Math.abs(240 - 0.1 * v - 200) <= 2);
+  assert.ok(Math.abs(64 + 2 * u - 264) <= 2, JSON.stringify({ u, v, dot }));
+  assert.ok(
+    Math.abs(dot.width - dot.height) < 0.1 &&
+      dot.width >= 9.9 &&
+      dot.width < 12,
+  );
   await click("projects");
 }
