@@ -1,6 +1,6 @@
 # Compatibility profile 0.0.1
 
-Verified here means observed for the stated operation on the Mac with Chrome 159.0.8154.59. No legacy reference traces, mobile, Safari, Firefox or Windows results yet. Tests are in tests/run.js and tests/browser/station.js. The [AS3 reference](https://airsdk.dev/reference/actionscript/3.0/overview.html), [MovieClip](https://airsdk.dev/reference/actionscript/3.0/flash/display/MovieClip.html), [Event](https://airsdk.dev/reference/actionscript/3.0/flash/events/Event.html) and PRD define targets. The station trace is an independent project expectation.
+Verified here means observed for the stated operation on the Mac with Chrome 159.0.8154.59. No legacy reference traces, mobile, Safari, Firefox or Windows results yet. Tests are in tests/run.js and the tests/movieclip.js and tests/browser suites. The [AS3 reference](https://airsdk.dev/reference/actionscript/3.0/overview.html), [MovieClip](https://airsdk.dev/reference/actionscript/3.0/flash/display/MovieClip.html), [Event](https://airsdk.dev/reference/actionscript/3.0/flash/events/Event.html) and PRD define targets. The station trace is an independent project expectation.
 
 | Contract | Fixture and expectation | Status |
 |---|---|---|
@@ -10,16 +10,31 @@ Verified here means observed for the stated operation on the Mac with Chrome 159
 | gotoAndPlay(label), gotoAndStop(number) | Click jumps to departure at 25, train moves, keyboard replay restores 1 | Verified subset |
 | play, numeric gotoAndPlay | Test seeks 287, resumes to 288. Unknown labels and recursive frame jumps throw | Partial, no cross-clip order claim |
 | Event.ENTER_FRAME | After n updates east is 1+n%24, west is 1+(n+6)%24, hand is 1+n%12 | Verified for stable placements |
-| MouseEvent.CLICK, addEventListener, removeEventListener | DOM button triggers AS3, removed callbacks stay removed during dispatch | Partial, target only, no capture, bubbling, priority or pointer coordinates |
-| Stable placements, x/y, rotation, tracks | Clock hands rotate independently, train x increases and stage pixel matches | Partial, single track per child, fixed hierarchy, hidden clips still tick |
+| MouseEvent.CLICK, addEventListener, removeEventListener | DOM button triggers AS3, removed callbacks stay removed during dispatch | Capture, target, bubbling, priority, removal, cancellation and propagation stops tested. No weak references |
+| Stable placements, x/y, rotation, tracks | Clock hands rotate independently, train x increases and stage pixel matches | Partial, one legacy track per child, transform keys support multiple channels. Hidden clips still tick |
 | External .as and frame diagnostics | Unknown call fails build and points to start.as line 2. Failed compile preserves dist | Partial, single Main.as, no general package graph or runtime source maps |
-| Script timing | Attach named children after document constructor, run frame 1, dispatch enterFrame before advancing, jumps run scripts synchronously | Provisional order, no constructor child access, nested scripts rejected |
+| Script timing | Attach named children after document constructor, run frame 1, dispatch enterFrame before advancing, jumps run scripts synchronously | Provisional order, no constructor child access, nested actions use generated classes and local child bindings |
 | Host lifecycle | Two players, separate state, pause, resume, resize, repeated destroy. Static and bundled on a subpath | Partial, no host on/off, fit modes, lag reporting or audio file import |
 | AS3 types | int arithmetic exercised. uint overflow, casts, default coercion, Array, Vector, Date, Dictionary, interfaces, overrides, accessors, exceptions, dynamic access | Unverified, outside profile |
 | App controls | examples/form compiled AS3 reads firstName.text, assigns greeting.text and jumps to a second label. Repeat after editing. | Verified .text binding only, no general TextField implementation |
-| Audio | Station departure after click starts one 660 Hz oscillator. Pause, resume, mute and destroy exercise the audio graph. | Synthetic bell only. No Sound class or audio file import |
-| Display APIs | Sprite, Stage, Graphics, Bitmap, Shape, SimpleButton states, display list edits, hit geometry, masks, linkage, transforms between spaces | Unsupported |
-| Other playback | nextFrame, prevFrame, lifecycle events beyond enterFrame, keyboard AS3 events, timers, trace, sound, Graphic sync, shape tweens | Unsupported |
+| Audio | Station departure after click starts one 660 Hz oscillator. Pause, resume, mute and destroy exercise the audio graph. | WAV and MP3 import, gain, trim, repeat and Event, Start and Stop frame cues. The AS3 Sound and SoundChannel classes and streaming remain pending |
+| MovieClip | nextFrame, prevFrame, isPlaying, framesLoaded, currentLabels, currentLabel and currentFrameLabel | One timeline per definition. Labels are plain name and frame records |
+| Symbols | Two independent scripted clocks with separate child states. Graphic follows parent in loop, once or single mode | Graphic scripts suppressed. No linkage class editor or frame picker thumbnails |
+| Buttons | Fill, hover, active, invisible hit padding, enabled and cursor control | Native DOM elements. A full SimpleButton with four arbitrary display trees is pending |
+| Display tree | Add, reparent, remove ranges, retrieve, reorder, swap, detect cycles, traverse parents and emit ADDED, REMOVED and descendant stage events. Ink constructs a Sprite of Shape children | Reentrant removal of the same child is rejected. The document root provides stage dimensions and events. No distinct Stage object. DOM controls overlay canvas |
+| Graphics | Solid fill, lineStyle, moveTo, lineTo, curveTo, cubicCurveTo, rect, round rect, circle, ellipse, clear | Canvas paths. Gradient and bitmap fills pending |
+| Images | PNG and JPEG library assets, repeated placements, embedded bytes and shape picking through alpha | PNG round trip tested. AS3 BitmapData editing is pending |
+| Compositing | Normal, layer, add, multiply, screen, lighten, darken, difference, overlay and hardlight | Automated pixel checks cover add and multiply. DOM content bypasses canvas compositing |
+| Coordinates and masking | Point conversion, nested rotated and mirrored picking, zero scale, hitTestPoint, animated sibling masks | Pixel path sampling. Bounding boxes approximate for composites. Masks cover vector artwork and filled paths. DOM elements remain unmasked |
+| Keyboard and mouse | Enter submits Welcome, focus scopes keyboard events, pointer movement and mouse down, up and click target the frontmost visible artwork | No IME conformance, mouse capture outside canvas or complete rollover event family |
+| Clock and debug | ENTER_FRAME, EXIT_FRAME, timer repeat, completion, reset, cancellation, getTimer and trace | Timers advance on browser animation frames, at most once per refresh. Player pause suspends timers. getTimer measures elapsed wall time since linking. Test Movie retains the last 32,000 trace characters |
+| Other playback | Multi-scene navigation, morphs, video, physics rigs, complete lifecycle order | Pending |
 | Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking, SWF import/export | Excluded |
 
-The compiler accepts a constrained Main class shape and simple single-line frame imports. It rejects diagnostics, unknown linked dependencies and unsupported Language helpers. A general AS3 conformance validator is pending. Code outside the profile can still compile and behave differently, especially JS coercion and dynamic access. Block public publishing until unsupported semantics are diagnosed. The native button currently assumes a root placement. The inspector, placement library and root timeline are editable. Nested timeline editing, general Bézier paths, graphic sync and button states are pending.
+The compiler accepts a constrained Main class shape and simple single-line frame imports. It rejects diagnostics, unknown linked dependencies and unsupported Language helpers. A general AS3 conformance validator is pending. Code outside the profile can still compile and behave differently, especially JS coercion and dynamic access. Block public publishing until unsupported semantics are diagnosed. The editor allows local publishing of trusted projects only.
+
+## Verification boundaries
+
+The [MovieClip API](https://airsdk.dev/reference/actionscript/3.0/flash/display/MovieClip.html), [symbol guide](https://helpx.adobe.com/animate/desktop/multimedia-and-video/symbols.html), [event model](https://airsdk.dev/reference/actionscript/3.0/flash/events/EventDispatcher.html) and [Timer API](https://airsdk.dev/reference/actionscript/3.0/flash/utils/Timer.html) inform the implementation. The [AS3 declarations](../packages/compiler/api/flash) list the compiler surface. Refer to [the editor guide](../apps/desktop/README.md) for authoring steps.
+
+Automated coverage measures the instrumented JavaScript. It does not count the number of Flash features delivered or establish semantic parity. [Open feature work](features.md) includes CS6 workflows and later changes in CC and Animate.

@@ -6,7 +6,7 @@ Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. 
 
 1. Choose New project. Set dimensions, background, frame count and fps in Properties.
 2. Choose the square, drag on stage and give the layer a unique AS3 name. Use the arrow to drag existing objects. A faint eight-unit grid and snapping can be switched separately.
-3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 creates an independent library definition for the selected instance. Clicking a library entry places another linked copy.
+3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 wraps the selection in a new MovieClip definition. Clicking a library entry places another linked copy.
 4. For code, choose Actions, enter stop(); on frame 24 and Apply. Timeline playback deliberately ignores code. Test Movie compiles and executes AS3. Close the preview to return.
 5. Save downloads an editable .as3studio JSON document. Open project reads it back. A single autosave is shared by projects in the same browser profile and origin. Save to disk before switching. Publish downloads a standalone HTML file with the same player and compiled code.
 
@@ -15,3 +15,58 @@ Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. 
 Welcome form uses frame labels as screens. On frame 1 the continueButton click handler reads firstName.text, writes greeting.text and navigates to complete. On frame 2 backButton returns to start. Edit names and text in Properties and the source in Actions. Update script references when renaming instances. New objects drawn on a later frame start hidden. Use blank keyframes on subsequent screens to hide earlier elements. Use the native button, input and text tools or [import a Figma selection](../figma/README.md).
 
 Only run projects and scripts you trust. Test Movie uses a sandboxed iframe without same-origin privileges. This MVP does not guarantee recovery from runaway code, fully isolate compilation, or validate arbitrary files for hostile content. Published HTML executes code. Keep the server on loopback.
+
+## Work with symbols
+
+1. Select a placement and press F8. This wraps it in a MovieClip with a child named `content`. **Edit symbol** opens the shared definition. The crosshair marks its local origin. The breadcrumb returns to the parent. Edit its frame count, add children and write Actions on its own frames. A script on a nested timeline resolves instance names inside that timeline.
+2. Click a library entry to place another linked instance. **Duplicate** copies the placement, including keys, at its existing position. Move it with X and Y. **Make unique** copies its definition and keeps nested references linked. Search and **Library name** affect display names. **Instance** changes the identifier used by AS3. **Swap symbol** preserves that identifier and the placement animation. Ancestors are excluded to prevent recursive symbol trees.
+3. Use **Playback** to choose independent MovieClip playback or Graphic loop, play once or single frame. **First frame** sets the starting offset. Graphic playback follows the parent. Use MovieClip mode for frame scripts.
+4. Use **Raise layer** and **Lower layer** for stacking. Lock blocks stage selection and direct key edits. Hide is an editor aid. Published visibility uses blank keys or AS3 `visible`. Choose a sibling rectangle, circle or ellipse in **Mask layer** to clip vector art. The mask can have its own keys. Native form elements remain above the canvas.
+5. To animate an instance, press Tween at the start, then F6 at the end. Change X, Y, Rotation, Opacity or Scale on the end key. Return to the starting key for easing and Bend X and Y. A bend of −50 in Y offsets the middle of the spatial path by 50 stage units upwards. Ease changes when the object reaches that point.
+6. Button Fill is the resting color. Over and Down set hover and pressed colors. Hit padding grows the invisible target in stage units. Use Test Movie to interact. The inspector edits button colors on the linked definition.
+
+## Run the examples
+
+Open **Ink**, choose Actions on frame 1 and inspect the editable AS3. Test Movie runs the code. Drag across the paper, switch color, draw another stroke, then Undo or Clear. Every stroke is a Shape inside a Sprite. The trace pane prints the stroke count on mouse release. Publish to get an offline HTML drawing app. Drawing in the running app changes runtime state only.
+
+In **Welcome form**, type a name and press Enter or click Continue. Edit name returns to the input. In **Northbound**, click Depart and wait for Replay. Use Edit symbol on either clock to see its hand and nested tip.
+
+## Script a nested clip
+
+Place a MovieClip named `dial` with at least two frames on your main timeline. Put this in frame 1 of the main timeline. Click the artwork in Test Movie.
+
+```actionscript
+import flash.events.MouseEvent;
+stop();
+dial.stop();
+dial.addEventListener(MouseEvent.CLICK, step);
+function step(e:MouseEvent):void {
+    if (dial.currentFrame == dial.totalFrames) dial.gotoAndStop(1);
+    else dial.nextFrame();
+    trace("Dial", dial.currentFrame);
+}
+```
+
+[Supported APIs and limits](../../docs/compatibility.md) describe the current browser runtime.
+
+## Edit paths and keys
+
+Use **Pencil** (Y) for a freehand vector stroke, **Line** for a straight stroke and **Select** (V) to move a layer. Set stroke width, fill color and dimensions in Properties. **Copy pose** and **Paste pose** transfer the current transform and key properties between instances. **Shift-F6** clears the selected key. The blend selector composites a vector subtree with the layers behind it.
+
+## Place a sound
+
+Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range in seconds. The waveform shows the first channel. Gain ranges from zero to one. Plays includes the first pass. Event allows overlap, Start ignores an already playing instance of that asset and Stop ends matching voices. Assign the cue. Choose the same sound from the dialog library to reuse it on another frame. Select **No cue** to remove the assignment.
+
+Click inside the running movie to unlock audio before reaching the cue. Scrubbing stays silent. The file is embedded in the project and published HTML, so short clips work best. The import screen checks the estimated project size against a 3.5 MB budget. Volume, looping and trim apply to file cues. The two synthesized bells remain available from the timeline.
+
+## Import a bitmap
+
+In the library, choose **Image…** to import a PNG or JPEG. The image fits inside the stage and keeps its aspect ratio on import. Click the library entry for another linked placement. Edit its dimensions, position, timing and opacity. Save embeds the original bytes and Publish includes them in HTML. The browser decodes the embedded data without a network request.
+
+## Shorten a timeline
+
+Use **− Frame** or Shift-F5 to delete the current frame across the open timeline. This also removes actions, labels, file triggers and keys on that frame. Later entries move one frame earlier. Undo restores the prior state. This works in a MovieClip as well as the main document. A timeline always retains at least one frame.
+
+## Pivots and imported components
+
+Set Pivot X and Pivot Y in the instance’s own coordinates. Center pivot uses the placement bounds and Reset pivot returns to the local origin. Scale and rotation use that point. For Figma components, enable **Place kit as MovieClip** before placing an entry marked +. Break apart expands simple static wrappers into their constituent layers. It is unavailable for animated, scripted or transformed groups that cannot be expanded safely.

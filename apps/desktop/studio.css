@@ -328,6 +328,9 @@ footer {
 #properties label {
   min-width: 0;
 }
+#figmaMode {
+  padding: 8px 12px;
+}
 #library {
   padding: 6px;
 }
@@ -535,4 +538,7 @@ pre:empty {
     linear-gradient(90deg, transparent 45%, #6ee6db 45% 55%, transparent 55%),
     linear-gradient(transparent 45%, #6ee6db 45% 55%, transparent 55%);
   pointer-events: none;
+}
+#library button[data-kit]::before {
+  content: "+";
 }

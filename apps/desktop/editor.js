@@ -58,6 +58,7 @@ async function openProject(data) {
     if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
   images = cache;
   copiedPose = null;
+  $("linkedKit").checked = false;
   $("search").value = "";
   doc = clone(data);
   path = [doc.scene.root];
@@ -558,6 +559,39 @@ function inspect() {
     p.symbol = id;
     refresh();
   }).className = "wide";
+  if (
+    d.frames === 1 &&
+    d.children?.length &&
+    !d.art &&
+    !d.bitmap &&
+    !Object.keys(d.actions ?? {}).length &&
+    !p.keys &&
+    !p.show &&
+    !p.track &&
+    !p.mask &&
+    !p.pivotX &&
+    !p.pivotY &&
+    !p.rotation &&
+    !p.blendMode &&
+    p.alpha === undefined &&
+    p.scaleX === undefined &&
+    p.scaleY === undefined &&
+    d.children.every((c) => !c.keys && !c.track && !c.mask)
+  ) {
+    button(box, "Break apart", () => {
+      checkpoint();
+      const parts = clone(d.children);
+      for (const part of parts) {
+        const pos = pose(part, 1);
+        part.x = pos.x + v.x;
+        part.y = pos.y + v.y;
+        if (items.some((i) => i.name === part.name))
+          part.name = "item" + crypto.randomUUID().slice(0, 8);
+      }
+      items.splice(selected, 1, ...parts);
+      refresh();
+    }).className = "wide";
+  }
   button(box, "Duplicate", () => {
     checkpoint();
     const copy = clone(p);
@@ -688,8 +722,11 @@ function refresh() {
       );
       item.title = "Place a linked instance";
     }
+  $("figmaMode").hidden = !doc.kit?.length;
   for (const component of doc.kit ?? [])
-    button($("library"), component.title, () => placeComponent(component));
+    button($("library"), component.title, () =>
+      placeComponent(component),
+    ).dataset.kit = "true";
   filterLibrary();
   inspect();
   timeline();
@@ -1219,11 +1256,37 @@ $("kitFile").onchange = async (e) => {
   e.target.value = "";
 };
 function placeComponent(component) {
+  const linked = $("linkedKit").checked;
+  if (linked && component.link) {
+    if (recursive(component.link))
+      return note("A symbol cannot contain itself.");
+    return place(component.link);
+  }
   checkpoint();
+  const children = [];
   for (const layer of component.layers) {
     const id = "ui" + crypto.randomUUID().slice(0, 8);
     scene.symbols[id] = clone(layer.definition);
-    items.push({ name: id, symbol: id, x: 32 + layer.x, y: 32 + layer.y });
+    if (linked) children.push({ name: id, symbol: id, x: layer.x, y: layer.y });
+    else items.push({ name: id, symbol: id, x: 32 + layer.x, y: 32 + layer.y });
+  }
+  if (linked) {
+    const id = "kit" + crypto.randomUUID().slice(0, 8);
+    component.link = id;
+    const left = Math.min(...children.map((c) => c.x)),
+      top = Math.min(...children.map((c) => c.y));
+    const w = Math.max(...children.map((c) => c.x + symbol(c).w)) - left;
+    const h = Math.max(...children.map((c) => c.y + symbol(c).h)) - top;
+    scene.symbols[id] = {
+      title: component.title + " · clip",
+      frames: 1,
+      w,
+      h,
+      left,
+      top,
+      children,
+    };
+    return place(id, false);
   }
   selected = items.length - 1;
   refresh();

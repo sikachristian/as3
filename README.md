@@ -15,7 +15,7 @@ npm test
 npm start
 ```
 
-Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound or Welcome form. Save writes an editable document. Publish builds a self-contained HTML app.
+Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound, Welcome form or Ink. Save writes an editable document. Publish builds a self-contained HTML app.
 
 For the separate CLI export, run `npm run preview`. Open [the station](http://127.0.0.1:4173/) or [the bundled version](http://127.0.0.1:4173/bundled.html). The clocks and signal move while the train waits. Click Depart. The train moves until frame 288. Activate Replay by keyboard. A click unlocks Web Audio and triggers one synthesized bell at departure.
 
@@ -28,7 +28,7 @@ Edit [Main.as](examples/station/src/Main.as), [start.as](examples/station/frames
 | packages/compiler | AS3 bindings, Royale JS invocation, diagnostic mapping and publishing |
 | packages/runtime | Private ESM player with declarations and no production dependencies |
 | packages/preview | Loopback preview server with a file allowlist |
-| examples/station | Editable source |
+| examples/station, examples/form, examples/ink | Editable animation, UI and AS3 drawing application |
 | tests | Negative builds, coverage enforcement and browser verification |
 | tools | Environment bootstrap and preview launcher |
 | build | Compiler output, logs, line mappings, local npm tarball and offline consumer |

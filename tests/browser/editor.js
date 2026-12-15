@@ -94,7 +94,22 @@ export async function editor(origin, map) {
     await page.setInputFiles("#kitFile", "coverage/selection.json");
     await page.getByText(/Library updated/).waitFor();
     const library = (title) =>
-      page.locator("#library").getByText(title, { exact: true }).click();
+      page.locator("#library").getByText(title, { exact: true }).last().click();
+    await page.check("#linkedKit");
+    await library("Avatar");
+    await page.getByText("Edit symbol", { exact: true }).click();
+    await library("Avatar");
+    await page.getByText("A symbol cannot contain itself.").waitFor();
+    await page.locator("#crumbs button").first().click();
+    await library("Avatar");
+    assert.equal(
+      await page.getByLabel("Library name").inputValue(),
+      "Avatar · clip",
+    );
+    await page.getByText("Break apart", { exact: true }).click();
+    await library("Avatar");
+    await page.getByText("Break apart", { exact: true }).click();
+    await page.uncheck("#linkedKit");
     await library("Avatar");
     await prop("Width", 85);
     await library("Button / Save");
