@@ -15,9 +15,11 @@ npm test
 npm start
 ```
 
-Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound, Welcome form or Ink. Save writes an editable document. Publish builds a self-contained HTML app.
+Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound, Welcome form, Ink, Reach or Timing Lab. Save writes an editable document. Publish builds a self-contained HTML app.
 
-To compare symbol playback, use Open project with [Timing Lab](examples/Timing%20Lab.as3studio). Test Movie shows the same dial as an independent MovieClip and three synchronized Graphics. Start the parent, pause the independent clip and step the parent to inspect individual frames. The [browser regression](tests/browser/timing.js) advances a controlled clock and checks the rendered hands offline.
+Open [Reach](examples/Reach.as3studio) from Animation Labs. Choose Test Movie and drag the gold wrist to pose both limbs. Press Play to animate the wrist, then Return to A to reset. The editable AS3 exposes the drag bounds, mouse listeners and playhead controls.
+
+To compare symbol playback, select [Timing Lab](examples/Timing%20Lab.as3studio). Test Movie shows the same dial as an independent MovieClip and three synchronized Graphics. Start the parent, pause the independent clip and step the parent to inspect individual frames. The [browser regression](tests/browser/timing.js) advances a controlled clock and checks the rendered hands offline.
 
 For the separate CLI export, run `npm run preview`. Open [the station](http://127.0.0.1:4173/) or [the bundled version](http://127.0.0.1:4173/bundled.html). The clocks and signal move while the train waits. Click Depart. The train moves until frame 288. Activate Replay by keyboard. A click unlocks Web Audio and triggers one synthesized bell at departure.
 

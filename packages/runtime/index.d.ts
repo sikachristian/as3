@@ -1,4 +1,5 @@
 export declare class Event {
+  static readonly CHANGE: string;
   static readonly ADDED: string;
   static readonly REMOVED: string;
   static readonly ADDED_TO_STAGE: string;
@@ -41,6 +42,17 @@ export declare class KeyboardEvent extends Event {
   clone(): KeyboardEvent;
 }
 export declare class MouseEvent extends Event {
+  static readonly MOUSE_OVER: string;
+  static readonly MOUSE_OUT: string;
+  static readonly ROLL_OVER: string;
+  static readonly ROLL_OUT: string;
+  static readonly DOUBLE_CLICK: string;
+  static readonly MOUSE_WHEEL: string;
+  readonly delta: number;
+  readonly relatedObject: DisplayObject | null;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
   static readonly CLICK: string;
   static readonly MOUSE_DOWN: string;
   static readonly MOUSE_UP: string;
@@ -54,6 +66,16 @@ export declare class MouseEvent extends Event {
 export declare class Graphics {
   clear(): void;
   beginFill(color: number, alpha?: number): void;
+  beginGradientFill(
+    type: "linear" | "radial",
+    colors: number[],
+    alphas: number[],
+    ratios: number[],
+    matrix?: Matrix | null,
+    spread?: "pad",
+    interpolation?: "rgb",
+    focus?: number,
+  ): void;
   endFill(): void;
   lineStyle(thickness?: number, color?: number, alpha?: number): void;
   moveTo(x: number, y: number): void;
@@ -113,6 +135,9 @@ export declare class DisplayObject extends EventDispatcher {
   localToGlobal(p: Point): Point;
   globalToLocal(p: Point): Point;
   hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
+  readonly mouseX: number;
+  readonly mouseY: number;
+  doubleClickEnabled: boolean;
   blendMode: string;
   mask: DisplayObject | null;
   readonly parent: DisplayObjectContainer | null;
@@ -148,6 +173,8 @@ export declare class Shape extends DisplayObject {
   readonly graphics: Graphics;
 }
 export declare class Sprite extends DisplayObjectContainer {
+  startDrag(lockCenter?: boolean, bounds?: Rectangle | null): void;
+  stopDrag(): void;
   readonly graphics: Graphics;
 }
 export interface Scene {
@@ -183,6 +210,7 @@ export interface Player {
   play(): void;
   pause(): void;
   resume(): void;
+  step(): void;
   resize(): void;
   setMuted(muted: boolean): void;
   destroy(): void;
@@ -199,3 +227,139 @@ export function createPlayer(options: {
   autoplay?: boolean;
 }): Promise<Player>;
 export declare const MovieClip: { new (): Clip };
+export declare const GradientType: Readonly<{
+  LINEAR: "linear";
+  RADIAL: "radial";
+}>;
+export declare class Matrix {
+  constructor(
+    a?: number,
+    b?: number,
+    c?: number,
+    d?: number,
+    tx?: number,
+    ty?: number,
+  );
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  tx: number;
+  ty: number;
+  setTo(
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    tx: number,
+    ty: number,
+  ): void;
+  identity(): void;
+  clone(): Matrix;
+  transformPoint(p: Point): Point;
+  deltaTransformPoint(p: Point): Point;
+  translate(x: number, y: number): void;
+  concat(matrix: Matrix): void;
+  scale(sx: number, sy: number): void;
+  rotate(angle: number): void;
+  invert(): void;
+  createBox(
+    sx: number,
+    sy: number,
+    rotation?: number,
+    tx?: number,
+    ty?: number,
+  ): void;
+  createGradientBox(
+    width: number,
+    height: number,
+    rotation?: number,
+    tx?: number,
+    ty?: number,
+  ): void;
+}
+export declare class Rectangle {
+  constructor(x?: number, y?: number, width?: number, height?: number);
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  setTo(x: number, y: number, width: number, height: number): void;
+  clone(): Rectangle;
+  equals(other: Rectangle): boolean;
+  isEmpty(): boolean;
+  setEmpty(): void;
+  contains(x: number, y: number): boolean;
+  containsPoint(p: Point): boolean;
+  containsRect(r: Rectangle): boolean;
+  offset(dx: number, dy: number): void;
+  inflate(dx: number, dy: number): void;
+  intersection(r: Rectangle): Rectangle;
+  intersects(r: Rectangle): boolean;
+  union(r: Rectangle): Rectangle;
+}
+export interface TextClip extends Clip {
+  text: string;
+  readonly length: number;
+  appendText(text: string): void;
+}
+export interface InputClip extends TextClip {
+  readonly selectionBeginIndex: number;
+  readonly selectionEndIndex: number;
+  readonly caretIndex: number;
+  setSelection(start: number, end: number): void;
+  replaceSelectedText(value: string): void;
+}
+export type Easing =
+  "linear" | "in" | "out" | "smooth" | [number, number, number, number];
+export type Channel = "x" | "y" | "rotation" | "alpha" | "scaleX" | "scaleY";
+export type Transform = Pick<DisplayObject, Channel>;
+export interface Keyframe extends Partial<Transform> {
+  visible?: boolean;
+  tween?: boolean;
+  ease?: Easing;
+  curves?: Partial<Record<Channel, Easing | "">>;
+  bendX?: number;
+  bendY?: number;
+  shape?: { kind?: string; fill: string; points: [number, number][] };
+}
+export interface Placement extends Partial<Transform> {
+  name?: string;
+  symbol?: string;
+  pivotX?: number;
+  pivotY?: number;
+  keys?: Record<number, Keyframe>;
+  show?: [number, number];
+  track?: [Channel, number, number, number, number, "quad" | "linear"];
+  start?: number;
+  sync?: "single" | "loop" | "once";
+  ik?: {
+    a: number;
+    b: number;
+    lower: string;
+    target: string;
+    reverse?: boolean;
+  };
+}
+export function pose(p: Placement, frame: number): Transform & Keyframe;
+export function graphicFrame(
+  p: Placement,
+  frame: number,
+  total: number,
+): number;
+export function solveBones(
+  children: Array<Transform & { name: string; placement: Placement }>,
+): void;
+export function contour(
+  kind: "rect" | "ellipse" | "diamond",
+): [number, number][];
+export function easeAt(mode: Easing, t: number): number;
+export function draw(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  shape: readonly unknown[],
+  paint?: CanvasGradient,
+): void;

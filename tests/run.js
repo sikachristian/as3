@@ -10,7 +10,20 @@ await import("./collect.js");
 (await import("./movieclip.js")).movieclip();
 const { exercise } = await import("./browser/station.js");
 const { validateScene } = await import("../packages/scene/validate.js");
-const { pose, graphicFrame } = await import("../packages/runtime/index.js");
+const runtime = await import("../packages/runtime/index.js");
+const declarations = fs.readFileSync("packages/runtime/index.d.ts", "utf8");
+const declared = Array.from(
+  declarations.matchAll(
+    /^export (?:declare )?(?:class|const|function) (\w+)/gm,
+  ),
+  (match) => match[1],
+);
+assert.deepEqual(
+  declared.sort(),
+  Object.keys(runtime).sort(),
+  "Public runtime exports and TypeScript declarations must agree",
+);
+const { pose, graphicFrame } = runtime;
 assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
 assert.equal(
   pose(
