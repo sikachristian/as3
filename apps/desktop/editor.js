@@ -187,7 +187,10 @@ function paint() {
     const copy = clone(scene);
     copy.root = path.at(-1);
     const def = copy.symbols[copy.root];
-    for (const data of Object.values(copy.symbols)) delete data.scripts;
+    for (const data of Object.values(copy.symbols)) {
+      delete data.scripts;
+      if (data.children) data.children = data.children.filter((p) => !p.hidden);
+    }
     for (const p of def.children)
       if (!p.sync)
         p.start =
@@ -203,7 +206,7 @@ function paint() {
       players.push(player);
     });
   }
-  highlight(current() && bounds(current()));
+  highlight(current() && !current().hidden && bounds(current()));
 }
 function button(parent, text, click, active = false) {
   const el = document.createElement("button");
@@ -272,7 +275,7 @@ function inspect() {
   const box = $("properties");
   box.replaceChildren();
   const p = current();
-  $("convert").disabled = !p;
+  $("convert").disabled = !p || !!p.locked;
   if (!p) {
     if (path.length === 1) {
       numeric(scene, "width", "Width");
@@ -305,6 +308,35 @@ function inspect() {
         "color",
       );
     return;
+  }
+  for (const [key, on, off] of [
+    ["locked", "Unlock layer", "Lock layer"],
+    ["hidden", "Show layer", "Hide layer"],
+  ]) {
+    button(
+      box,
+      p[key] ? on : off,
+      () => {
+        checkpoint();
+        p[key] = !p[key];
+        refresh();
+      },
+      p[key],
+    );
+  }
+  if (p.locked) return;
+  for (const [name, step] of [
+    ["Lower layer", -1],
+    ["Raise layer", 1],
+  ]) {
+    const index = selected + step;
+    button(box, name, () => {
+      checkpoint();
+      items.splice(selected, 1);
+      items.splice(index, 0, p);
+      selected = index;
+      refresh();
+    }).disabled = !items[index];
   }
   const d = symbol(p),
     v = pose(p, frame);
@@ -456,7 +488,9 @@ function timeline() {
     const p = items[i];
     button(
       row,
-      i < 0 ? "Scene 1" : p.name,
+      i < 0
+        ? "Scene 1"
+        : (p.locked ? "▣ " : "") + (p.hidden ? "○ " : "") + p.name,
       () => {
         selected = i;
         refresh();
@@ -584,6 +618,7 @@ function shiftAfter(data) {
     }
 }
 function insert(mode) {
+  if (mode !== "extend" && current()?.locked) return;
   checkpoint();
   if (mode === "extend") {
     root.frames++;
@@ -682,6 +717,7 @@ $("surface").onpointerdown = (e) => {
   const { x, y } = point(e);
   if (tool === "select") {
     selected = items.findLastIndex((p) => {
+      if (p.locked || p.hidden) return false;
       const b = bounds(p),
         local = b.matrix.inverse().transformPoint({ x: x - b.x, y: y - b.y });
       return (

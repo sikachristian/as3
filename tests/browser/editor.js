@@ -259,6 +259,18 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
+    const layer = (label) =>
+      page.getByRole("button", { name: label, exact: true }).click();
+    await layer("Lower layer");
+    await layer("Raise layer");
+    await layer("Hide layer");
+    await layer("Show layer");
+    await layer("Lock layer");
+    await page.keyboard.press("F6");
+    await draw("select", 261, 55, 0, 0);
+    assert.equal(await page.getByLabel("Instance", { exact: true }).count(), 0);
+    await page.locator(".track").last().locator("button").first().click();
+    await layer("Unlock layer");
     await prop("Library name", "");
     await page.getByLabel("Swap symbol").selectOption({ label: "Card" });
     await click("undo");
