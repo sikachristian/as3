@@ -136,6 +136,7 @@ export function movieclip() {
   parent.addChildAt(a, parent.numChildren);
   assert.equal(parent.numChildren, 1);
   assert.equal(a.gotoAndStop(1), undefined);
+  assert.throws(() => a.enter(2), /Unknown frame/);
   a.nextFrame();
   a.prevFrame();
   assert.throws(() => a.gotoAndPlay("no"), /Unknown frame/);

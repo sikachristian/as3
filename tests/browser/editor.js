@@ -219,6 +219,23 @@ export async function editor(origin, map) {
     await prop("Height", 440);
     await prop("FPS", 25);
     await prop("Frames", 49);
+    await prop("Scene start", "Opening");
+    await frame(46);
+    await prop("Scene start", "Opening");
+    await prop("Scene start", "Credits");
+    await page.getByLabel("Go to scene").selectOption("1");
+    await click("extend");
+    await page.getByLabel("Go to scene").selectOption("47");
+    assert.equal(await page.inputValue("#frame"), "47");
+    await click("cutFrame");
+    await prop("Scene start", "");
+    await prop("Scene start", "Finish");
+    await frame(1);
+    await prop("Frames", 44);
+    await click("undo");
+    await frame(28);
+    await prop("Scene start", "Second");
+    await frame(1);
     const color = async (label, value) =>
       page.getByLabel(label, { exact: true }).evaluate((el, v) => {
         el.value = v;
@@ -449,7 +466,7 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await edit("");
     await edit(
-      'import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(2);}',
+      'import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(1,"Second");}',
     );
     await click("actions");
     await page.selectOption("#source", "main");

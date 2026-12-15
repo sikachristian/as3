@@ -10,6 +10,22 @@ export function validateScene(scene) {
       "Missing, cyclic or invalid symbol " + key,
     );
     if (s !== root) assert(!s.scripts, "Only document scripts are supported");
+    if (s.sceneStarts) {
+      const names = new Set();
+      for (const [f, name] of Object.entries({
+        1: "Scene 1",
+        ...s.sceneStarts,
+      })) {
+        assert(
+          valid(+f, s.frames) &&
+            typeof name === "string" &&
+            name.trim() &&
+            !names.has(name),
+          "Invalid or duplicate scene",
+        );
+        names.add(name);
+      }
+    }
     for (const f of Object.values(s.labels || {}))
       assert(valid(f, s.frames), "Invalid label");
     const names = new Set();

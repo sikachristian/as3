@@ -76,3 +76,7 @@ Use **Effect** on a selected instance for blur, glow, drop shadow or color adjus
 ## Shape tweens
 
 Draw a rectangle or circle and click **Shape key**. Choose the starting outline and Key fill, then click Tween. Move to a later frame and click Shape key again. Change Key shape and Key fill there. The player interpolates the contour and RGB color with the motion easing curve. An intermediate shape key captures the current outline. Supported contours are rectangles, ellipses and diamonds. Arbitrary paths and shape hints remain open.
+
+## Navigate scenes
+
+Select the document row. Move to the first frame of a section and give it a unique **Scene start** name. Use **Go to scene** to jump there. Clear the name to merge that section into its predecessor. The editor displays continuous frame numbers. AS3 uses scene-relative currentFrame, labels and jump destinations. For example, `gotoAndStop(2, "Credits");` opens frame two of Credits. Scenes share document layers, instance bindings and a single set of unique label names.

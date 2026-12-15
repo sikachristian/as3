@@ -24,6 +24,12 @@ export async function checkStudio(map) {
     );
     const probe = structuredClone(station);
     probe.actions[1] = `stop();
+      import flash.display.Scene;
+      var part:Scene=currentScene;
+      var sectionName:String=part.name;
+      nextScene();
+      prevScene();
+      gotoAndStop(1,"Scene 1");
       east.nextFrame();
       east.prevFrame();
       east.gotoAndStop(12);

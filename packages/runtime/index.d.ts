@@ -150,7 +150,18 @@ export declare class Shape extends DisplayObject {
 export declare class Sprite extends DisplayObjectContainer {
   readonly graphics: Graphics;
 }
+export interface Scene {
+  name: string;
+  start: number;
+  numFrames: number;
+  labels: { name: string; frame: number }[];
+}
+export function sceneList(def: object): Scene[];
 export interface Clip extends Sprite {
+  readonly scenes: Scene[];
+  readonly currentScene: Scene;
+  nextScene(): void;
+  prevScene(): void;
   enabled: boolean;
   useHandCursor: boolean;
   readonly isPlaying: boolean;
@@ -164,8 +175,8 @@ export interface Clip extends Sprite {
   readonly totalFrames: number;
   stop(): void;
   play(): void;
-  gotoAndStop(frame: string | number): void;
-  gotoAndPlay(frame: string | number): void;
+  gotoAndStop(frame: string | number, scene?: string): void;
+  gotoAndPlay(frame: string | number, scene?: string): void;
 }
 export interface Player {
   readonly root: Clip;

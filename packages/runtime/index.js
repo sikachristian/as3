@@ -144,10 +144,44 @@ Object.setPrototypeOf(
 );
 Object.setPrototypeOf(Sprite.prototype, DisplayObjectContainer.prototype);
 Object.setPrototypeOf(MovieClip.prototype, Sprite.prototype);
+export function sceneList(def) {
+  const entries = Object.entries({ 1: "Scene 1", ...def.sceneStarts });
+  return entries.map(([key, name], i) => {
+    const start = Number(key),
+      limit = Number(entries[i + 1]?.[0] ?? def.frames + 1);
+    const labels = Object.entries(def.labels ?? {})
+      .filter(([, f]) => f >= start && f < limit)
+      .map(([name, f]) => ({ name, frame: f - start + 1 }))
+      .sort((a, b) => a.frame - b.frame);
+    return { name, start, numFrames: limit - start, labels };
+  });
+}
+function destination(clip, target, name) {
+  const scene =
+    name == null ? clip.currentScene : clip.scenes.find((s) => s.name === name);
+  if (!scene) throw Error("Unknown scene " + name);
+  const f =
+    typeof target === "string"
+      ? scene.labels.find((l) => l.name === target)?.frame
+      : target;
+  if (!Number.isInteger(f) || f < 1 || f > scene.numFrames)
+    throw Error("Unknown frame " + target);
+  return scene.start + f - 1;
+}
 Object.defineProperties(MovieClip.prototype, {
+  scenes: {
+    get() {
+      return sceneList(this.def);
+    },
+  },
+  currentScene: {
+    get() {
+      return this.scenes.findLast((s) => s.start <= this._frame);
+    },
+  },
   currentFrame: {
     get() {
-      return this._frame;
+      return this._frame - this.currentScene.start + 1;
     },
   },
   totalFrames: {
@@ -167,9 +201,7 @@ Object.defineProperties(MovieClip.prototype, {
   },
   currentLabels: {
     get() {
-      return Object.entries(this.def.labels ?? {})
-        .map(([name, frame]) => ({ name, frame }))
-        .sort((a, b) => a.frame - b.frame);
+      return this.currentScene.labels;
     },
   },
   currentLabel: {
@@ -295,13 +327,22 @@ Object.assign(MovieClip.prototype, {
   enter(target) {
     if (target !== 1) throw Error("Unknown frame " + target);
   },
+  nextScene() {
+    const next = this.scenes.find((s) => s.start > this._frame);
+    if (next) this.gotoAndPlay(1, next.name);
+  },
+  prevScene() {
+    const start = this.currentScene.start;
+    const prev = this.scenes.findLast((s) => s.start < start);
+    if (prev) this.gotoAndPlay(1, prev.name);
+  },
   nextFrame() {
     this.stop();
-    if (this.currentFrame < this.totalFrames) this.enter(this.currentFrame + 1);
+    if (this._frame < this.totalFrames) this.enter(this._frame + 1);
   },
   prevFrame() {
     this.stop();
-    if (this.currentFrame > 1) this.enter(this.currentFrame - 1);
+    if (this._frame > 1) this.enter(this._frame - 1);
   },
 });
 EventDispatcher.prototype.addEventListener = function (
@@ -371,13 +412,15 @@ MovieClip.prototype.stop = function () {
 MovieClip.prototype.play = function () {
   this.playing = true;
 };
-MovieClip.prototype.gotoAndPlay = function (frame) {
+MovieClip.prototype.gotoAndPlay = function (frame, name) {
+  const f = destination(this, frame, name);
   this.play();
-  this.enter(frame);
+  this.enter(f);
 };
-MovieClip.prototype.gotoAndStop = function (frame) {
+MovieClip.prototype.gotoAndStop = function (frame, name) {
+  const f = destination(this, frame, name);
   this.stop();
-  this.enter(frame);
+  this.enter(f);
 };
 export class Event {
   static ADDED = "added";
@@ -667,6 +710,7 @@ function linkDocument(link, timers) {
         !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.display.MovieClip",
+          "flash.display.Scene",
           "flash.display.DisplayObject",
           "flash.display.DisplayObjectContainer",
           "flash.display.Shape",
@@ -835,11 +879,10 @@ export function graphicFrame(p, frame, total) {
 function applyFrame(clip) {
   for (const child of clip.children) {
     const p = child.placement;
-    const v = pose(p, clip.currentFrame);
+    const v = pose(p, clip._frame);
     child._shown = v.visible;
     child._shape = v.shape;
-    if (p.sync)
-      child.enter(graphicFrame(p, clip.currentFrame, child.totalFrames));
+    if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
     if (p.keys) for (const k of properties) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
@@ -962,7 +1005,7 @@ export async function createPlayer({
       rotation: p.rotation ?? 0,
     });
     clip.enter = (target) => {
-      const frame = typeof target === "string" ? def.labels?.[target] : target;
+      const frame = target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
         throw Error("Unknown frame " + target);
       if (depth >= 64) throw Error("Recursive frame jump");
@@ -1089,7 +1132,7 @@ export async function createPlayer({
     canvas.onmousemove =
       pointer;
   // Attach all named children before running the first frame of any timeline.
-  for (const clip of clips.slice().reverse()) clip.enter(clip.currentFrame);
+  for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
   const blends = {
     add: "lighter",
     hardlight: "hard-light",
@@ -1207,7 +1250,7 @@ export async function createPlayer({
     for (const c of active) c.dispatch(new Event(Event.ENTER_FRAME));
     for (const c of active)
       if (c.isPlaying && c.root === root)
-        c.enter((c.currentFrame % c.totalFrames) + 1);
+        c.enter((c._frame % c.totalFrames) + 1);
     for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }
   function loop(now) {

@@ -65,6 +65,16 @@ assert.deepEqual(
 );
 assert.equal(graphicFrame({ sync: "single", start: 7 }, 500, 12), 7);
 const scene = JSON.parse(fs.readFileSync("examples/station/project.json"));
+for (const starts of [
+  { 2: "Scene 1" },
+  { 3: "" },
+  { 4: 7 },
+  { 290: "Outside" },
+]) {
+  const invalid = structuredClone(scene);
+  invalid.symbols.station.sceneStarts = starts;
+  assert.throws(() => validateScene(invalid), /duplicate scene/);
+}
 for (const change of [
   (c) => (c.symbol = "station"),
   (c) => (c.name = "train"),

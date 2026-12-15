@@ -242,6 +242,52 @@ export async function exercise(coverage) {
           if (tile.hitTestPoint(4, 4, true)) throw Error("ellipse hit");
           changing.destroy();
           const other = await make();
+          const multi = structuredClone(project.scene);
+          multi.symbols.station.sceneStarts = {
+            1: "Lobby",
+            25: "Travel",
+            270: "Arrive",
+          };
+          multi.symbols.station.labels.halt = 282;
+          const trip = await make({ scene: multi });
+          const doc = trip.root;
+          doc.prevScene();
+          if (
+            doc.currentScene.name !== "Lobby" ||
+            doc.currentScene.numFrames !== 24
+          )
+            throw Error("scene metadata");
+          doc.nextScene();
+          if (
+            doc.currentFrame !== 1 ||
+            doc.currentLabel !== "departure" ||
+            doc.currentScene.name !== "Travel" ||
+            !doc.isPlaying
+          )
+            throw Error("next scene");
+          doc.prevFrame();
+          if (doc.currentFrame !== 24) throw Error("back across scene");
+          doc.nextFrame();
+          doc.gotoAndStop("halt", "Arrive");
+          if (
+            doc.currentFrame !== 13 ||
+            doc.currentFrameLabel !== "halt" ||
+            doc.isPlaying ||
+            doc.totalFrames !== 288
+          )
+            throw Error("named scene jump");
+          doc.nextScene();
+          doc.prevScene();
+          doc.gotoAndPlay(8, "Travel");
+          if (doc.currentFrame !== 8 || doc.train.x <= 48)
+            throw Error("scene offset");
+          await fails(() => doc.gotoAndPlay(3, "Missing"), /Unknown scene/);
+          await fails(() => doc.gotoAndStop(25, "Lobby"), /Unknown frame/);
+          await fails(() => doc.gotoAndStop(0), /Unknown frame/);
+          await fails(() => doc.enter(0), /Unknown frame/);
+          await fails(() => doc.enter(1.2), /Unknown frame/);
+          await fails(() => doc.enter(290), /Unknown frame/);
+          trip.destroy();
           const r = other.root;
           for (const [key, binding] of Object.entries(
             r.ROYALE_REFLECTION_INFO().variables(),

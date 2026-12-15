@@ -7,13 +7,17 @@ package flash.display {
         public function get currentFrameLabel():String { throw "native"; }
         public function get currentLabels():Array { throw "native"; }
         public function get isPlaying():Boolean { throw "native"; }
+        public function get scenes():Array {throw "native";}
+        public function get currentScene():Scene {throw "native";}
+        public function nextScene():void {throw "native";}
+        public function prevScene():void {throw "native";}
         public function nextFrame():void { throw "native"; }
         public function prevFrame():void { throw "native"; }
         public function get currentFrame():int { throw "native"; }
         public function get totalFrames():int { throw "native"; }
         public function stop():void { throw "native"; }
         public function play():void { throw "native"; }
-        public function gotoAndPlay(frame:Object):void { throw "native"; }
-        public function gotoAndStop(frame:Object):void { throw "native"; }
+        public function gotoAndPlay(frame:Object,scene:String=null):void { throw "native"; }
+        public function gotoAndStop(frame:Object,scene:String=null):void { throw "native"; }
     }
 }

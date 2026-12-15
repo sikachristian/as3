@@ -1,5 +1,6 @@
 import {
   contour,
+  sceneList,
   createPlayer,
   pose,
   decodeBitmap,
@@ -218,7 +219,8 @@ function paint() {
     }).then((player) => {
       player.root.x = offset("width");
       player.root.y = offset("height");
-      player.root.gotoAndStop(f);
+      player.root.stop();
+      player.root.enter(f);
       player.resize();
       players.push(player);
     });
@@ -306,6 +308,26 @@ function inspect() {
   $("convert").disabled = !p || !!p.locked;
   if (!p) {
     if (path.length === 1) {
+      const list = sceneList(root);
+      const currentScene = list.findLast((s) => s.start <= frame);
+      options(
+        "Go to scene",
+        String(currentScene.start),
+        Object.fromEntries(list.map((s) => [s.start, s.name])),
+        (start) => (frame = Number(start)),
+      );
+      field(
+        "Scene start",
+        list.find((s) => s.start === frame)?.name ?? "",
+        (value) => {
+          const name = value.trim();
+          if (name && list.some((s) => s.name === name && s.start !== frame))
+            return note("Choose a unique scene name.");
+          root.sceneStarts ??= {};
+          if (name) root.sceneStarts[frame] = name;
+          else delete root.sceneStarts[frame];
+        },
+      );
       numeric(scene, "width", "Width");
       numeric(scene, "height", "Height");
       field(
@@ -323,7 +345,11 @@ function inspect() {
     field(
       "Frames",
       root.frames,
-      (v) => (root.frames = Math.max(frame, Math.min(2000, Math.round(v)))),
+      (v) => {
+        root.frames = Math.max(frame, Math.min(2000, Math.round(v)));
+        for (const start in root.sceneStarts)
+          if (+start > root.frames) delete root.sceneStarts[start];
+      },
       "number",
     );
     if (path.length === 1)
@@ -710,7 +736,7 @@ function timeline() {
     button(
       row,
       i < 0
-        ? "Scene 1"
+        ? sceneList(root).findLast((s) => s.start <= frame).name
         : (p.locked ? "▣ " : "") + (p.hidden ? "○ " : "") + p.name,
       () => {
         selected = i;
@@ -781,7 +807,11 @@ function refresh() {
   path.forEach((id, index) => {
     const el = button(
       crumbs,
-      index === 0 ? "Scene 1" : "›  " + (scene.symbols[id].title ?? id),
+      index === 0
+        ? sceneList(scene.symbols[scene.root]).findLast(
+            (s) => s.start <= (path.length === 1 ? frame : 1),
+          ).name
+        : "›  " + (scene.symbols[id].title ?? id),
       () => navigate(path.slice(0, index + 1)),
     );
     el.disabled = index === path.length - 1;
@@ -970,6 +1000,12 @@ function removeFrame() {
       }
     }
   }
+  if (root.sceneStarts) {
+    const moves = {};
+    for (const [f, name] of Object.entries(root.sceneStarts))
+      moves[Math.min(root.frames - 1, before(+f))] = name;
+    root.sceneStarts = moves;
+  }
   remove(actions);
   if (root.cues) remove(root.cues);
   for (const name in root.labels) {
@@ -1003,6 +1039,7 @@ function insert(mode) {
       if (p.show) p.show = p.show.map((f) => (f > frame ? f + 1 : f));
       if (p.track) for (const i of [1, 2]) if (p.track[i] > frame) p.track[i]++;
     }
+    if (root.sceneStarts) shiftAfter(root.sceneStarts);
     shiftAfter(actions);
     if (root.cues) shiftAfter(root.cues);
     for (const n in root.labels) if (root.labels[n] > frame) root.labels[n]++;
