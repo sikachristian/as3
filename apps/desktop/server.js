@@ -1,0 +1,115 @@
+import { createServer } from "node:http";
+import * as fs from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+import { validateScene } from "../../packages/scene/validate.js";
+
+function example(name) {
+  const dir = "examples/" + name;
+  const read = (p) => fs.readFileSync(dir + "/" + p, "utf8");
+  const scene = JSON.parse(read("project.json"));
+  const actions = {};
+  for (const [f, file] of Object.entries(scene.symbols[scene.root].scripts))
+    actions[f] = read("frames/" + file);
+  return { name, scene, actions, main: read("src/Main.as") };
+}
+
+async function compile({ scene, main, actions }) {
+  const folder = fs.mkdtempSync(".tools/job-");
+  try {
+    const root = scene.symbols[scene.root];
+    root.scripts = {};
+    validateScene(scene);
+    for (const src of [main, ...Object.values(actions)])
+      assert(
+        typeof src === "string" && !/\binclude\b|\[\s*Embed\b/i.test(src),
+        "File inclusion is disabled",
+      );
+    fs.mkdirSync(folder + "/project/frames", { recursive: true });
+    fs.mkdirSync(folder + "/project/src");
+    for (const [f, body] of Object.entries(actions)) {
+      assert(/^[1-9]\d*$/.test(f) && +f <= root.frames, "Invalid action frame");
+      root.scripts[f] = "frame" + f + ".as";
+      fs.writeFileSync(folder + "/project/frames/" + root.scripts[f], body);
+    }
+    fs.writeFileSync(folder + "/project/project.json", JSON.stringify(scene));
+    fs.writeFileSync(folder + "/project/src/Main.as", main);
+    for (const path of ["packages", ".tools"])
+      fs.symlinkSync(resolve(path), folder + "/" + path);
+    await promisify(execFile)(
+      process.execPath,
+      [resolve("packages/compiler/build.js"), "project"],
+      { cwd: folder, timeout: 45000 },
+    );
+    const bundle = fs
+      .readFileSync(folder + "/dist/bundle.js")
+      .toString("base64");
+    return (
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title><body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
+      (100 * scene.width) / scene.height +
+      'vh)"></main><script type="module" src="data:text/javascript;base64,' +
+      bundle +
+      '"></script></body></html>'
+    );
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+export function studio() {
+  return createServer(async (req, res) => {
+    try {
+      const host = "127.0.0.1:" + req.socket.localPort;
+      assert.equal(req.headers.host, host);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Frame-Options", "DENY");
+      if (req.method === "POST") {
+        assert.equal(req.headers.origin, "http://" + host);
+        assert.equal(req.url, "/compile");
+        assert.equal(req.headers["content-type"], "application/json");
+        assert(
+          +req.headers["content-length"] <= 4 * 1024 * 1024,
+          "Project exceeds 4 MiB",
+        );
+        let body = "";
+        for await (const chunk of req.setEncoding("utf8")) body += chunk;
+        const result = await compile(JSON.parse(body));
+        res.writeHead(200, { "Content-Type": "text/plain" }).end(result);
+        return;
+      }
+      if (req.url === "/examples") {
+        res
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify(["station", "form"].map(example)));
+        return;
+      }
+      const files = {
+        "/": "apps/desktop/index.html",
+        "/studio.css": "apps/desktop/studio.css",
+        "/editor.js": "apps/desktop/editor.js",
+        "/player.js": "packages/runtime/index.js",
+        "/figma.js": "apps/desktop/figma.js",
+      };
+      if (!Object.hasOwn(files, req.url)) {
+        res.writeHead(404).end();
+        return;
+      }
+      const path = files[req.url];
+      const data = fs.readFileSync(path);
+      res
+        .writeHead(200, {
+          "Content-Type": {
+            html: "text/html; charset=utf-8",
+            css: "text/css",
+            js: "text/javascript",
+          }[path.split(".").pop()],
+        })
+        .end(data);
+    } catch (error) {
+      res
+        .writeHead(400, { "Content-Type": "text/plain" })
+        .end(error.message.slice(-3500));
+    }
+  });
+}

@@ -80,6 +80,7 @@ for (const root of ["dist", "build", ".tools/royale"]) {
       );
   }
 }
+await (await import("./browser/studio.js")).checkStudio(map);
 await exercise(map);
 map.merge(globalThis.__coverage__);
 for (const f of fs.readdirSync("coverage").filter((n) => n.endsWith(".json")))
