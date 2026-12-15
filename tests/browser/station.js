@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import { instrument } from "../collect.js";
+import { serve } from "../../packages/preview/server.js";
+import { once } from "node:events";
+
+export async function exercise(coverage) {
+  const server = serve().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch(process.env.CHROME_BIN ? {executablePath:process.env.CHROME_BIN} : { channel: "chrome" });
+  try {
+    console.log("Chrome", browser.version());
+    const errors = [];
+    assert.equal((await fetch(origin + "/unknown")).status, 404);
+    for (const file of ["", "bundled.html", "index.html"]) {
+      const page = await browser.newPage();
+      page.on("pageerror", (e) => errors.push(e.message));
+      const measured = file === "index.html";
+      await page.route("**/*", (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) {
+          errors.push(url.href);
+          return route.abort();
+        }
+        const name = url.pathname.split("/").pop();
+        if (measured && ["app.js", "player.js", "project.js"].includes(name)) {
+          const id =
+            name === "player.js" ? "packages/runtime/index.js" : "dist/" + name;
+          return route.fulfill({
+            contentType: "text/javascript",
+            body: instrument("dist/" + name, id),
+          });
+        }
+        return route.continue();
+      });
+      await page.goto(origin + "/embed/" + file);
+      assert.deepEqual(errors, []);
+      const module = file === "bundled.html" ? "./bundle.js" : "./app.js";
+      await page.evaluate(async (m) => {
+        window.p = (await import(m)).player;
+      }, module);
+      await page.waitForFunction(() => p.root.ticks >= 4, null, {
+        timeout: 3000,
+      });
+      const state = () =>
+        page.evaluate(() => {
+          const r = p.root;
+          return [
+            r.currentFrame,
+            r.ticks,
+            r.east.currentFrame,
+            r.west.currentFrame,
+            r.east.hand.currentFrame,
+            r.signal.x,
+          ];
+        });
+      const [frame, ticks, east, west, hand, x] = await state();
+      assert.deepEqual(
+        [frame, east, west, hand, x],
+        [
+          1,
+          (ticks % 24) + 1,
+          ((ticks + 6) % 24) + 1,
+          (ticks % 12) + 1,
+          55 + (ticks % 24) * 3,
+        ],
+      );
+      assert.equal(
+        await page.evaluate(
+          () =>
+            document
+              .querySelector("canvas")
+              .getContext("2d")
+              .getImageData(60, 166, 1, 1).data[0],
+        ),
+        255,
+      );
+      await page.getByRole("button", { name: "Depart" }).click();
+      await page.waitForFunction(() => p.root.train.x > 48);
+      assert((await state())[0] >= 25);
+      await page.evaluate(() => p.pause());
+      const frozen = await state();
+      await page.waitForTimeout(100);
+      assert.deepEqual(await state(), frozen);
+      await page.evaluate((fast) => {
+        if (fast) p.root.gotoAndPlay(287);
+        p.resume();
+      }, file !== "");
+      await page.waitForFunction(() => p.root.currentFrame === 288, null, {
+        timeout: 20000,
+      });
+      assert.equal(await page.evaluate(() => p.root.playing), false);
+      await page
+        .getByRole("button", { name: "Replay" })
+        .press("Enter", { timeout: 3000 });
+      assert.equal((await state())[0], 1);
+      if (measured) {
+        await page.evaluate(async () => {
+          const { createPlayer } = await import("./player.js");
+          const { default: project } = await import("./project.js");
+          const container = document.querySelector("main");
+          const make = (override = {}) =>
+            createPlayer({ container, project: { ...project, ...override } });
+          async function fails(fn, re) {
+            try {
+              await fn();
+            } catch (e) {
+              if (re.test(e.message)) return;
+              throw e;
+            }
+            throw Error("Expected " + re);
+          }
+          const other = await make();
+          const r = other.root;
+          for (const [key, binding] of Object.entries(
+            r.ROYALE_REFLECTION_INFO().variables(),
+          )) {
+            if (binding.get_set(r) !== r[key]) throw Error("binding read");
+            const copy = {};
+            binding.get_set(copy, r[key]);
+            if (copy[key] !== r[key]) throw Error("binding write");
+          }
+          const receiver = {};
+          const again = ({ org }) => {
+            const { closure } = org.apache.royale.utils.Language;
+            function probe() {
+              return this;
+            }
+            const first = closure(probe, receiver);
+            if (first !== closure(probe, receiver) || first() !== receiver)
+              throw Error("method identity");
+            throw Error("verified closure");
+          };
+          await fails(() => make({ link: again }), /verified closure/);
+          if (!r.ROYALE_REFLECTION_INFO().methods().Main)
+            throw Error("reflection");
+          await fails(() => make({ scene: { version: 99 } }), /version/);
+          await fails(
+            () => make({ link: ({ goog }) => goog.require("foo") }),
+            /import/,
+          );
+          await fails(
+            () => make({ link: ({ goog }) => goog.provide("foo") }),
+            /document/,
+          );
+          const scene = structuredClone(project.scene);
+          scene.symbols.station.art.push(["invalid"]);
+          await fails(() => make({ scene }), /artwork/);
+          scene.symbols.station.children[0].name = "stop";
+          await fails(() => make({ scene }), /Reserved/);
+          await fails(() => r.gotoAndPlay("bad"), /Unknown frame/);
+          await fails(
+            () => r.addEventListener("missing", () => {}),
+            /Unsupported event/,
+          );
+          r.removeEventListener("click", () => {});
+          const handler = () => {
+            throw Error("removed listener");
+          };
+          r.addEventListener("click", () =>
+            r.removeEventListener("click", handler),
+          );
+          r.addEventListener("click", handler);
+          r.dispatch({ type: "click" });
+          r.frame1 = () => r.gotoAndPlay(1);
+          await fails(() => r.gotoAndPlay(1), /Recursive/);
+          other.resize();
+          p.pause();
+          p.root.departButton.button.onclick();
+          if (p.root.currentFrame !== 1) throw Error("paused input");
+          other.play();
+          window.other = other;
+        });
+        await page.waitForFunction(() => other.root.ticks >= 2);
+        await page.evaluate(async () => {
+          const n = other.root.ticks;
+          p.destroy();
+          p.destroy();
+          await new Promise((resolve) => setTimeout(resolve, 130));
+          if (other.root.ticks <= n) throw Error("player isolation");
+          other.destroy();
+          try {
+            other.play();
+          } catch (e) {
+            if (/Destroyed/.test(e.message)) return;
+          }
+          throw Error("destroy");
+        });
+        coverage.merge(await page.evaluate(() => window.__coverage__));
+      }
+      assert.deepEqual(errors, []);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}

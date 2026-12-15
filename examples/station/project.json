@@ -1,0 +1,39 @@
+{
+  "version":1, "width":800, "height":360, "fps":24,
+  "root":"station",
+  "symbols":{
+    "station":{
+      "frames":288, "labels":{"departure":25},
+      "scripts":{"1":"start.as","288":"end.as"},
+      "art":[
+        ["rect",0,0,800,360,"#122633"],
+        ["text",48,55,22,"PLATFORM   04     /     NORTHBOUND","#d6e8db"],
+        ["rect",48,86,86,2,"#527381"],
+        ["rect",0,248,800,8,"#749998"],
+        ["rect",0,264,800,96,"#0a1821"]
+      ],
+      "children":[
+        {"name":"signal","symbol":"light","x":55,"y":87},
+        {"name":"east","symbol":"clock","x":604,"y":78},
+        {"name":"west","symbol":"clock","x":710,"y":78,"start":7},
+        {"name":"train","symbol":"train","x":48,"y":162,"track":["x",25,288,48,835,"quad"]},
+        {"name":"departButton","symbol":"depart","x":48,"y":285,"show":[1,1]},
+        {"name":"replayButton","symbol":"replay","x":48,"y":285,"show":[288,288]}
+      ]
+    },
+    "light":{"frames":1,"art":[["circle",0,0,5,"#ffb947"]]},
+    "clock":{"frames":24,"art":[["circle",0,0,43,"#d6e8db"],["rect",-2,-39,4,7,"#122633"],["rect",-2,-2,20,4,"#122633"]],
+      "children":[{"name":"hand","symbol":"needle","track":["rotation",1,24,0,345,"linear"]}]},
+    "needle":{"frames":12,"art":[["rect",-2,-32,4,34,"#d94429"],["circle",0,0,5,"#122633"]],
+      "children":[{"name":"tip","symbol":"light","y":-26,"track":["y",1,12,-26,-13,"linear"]}]},
+    "train":{"frames":1,"art":[
+      ["circle",44,72,14,"#749998"],["circle",288,72,14,"#749998"],
+      ["rect",0,0,328,68,"#ffb947"],["circle",328,34,34,"#ffb947"],
+      ["rect",0,13,350,24,"#122633"],["rect",0,49,352,4,"#d94429"],
+      ["rect",58,13,6,24,"#ffb947"],["rect",120,13,6,24,"#ffb947"],
+      ["rect",182,13,6,24,"#ffb947"],["rect",244,13,6,24,"#ffb947"],["rect",306,13,6,24,"#ffb947"]
+    ]},
+    "depart":{"frames":1,"button":"Depart"},
+    "replay":{"frames":1,"button":"Replay"}
+  }
+}

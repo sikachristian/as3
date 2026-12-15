@@ -1,0 +1,120 @@
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import assert from "node:assert/strict";
+import coverageLib from "istanbul-lib-coverage";
+import { createHash } from "node:crypto";
+
+fs.rmSync("coverage", { recursive: true, force: true });
+fs.mkdirSync("coverage");
+await import("./collect.js");
+const { exercise } = await import("./browser/station.js");
+const { validateScene } = await import("../packages/scene/validate.js");
+const scene = JSON.parse(fs.readFileSync("examples/station/project.json"));
+for (const change of [
+  (c) => (c.symbol = "station"),
+  (c) => (c.name = "train"),
+  (c) => (c.start = 0),
+  (c) => (c.track = ["x", 1, 500, 0, 5, "linear"]),
+]) {
+  const bad = structuredClone(scene);
+  change(bad.symbols.station.children[0]);
+  assert.throws(() => validateScene(bad));
+}
+const build = (args = [], env = process.env) => {
+  const r = spawnSync(
+    process.execPath,
+    ["--import", "./tests/collect.js", "packages/compiler/build.js", ...args],
+    { encoding: "utf8", env },
+  );
+  if (!args.length) assert.equal(r.status, 0, r.stderr);
+  else assert.notEqual(r.status, 0);
+  return r.stderr;
+};
+const hash = () =>
+  createHash("sha256")
+    .update(
+      fs
+        .readdirSync("dist")
+        .sort()
+        .map((n) => fs.readFileSync("dist/" + n))
+        .join(""),
+    )
+    .digest("hex");
+build();
+const digest = hash();
+const fixture = "coverage/invalid";
+fs.cpSync("examples/station", fixture, { recursive: true });
+fs.writeFileSync(fixture + "/frames/start.as", "stop();\nmissingAPI();");
+assert.match(build([fixture]), /start\.as\(2\)/);
+fs.copyFileSync(
+  "examples/station/frames/start.as",
+  fixture + "/frames/start.as",
+);
+const doc = fixture + "/src/Main.as";
+fs.writeFileSync(
+  doc,
+  fs.readFileSync(doc, "utf8").replace("ticks++;", "missingAPI();"),
+);
+assert.match(build([fixture]), /Main\.as/);
+assert.match(
+  build([fixture], { ...process.env, JAVA_HOME: "/missing" }),
+  /ENOENT/,
+);
+assert.equal(hash(), digest);
+const env = { ...process.env };
+delete env.JAVA_HOME;
+build([], env);
+assert.equal(hash(), digest);
+for (const root of ["dist", "build", ".tools/royale"]) {
+  for (const f of fs.readdirSync(root, { recursive: true })) {
+    assert(!/\.sw[fc]$/i.test(f), f);
+    const path = root + "/" + f;
+    if (fs.statSync(path).isFile())
+      assert(
+        !/^[CFZ]WS/.test(fs.readFileSync(path).subarray(0, 3).toString()),
+        path,
+      );
+  }
+}
+const map = coverageLib.createCoverageMap({});
+await exercise(map);
+map.merge(globalThis.__coverage__);
+for (const f of fs.readdirSync("coverage").filter((n) => n.endsWith(".json")))
+  map.merge(JSON.parse(fs.readFileSync("coverage/" + f)));
+fs.writeFileSync("coverage/results.json", JSON.stringify(map));
+for (const dir of ["apps", "packages"]) {
+  for (const f of fs
+    .readdirSync(dir, { recursive: true })
+    .filter((n) => /\.[cm]?[jt]sx?$/.test(n) && !n.endsWith(".d.ts"))) {
+    assert(map.files().includes(dir + "/" + f), "Unmeasured " + dir + "/" + f);
+  }
+}
+for (const file of [...map.files(), "TOTAL"]) {
+  const data = file === "TOTAL" ? null : map.fileCoverageFor(file);
+  const s = data ? data.toSummary() : map.getCoverageSummary();
+  console.log(
+    file,
+    ...["lines", "statements", "functions", "branches"].map(
+      (k) => k + " " + s[k].pct + "%",
+    ),
+  );
+  if (data)
+    for (const [type, key] of [
+      ["s", "statementMap"],
+      ["f", "fnMap"],
+      ["b", "branchMap"],
+    ]) {
+      for (const [n, count] of Object.entries(data[type]))
+        if ([count].flat().includes(0)) {
+          console.error(
+            file,
+            type,
+            n,
+            data[key][n].loc?.start ?? data[key][n].start,
+            count,
+          );
+          process.exitCode = 1;
+        }
+    }
+}
+console.log("Export SHA256", digest);

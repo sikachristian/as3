@@ -1,0 +1,13 @@
+
+> test
+> node tests/run.js
+
+Chrome 159.0.8154.59
+packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
+dist/project.js lines 100% statements 100% functions 100% branches 100%
+dist/app.js lines 100% statements 100% functions 100% branches 100%
+packages/preview/server.js lines 100% statements 100% functions 100% branches 100%
+packages/scene/validate.js lines 100% statements 100% functions 100% branches 100%
+packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
+TOTAL lines 100% statements 100% functions 100% branches 100%
+Export SHA256 7c36bd172af8c740921fe8ae7840512e62f4ed0e5de73f7e7f9fd116eb4072ae

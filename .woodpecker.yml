@@ -1,0 +1,14 @@
+when:
+  - event: push
+  - event: pull_request
+  - event: manual
+steps:
+  - name: verify
+    image: node:24-bookworm
+    commands:
+      - apt-get update -qq && apt-get install -y --no-install-recommends openjdk-17-jre-headless chromium
+      - export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
+      - export CHROME_BIN=/usr/bin/chromium
+      - npm ci --ignore-scripts
+      - npm run setup
+      - npm test

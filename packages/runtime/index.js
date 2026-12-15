@@ -1,0 +1,254 @@
+// Function constructors are required by Royale's generated base calls.
+function MovieClip() {
+  this.listeners = new Map();
+  this.children = [];
+  this.playing = true;
+  this.rotation = 0;
+}
+MovieClip.prototype.addEventListener = function (type, fn) {
+  if (!["click", "enterFrame"].includes(type))
+    throw Error("Unsupported event " + type);
+  if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+  this.listeners.get(type).add(fn);
+};
+MovieClip.prototype.removeEventListener = function (type, fn) {
+  this.listeners.get(type)?.delete(fn);
+};
+MovieClip.prototype.dispatch = function (event) {
+  const list = this.listeners.get(event.type);
+  if (list) for (const fn of [...list]) if (list.has(fn)) fn(event);
+};
+MovieClip.prototype.stop = function () {
+  this.playing = false;
+};
+MovieClip.prototype.play = function () {
+  this.playing = true;
+};
+MovieClip.prototype.gotoAndPlay = function (frame) {
+  this.play();
+  this.enter(frame);
+};
+MovieClip.prototype.gotoAndStop = function (frame) {
+  this.stop();
+  this.enter(frame);
+};
+function Event(type) {
+  this.type = type;
+}
+Event.ENTER_FRAME = "enterFrame";
+class MouseEvent extends Event {
+  static CLICK = "click";
+}
+
+function linkDocument(link) {
+  const bound = new WeakMap();
+  const Language = {
+    closure(fn, owner) {
+      if (!bound.has(owner)) bound.set(owner, new Map());
+      const methods = bound.get(owner);
+      if (!methods.has(fn)) methods.set(fn, fn.bind(owner));
+      return methods.get(fn);
+    },
+  };
+  const goog = {
+    provide(name) {
+      if (name !== "Main") throw Error("Unknown document " + name);
+    },
+    require(name) {
+      if (
+        ![
+          "flash.display.MovieClip",
+          "flash.events.Event",
+          "flash.events.MouseEvent",
+          "org.apache.royale.utils.Language",
+        ].includes(name)
+      )
+        throw Error("Unknown import " + name);
+    },
+    inherits(child, parent) {
+      child.prototype = Object.create(parent.prototype);
+      child.prototype.constructor = child;
+      child.base = (self, method, ...args) =>
+        parent.prototype[method].apply(self, args);
+    },
+  };
+  return link({
+    goog,
+    flash: { display: { MovieClip }, events: { Event, MouseEvent } },
+    org: { apache: { royale: { utils: { Language } } } },
+  });
+}
+
+function draw(ctx, [kind, x, y, a, b, color]) {
+  ctx.fillStyle = color;
+  if (kind === "rect") ctx.fillRect(x, y, a, b);
+  else if (kind === "circle") {
+    ctx.fillStyle = b;
+    ctx.beginPath();
+    ctx.arc(x, y, a, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "text") {
+    ctx.font = "bold " + a + "px monospace";
+    ctx.fillText(b, x, y);
+  } else throw Error("Unsupported artwork " + kind);
+}
+function applyFrame(clip) {
+  for (const child of clip.children) {
+    const { track, show } = child.placement;
+    const f = clip.currentFrame;
+    child.visible = !show || (f >= show[0] && f <= show[1]);
+    if (track) {
+      const [key, a, b, start, end, ease] = track;
+      const t = Math.max(0, Math.min(1, (f - a) / (b - a)));
+      child[key] = start + (end - start) * (ease === "quad" ? t * t : t);
+    }
+  }
+}
+export async function createPlayer({ container, project, autoplay = false }) {
+  const { scene, link } = project;
+  if (scene.version !== 1) throw Error("Unsupported project version");
+  const Main = linkDocument(link);
+  const host = document.createElement("div");
+  host.style.cssText = "position:relative;width:100%";
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "display:block;width:100%";
+  host.append(canvas);
+  const ctx = canvas.getContext("2d");
+  const clips = [];
+  let running = false,
+    dead = false,
+    request,
+    last,
+    elapsed = 0,
+    depth = 0;
+  function mount(clip, p) {
+    clips.push(clip);
+    const def = scene.symbols[p.symbol];
+    Object.assign(clip, {
+      placement: p,
+      def,
+      visible: true,
+      x: p.x ?? 0,
+      y: p.y ?? 0,
+      currentFrame: p.start ?? 1,
+      totalFrames: def.frames,
+    });
+    clip.enter = (target) => {
+      const frame = typeof target === "string" ? def.labels?.[target] : target;
+      if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
+        throw Error("Unknown frame " + target);
+      if (depth >= 64) throw Error("Recursive frame jump");
+      clip.currentFrame = frame;
+      applyFrame(clip);
+      if (def.scripts?.[frame]) {
+        depth++;
+        try {
+          clip["frame" + frame]();
+        } finally {
+          depth--;
+        }
+      }
+    };
+    for (const child of def.children ?? []) {
+      if (child.name in MovieClip.prototype || Object.hasOwn(clip, child.name))
+        throw Error("Reserved instance " + child.name);
+      clip[child.name] = mount(new MovieClip(), child);
+      clip.children.push(clip[child.name]);
+    }
+    if (def.button) {
+      const button = document.createElement("button");
+      button.textContent = def.button;
+      button.style.cssText =
+        "position:absolute;width:22%;height:15%;font:600 1rem monospace;background:#ffb947;border:0;color:#122633;cursor:pointer";
+      button.onclick = () => {
+        if (!running) return;
+        clip.dispatch(new MouseEvent(MouseEvent.CLICK));
+        paint();
+      };
+      clip.button = button;
+      host.append(button);
+    }
+    clip.enter(clip.currentFrame);
+    return clip;
+  }
+  const root = mount(new Main(), { symbol: scene.root });
+  function render(clip) {
+    ctx.save();
+    ctx.translate(clip.x, clip.y);
+    ctx.rotate((clip.rotation * Math.PI) / 180);
+    if (clip.button) {
+      clip.button.hidden = !clip.visible;
+      clip.button.disabled = !running;
+      clip.button.style.left = (100 * clip.x) / scene.width + "%";
+      clip.button.style.top = (100 * clip.y) / scene.height + "%";
+    }
+    if (clip.visible) {
+      for (const shape of clip.def.art ?? []) draw(ctx, shape);
+      for (const child of clip.children) render(child);
+    }
+    ctx.restore();
+  }
+  function paint() {
+    ctx.clearRect(0, 0, scene.width, scene.height);
+    render(root);
+  }
+  function resize() {
+    const scale = devicePixelRatio;
+    canvas.width = scene.width * scale;
+    canvas.height = scene.height * scale;
+    ctx.scale(scale, scale);
+    paint();
+  }
+  function tick() {
+    for (const c of clips) c.dispatch(new Event(Event.ENTER_FRAME));
+    for (const c of clips)
+      if (c.playing && c.totalFrames > 1)
+        c.enter((c.currentFrame % c.totalFrames) + 1);
+  }
+  function loop(now) {
+    elapsed += now - last;
+    last = now;
+    const step = 1000 / scene.fps;
+    for (let i = 0; i < 12 && elapsed >= step; i++) {
+      tick();
+      elapsed -= step;
+    }
+    paint();
+    request = requestAnimationFrame(loop);
+  }
+  function schedule() {
+    cancelAnimationFrame(request);
+    if (running && !document.hidden) {
+      last = performance.now();
+      request = requestAnimationFrame(loop);
+    }
+  }
+  function play() {
+    if (dead) throw Error("Destroyed player");
+    running = true;
+    schedule();
+    paint();
+  }
+  function pause() {
+    running = false;
+    schedule();
+    paint();
+  }
+  function destroy() {
+    if (dead) return;
+    dead = true;
+    running = false;
+    cancelAnimationFrame(request);
+    document.removeEventListener("visibilitychange", schedule);
+    for (const clip of clips) {
+      clip.listeners.clear();
+      if (clip.button) clip.button.onclick = null;
+    }
+    host.remove();
+  }
+  resize();
+  container.append(host);
+  document.addEventListener("visibilitychange", schedule);
+  if (autoplay) play();
+  return { root, play, pause, resume: play, resize, destroy };
+}
