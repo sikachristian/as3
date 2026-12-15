@@ -184,6 +184,40 @@ export async function editor(origin, map) {
     }
     await click("projects");
     await click("posing");
+    const visibility = page.getByLabel("Visibility · rigLeftArm", {
+      exact: true,
+    });
+    const lockAll = page.getByLabel("Lock · all layers", { exact: true });
+    await visibility.click();
+    assert.equal(await page.locator("#joints circle").count(), 9);
+    await visibility.click();
+    await visibility.click({ modifiers: ["Alt"] });
+    assert.equal(
+      await page.locator(".track:not(:first-child) .hidden:checked").count(),
+      12,
+    );
+    await visibility.click({ modifiers: ["Alt"] });
+    await lockAll.click();
+    assert.equal(await page.locator("#joints circle").count(), 0);
+    await lockAll.click();
+    const swipe = async (cancel) => {
+      const b = await visibility.boundingBox();
+      await page.mouse.move(b.x + 10, b.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 10, b.y + 64, { steps: 3 });
+      if (cancel) await visibility.dispatchEvent("pointercancel");
+      await page.mouse.up();
+    };
+    await swipe(true);
+    await visibility.click({ modifiers: ["Alt"] });
+    await visibility.click({ modifiers: ["Alt"] });
+    await swipe(false);
+    assert.equal(
+      await page.locator(".track:not(:first-child) .hidden:checked").count(),
+      3,
+    );
+    await click("undo");
+    assert.equal(await page.locator("#joints circle").count(), 12);
     await page.click('[title="rigRightArm · 1"]');
     await click("convert");
     await page.click("#groupBox summary");

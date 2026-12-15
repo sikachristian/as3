@@ -377,19 +377,17 @@ footer {
   padding: 0;
   height: 26px;
 }
-.track button:first-child {
+.layerHead button {
   text-align: left;
-  padding: 0 12px;
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  width: 160px;
+  padding: 0 8px;
+  flex: 1;
+  min-width: 0;
   background: #272c34;
   border-right: 1px solid #111419;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.track button:first-child.active {
+.layerHead button.active {
   background: #24414a;
 }
 .track:first-child {
@@ -402,7 +400,7 @@ footer {
   background: #21262d;
   color: #b4bfcb;
 }
-.track button + button {
+.track > button {
   width: 20px;
   background: #38404b;
   border-right: 1px solid #2b323a;
@@ -411,10 +409,10 @@ footer {
 .track button:nth-child(5n + 1) {
   border-right: 1px solid #15191d;
 }
-.track button + button:hover {
+.track > button:hover {
   background: #4a5a64;
 }
-.track button + button.active {
+.track > button.active {
   background: #25606a;
   color: #b9ffff;
   box-shadow: inset 1px 0 var(--cyan);
@@ -708,4 +706,68 @@ pre:empty {
 #libraryTitle {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.layerHead {
+  display: flex;
+  align-items: center;
+  width: 180px;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #272c34;
+}
+.layerHead .switch {
+  appearance: none;
+  cursor: pointer;
+  width: 22px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: #94a4b8;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.layerHead .switch:before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+}
+.layerHead .hidden:before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' d='M1 8 Q8 -2 15 8 Q8 18 1 8Z'/%3E%3Ccircle cx='8' cy='8' r='2.4'/%3E%3C/svg%3E")
+    center/contain;
+}
+.layerHead .hidden:checked:before {
+  mask: none;
+  clip-path: polygon(
+    0 15%,
+    15% 0,
+    50% 35%,
+    85% 0,
+    100% 15%,
+    65% 50%,
+    100% 85%,
+    85% 100%,
+    50% 65%,
+    15% 100%,
+    0 85%,
+    35% 50%
+  );
+}
+.layerHead .locked:before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath stroke='black' stroke-width='2' fill='none' d='M5 7V5a3 3 0 1 1 6 0v2'/%3E%3Crect x='3' y='7' width='10' height='8' rx='1.5'/%3E%3C/svg%3E")
+    center/contain;
+  opacity: 0.4;
+}
+.layerHead .switch:checked:before {
+  color: #ffb174;
+  opacity: 1;
+}
+.layerHead .switch:hover,
+.layerRange .layerHead {
+  background: #355265;
 }

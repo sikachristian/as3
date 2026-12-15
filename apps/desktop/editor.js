@@ -1707,6 +1707,68 @@ function keyControls(row, p, i) {
     };
   }
 }
+// Flash CS6 pp. 92–94. The header toggles a column. Option-click
+// isolates one layer, and a drag applies the first cell's value to a range.
+function layerSwitches(head, index) {
+  for (const [property, label] of [
+    ["hidden", "Visibility"],
+    ["locked", "Lock"],
+  ]) {
+    const layer = items[index],
+      input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "switch " + property;
+    input.checked = layer ? !!layer[property] : items.every((p) => p[property]);
+    input.disabled = !items.length;
+    input.title = label + " · " + (layer?.name ?? "all layers");
+    input.setAttribute("aria-label", input.title);
+    input.onclick = (event) => {
+      stop();
+      checkpoint();
+      if (!layer) for (const p of items) p[property] = input.checked;
+      else if (event.altKey) {
+        const reset = items.every((p) => !!p[property] === (p !== layer));
+        for (const p of items) p[property] = !reset && p !== layer;
+      } else layer[property] = input.checked;
+      refresh();
+    };
+    if (layer)
+      input.onpointerdown = (start) => {
+        input.setPointerCapture(start.pointerId);
+        const dy = head.getBoundingClientRect().height + 1;
+        let end = index;
+        input.onpointermove = (move) => {
+          end = Math.max(
+            0,
+            Math.min(
+              items.length - 1,
+              index + Math.round((move.clientY - start.clientY) / dy),
+            ),
+          );
+          for (const [n, row] of Array.from($("rows").children).entries())
+            row.classList.toggle(
+              "layerRange",
+              n - 1 >= Math.min(index, end) && n - 1 <= Math.max(index, end),
+            );
+        };
+        input.onpointercancel = input.onpointerup = (event) => {
+          input.onpointercancel =
+            input.onpointerup =
+            input.onpointermove =
+              null;
+          for (const row of $("rows").children)
+            row.classList.remove("layerRange");
+          if (event.type === "pointercancel" || end === index) return;
+          stop();
+          checkpoint();
+          const value = !layer[property];
+          for (const n of interval(index, end)) items[n][property] = value;
+          refresh();
+        };
+      };
+    head.append(input);
+  }
+}
 function timeline() {
   keySelection = [];
   const rows = $("rows"),
@@ -1718,17 +1780,19 @@ function timeline() {
     row.className = "track";
     rows.append(row);
     const p = items[i];
+    const head = document.createElement("div");
+    head.className = "layerHead";
+    row.append(head);
     button(
-      row,
-      i < 0
-        ? sceneList(root).findLast((s) => s.start <= frame).name
-        : (p.locked ? "▣ " : "") + (p.hidden ? "○ " : "") + p.name,
+      head,
+      i < 0 ? sceneList(root).findLast((s) => s.start <= frame).name : p.name,
       () => {
         selected = i;
         refresh();
       },
       selected === i,
     );
+    layerSwitches(head, i);
     for (let f = 1; f <= root.frames; f++) {
       const mark =
         i < 0
@@ -2346,7 +2410,7 @@ $("play").onclick = () => {
     $("frame").value = frame;
     paint();
     document.querySelectorAll(".track").forEach((row) => {
-      row.querySelector("button+button.active")?.classList.remove("active");
+      row.querySelector(":scope > button.active")?.classList.remove("active");
       row.children[frame].classList.add("active");
     });
   }, 1000 / scene.fps);

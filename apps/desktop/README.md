@@ -175,3 +175,7 @@ Double-click a cell for its span or Shift-click another cell to select a range. 
 ### Route AS3 mouse events
 
 For a canvas MovieClip named card, set `card.buttonMode = true` and `card.mouseChildren = false` to target card when the pointer is over its artwork. Set `card.useHandCursor = false` to keep the normal cursor. Set `mouseEnabled` and `mouseChildren` both to false for a pass-through container. A Sprite can use a separate Sprite as its `hitArea`. Turn off mouse input on that area. An unparented area uses the owner's coordinates. An attached area uses its own transform. Invisible hit artwork is supported.
+
+### Control layers in the timeline
+
+Click the eye or padlock beside a layer to toggle visibility or locking. Click the corresponding header to change the entire timeline. Option-click or Alt-click a row control to isolate it. Repeat to restore all layers to visible or unlocked. Drag vertically across a column to apply a change to several rows. A single Undo restores the batch.
