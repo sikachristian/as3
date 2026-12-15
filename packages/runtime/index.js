@@ -1170,7 +1170,7 @@ function cutArtwork(ctx, cuts, part, d) {
   }
 }
 export function probeArtwork(ctx, def, placement, part) {
-  artwork(ctx, { def, placement, scaleX: placement.scaleX, scaleY: placement.scaleY }, part);
+  artwork(ctx, { def, placement, _shape: placement.shape, scaleX: placement.scaleX, scaleY: placement.scaleY }, part);
 }
 function artwork(ctx, clip, part = "normal") {
   const style = clip._shape?.style;
@@ -1188,6 +1188,7 @@ function artwork(ctx, clip, part = "normal") {
   if (d.brushClip) {
     ctx.save();
     ctx.clip(brushBoundary(d.brushClip));
+    for (const parent of d.brushClip.parents ?? []) ctx.clip(brushBoundary(parent));
   }
   const paint = clip._tile
     ? bitmapPaint(ctx, clip)

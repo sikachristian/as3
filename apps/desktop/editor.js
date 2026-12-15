@@ -13882,6 +13882,7 @@ function finishBrush() {
         !layer ||
         layer.locked ||
         layer.hidden ||
+        !pose(layer, frame).visible ||
         !symbol(layer).fill ||
         symbol(layer).openPath ||
         symbol(layer).points
@@ -13901,11 +13902,35 @@ function finishBrush() {
     ]);
   if (target >= 0) {
     const layer = items[target],
-      m = placementMatrix(resolvedPoses()[target], layer);
-    d.brushClip = {
-      art: clone(symbol(layer).art),
-      matrix: [m.a, m.b, m.c, m.d, m.e - p.x, m.f - p.y],
-    };
+      source = symbol(layer),
+      v = resolvedPoses()[target],
+      m = new DOMMatrix().translate(-p.x, -p.y).multiply(placementMatrix(v, layer));
+    // Freeze the visible contour in stroke coordinates, including any
+    // boundaries inherited from earlier Paint Inside strokes.
+    const clip = (art, t) => ({
+      art: clone(art),
+      matrix: [t.a, t.b, t.c, t.d, t.e, t.f],
+    });
+    d.brushClip = clip(
+      v.shape ? [["paint", 0, 0, shapePolygons(v.shape, source), 0, v.shape.fill]] : source.art,
+      m,
+    );
+    const previous = source.brushClip;
+    if (previous)
+      d.brushClip.parents = [previous, ...(previous.parents ?? [])].map(
+        (c) => clip(c.art, m.multiply(new DOMMatrix(c.matrix))),
+      );
+    // Eraser polygons use normalized local coordinates on each placement.
+    for (const cut of layer.erasures ?? []) {
+      if (cut.part === "lines") continue;
+      const polygons = cut.polygons.map((poly) =>
+        poly.map(([u, v]) => {
+          const pt = m.transformPoint({ x: u * source.w, y: v * source.h });
+          return [pt.x / d.w, pt.y / d.h];
+        }),
+      );
+      (p.erasures ??= []).push({ part: "fills", polygons });
+    }
   }
   if (frame > 1) p.show = [frame, root.frames];
   items.splice(index, 0, p);
@@ -14226,7 +14251,7 @@ function stageIndex(x,y, at = frame) {
       const accuracy = doc.pencil?.accuracy ?? "default";
       if ((accuracy !== "default" && (d.points || d.outline)) || d.recognized)
         return b.visible && Number.isFinite(local.x) && clickArtwork(p, d, local, accuracy);
-      if (p.erasures || d.lineCap || d.lineJoin || d.lineScaleMode || d.profile === "custom")
+      if (d.brushClip?.parents || p.erasures || d.lineCap || d.lineJoin || d.lineScaleMode || d.profile === "custom")
         return b.visible && hasArtwork(p, "normal", local.x + (d.left ?? 0), local.y + (d.top ?? 0));
       if (!b.shape && (d.oval || d.corners || d.kind === "path" || d.kind === "polystar")) {
         const probe = document.createElement("canvas").getContext("2d");

@@ -269,6 +269,103 @@ export async function checkBrush(page, upload, click, download) {
   await brush();
   await draw(80, 80);
   assert.equal((await save()).scene.symbols.app.children.length, 4);
+  // A rotated, stretched instance exposes a different boundary from its
+  // Library rectangle. Paint Inside should see the current shape and cuts.
+  const tile = {
+    name: "tile",
+    symbol: "base",
+    x: 220,
+    y: 60,
+    rotation: 90,
+    scaleX: 1.5,
+    keys: {
+      1: {
+        visible: true,
+        shape: {
+          kind: "rect",
+          points: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+          fill: "#ff0000",
+          hole: 0.4,
+        },
+      },
+    },
+  };
+  const row = [110, 138, 170, 195, 206, 230].map((x) => [x, 135]);
+  symbols.app.children = [tile];
+  await upload(project);
+  assert.deepEqual(await sample(row), [white, red, white, red, red, white]);
+  await brush();
+  await set("Brush color", "#0000ff");
+  await pick("Paint mode", "inside");
+  await draw(138, 135, 250, 135);
+  assert.deepEqual(
+    await sample(row),
+    [white, blue, white, blue, blue, white],
+    "shape key",
+  );
+
+  // The new stroke must inherit the first one's mask as well as its ink.
+  await set("Brush color", "#000000");
+  await draw(138, 135, 250, 135);
+  await upload(await save());
+  assert.deepEqual(
+    await sample(row),
+    [white, black, white, black, black, white],
+    "second clipped stroke",
+  );
+
+  // Select a second-generation stroke and paint once more. Hitting the
+  // transparent center should still reach the background.
+  await page.click('[data-tool="select"]');
+  await go(138, 135);
+  await page.mouse.down();
+  await page.mouse.up();
+  await brush();
+  await set("Brush color", "#0000ff");
+  await pick("Paint mode", "selection");
+  await draw(105, 135, 250, 135);
+  assert.deepEqual(await sample(row), [white, blue, white, blue, blue, white]);
+  await page.click('[data-tool="select"]');
+  await go(170, 135);
+  await page.mouse.down();
+  await page.mouse.up();
+  await brush();
+  await draw(170, 135);
+  assert.match(await page.locator("#note").textContent(), /Select a visible/);
+
+  delete tile.keys;
+  tile.erasures = [
+    {
+      part: "normal",
+      polygons: [
+        [
+          [0.4, 0.07],
+          [0.6, 0.07],
+          [0.6, 0.2],
+          [0.4, 0.2],
+        ],
+      ],
+    },
+    { part: "lines", polygons: [] },
+  ];
+  await upload(project);
+  assert.deepEqual(await sample(row), [white, red, red, red, white, white]);
+  await page.getByTitle("tile · 1", { exact: true }).click();
+  await brush();
+  await set("Brush color", "#0000ff");
+  await pick("Paint mode", "selection");
+  await draw(90, 135, 250, 135);
+  await upload(await save());
+  assert.deepEqual(
+    await sample(row),
+    [white, blue, blue, blue, white, white],
+    "transformed erasure",
+  );
   await page
     .locator("#paint")
     .evaluate((el, c) => (el.value = c), originalPaint);
