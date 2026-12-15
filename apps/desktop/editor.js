@@ -1,4 +1,4 @@
-import { createPlayer, pose } from "./player.js";
+import { createPlayer, pose, decodeBitmap } from "./player.js";
 const $ = (id) => document.getElementById(id);
 const [station, form, ink] = await (await fetch("/examples")).json();
 const clone = structuredClone;
@@ -51,7 +51,12 @@ function choose(t) {
 document
   .querySelectorAll("[data-tool]")
   .forEach((el) => (el.onclick = () => choose(el.dataset.tool)));
-function openProject(data) {
+let images;
+async function openProject(data) {
+  const cache = new Map();
+  for (const d of Object.values(data.scene.symbols))
+    if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
+  images = cache;
   copiedPose = null;
   $("search").value = "";
   doc = clone(data);
@@ -116,7 +121,7 @@ $("file").onchange = async (e) => {
       !data.actions
     )
       throw Error("Incompatible project");
-    openProject(data);
+    await openProject(data);
   } catch (err) {
     alert(err.message);
   }
@@ -200,6 +205,7 @@ function paint() {
           (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
     createPlayer({
       container: $("art"),
+      images,
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
     }).then((player) => {
       player.root.x = offset("width");
@@ -551,8 +557,8 @@ function inspect() {
     refresh();
   });
 }
-function place(id) {
-  checkpoint();
+function place(id, save = true) {
+  if (save) checkpoint();
   const name = "item" + crypto.randomUUID().slice(0, 6);
   items.push({ name, symbol: id, x: 32, y: 32 });
   selected = items.length - 1;
@@ -1092,6 +1098,40 @@ async function compile(publish) {
 $("test").onclick = () => compile(false);
 $("publish").onclick = () => compile(true);
 
+$("importImage").onclick = () => $("imageFile").click();
+$("imageFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  try {
+    if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
+      throw Error("Image exceeds local project size limit.");
+    const bytes = await file.arrayBuffer();
+    let raw = "";
+    for (let i = 0; i < bytes.byteLength; i += 32768)
+      raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
+    const bitmap = btoa(raw),
+      image = await decodeBitmap(bitmap);
+    const id = "image" + crypto.randomUUID().slice(0, 8);
+    const factor = Math.min(
+      1,
+      (scene.width * 0.8) / image.width,
+      (scene.height * 0.8) / image.height,
+    );
+    checkpoint();
+    images.set(bitmap, image);
+    scene.symbols[id] = {
+      kind: "bitmap",
+      title: file.name,
+      frames: 1,
+      bitmap,
+      w: Math.round(image.width * factor),
+      h: Math.round(image.height * factor),
+    };
+    place(id, false);
+  } catch (error) {
+    note("Image import failed. " + error.message);
+  }
+};
 import { readKit } from "./figma.js";
 $("kit").onclick = () => $("kitFile").click();
 $("kitFile").onchange = async (e) => {

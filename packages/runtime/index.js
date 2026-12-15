@@ -516,13 +516,14 @@ function hit(clip, point, exact) {
       y < (d.top ?? 0) + d.h
       ? clip
       : null;
-  if (!d.art && !clip.graphics.paths.length) return null;
+  if (!clip.bitmap && !d.art && !clip.graphics.paths.length) return null;
   // Replay local art into a single pixel to test fills, outlines and text.
   probe ??= new OffscreenCanvas(1, 1).getContext("2d", {
     willReadFrequently: true,
   });
   probe.reset();
   probe.translate(0.5 - x, 0.5 - y);
+  if (clip.bitmap) probe.drawImage(clip.bitmap, 0, 0, d.w, d.h);
   for (const shape of d.art ?? []) draw(probe, shape);
   clip.graphics._paint(probe);
   return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
@@ -761,7 +762,17 @@ function applyFrame(clip) {
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
 }
-export async function createPlayer({ container, project, autoplay = false }) {
+export function decodeBitmap(encoded) {
+  return createImageBitmap(
+    new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]),
+  );
+}
+export async function createPlayer({
+  container,
+  project,
+  autoplay = false,
+  images = new Map(),
+}) {
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
   const timers = new Set();
@@ -935,6 +946,13 @@ export async function createPlayer({ container, project, autoplay = false }) {
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
+  for (const clip of clips) {
+    const key = clip.def.bitmap;
+    if (key) {
+      if (!images.has(key)) images.set(key, await decodeBitmap(key));
+      clip.bitmap = images.get(key);
+    }
+  }
   root._stage = root;
   root.stageWidth = scene.width;
   root.stageHeight = scene.height;
@@ -1060,6 +1078,8 @@ export async function createPlayer({ container, project, autoplay = false }) {
         "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
       style.opacity = ctx.globalAlpha;
     }
+    if (shown && clip.bitmap)
+      ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
     if (shown) for (const shape of clip.def.art ?? []) draw(ctx, shape);
     if (shown) clip.graphics._paint(ctx);
     for (const child of clip.children) render(child, shown, ctx);

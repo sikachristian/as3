@@ -171,7 +171,9 @@ export interface Player {
   setMuted(muted: boolean): void;
   destroy(): void;
 }
+export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
 export function createPlayer(options: {
+  images?: Map<string, ImageBitmap>;
   container: HTMLElement;
   project: { scene: object; link: Function };
   autoplay?: boolean;

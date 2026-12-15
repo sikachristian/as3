@@ -162,6 +162,23 @@ export async function exercise(coverage) {
           timer.start();
           isolated.destroy();
           if (timer.running) throw Error("timer cleanup");
+          const bitmapScene = structuredClone(project.scene);
+          const swatch = document.createElement("canvas");
+          swatch.width = swatch.height = 16;
+          swatch.getContext("2d").fillRect(0, 0, 8, 8);
+          bitmapScene.symbols.light = {
+            frames: 1,
+            bitmap: swatch.toDataURL().split(",")[1],
+            w: 16,
+            h: 16,
+          };
+          const imagePlayer = await make({ scene: bitmapScene });
+          if (
+            !imagePlayer.root.signal.hitTestPoint(57, 89, true) ||
+            imagePlayer.root.signal.hitTestPoint(66, 98, true)
+          )
+            throw Error("bitmap alpha");
+          imagePlayer.destroy();
           const other = await make();
           const r = other.root;
           for (const [key, binding] of Object.entries(

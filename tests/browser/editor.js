@@ -385,11 +385,50 @@ export async function editor(origin, map) {
     assert.equal(await page.inputValue("#frame"), "2");
     await click("undo");
     await page.screenshot({ path: "coverage/studio.png" });
+    await click("importImage");
+    const uploadImage = (buffer) =>
+      page.setInputFiles("#imageFile", {
+        name: "Tile.png",
+        mimeType: "image/png",
+        buffer,
+      });
+    await uploadImage(Buffer.alloc(2800000));
+    await page.getByText(/Image exceeds/).waitFor();
+    await uploadImage(Buffer.alloc(10));
+    await page.getByText(/Image import failed. (?!Image exceeds)/).waitFor();
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 20;
+      const c = canvas.getContext("2d");
+      c.fillStyle = "#fd1234";
+      c.fillRect(0, 0, 20, 20);
+      return canvas.toDataURL().split(",")[1];
+    });
+    await uploadImage(Buffer.from(png, "base64"));
+    await library("Tile.png");
+    await prop("X", 66);
+    const withImages = await download("save");
+    await click("projects");
+    await page.setInputFiles("#file", await withImages.path());
+    await page.waitForSelector("#work:visible");
     const published = await download("publish");
     await published.saveAs("coverage/Welcome.html");
     const offline = await browser.newPage();
     await offline.context().setOffline(true);
     await offline.goto(pathToFileURL("coverage/Welcome.html").href);
+    await offline.locator("canvas").waitFor();
+    assert.deepEqual(
+      await offline.evaluate(() =>
+        [32, 66].map(
+          (x) =>
+            document
+              .querySelector("canvas")
+              .getContext("2d")
+              .getImageData(x + 3, 35, 1, 1).data[0],
+        ),
+      ),
+      [253, 253],
+    );
     await offline.getByRole("textbox").fill("Sky", { timeout: 4000 });
     await offline.getByText("Continue").click();
     await offline.getByText("Welcome, Sky").waitFor({ timeout: 4000 });
