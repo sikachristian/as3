@@ -2222,6 +2222,21 @@ function replaceFrames(p, start, end, keys) {
   delete p.show;
   p.keys = result;
 }
+function pasteLayer(p, layer, end, keys) {
+  if (p && p.symbol === layer.symbol) replaceFrames(p, frame, end, clone(keys));
+  else {
+    if (p) replaceFrames(p, frame, end, { 0: { visible: false } });
+    const copy = clone(layer);
+    delete copy.mask;
+    delete copy.ik;
+    delete copy.show;
+    delete copy.track;
+    copy.name = "item" + crypto.randomUUID().slice(0, 8);
+    copy.keys = { 1: { visible: false } };
+    replaceFrames(copy, frame, end, clone(keys));
+    items.splice(++selected, 0, copy);
+  }
+}
 function frameOperation(op) {
   stop();
   const p = current();
@@ -2235,20 +2250,7 @@ function frameOperation(op) {
       return note("Choose an unlocked destination with enough frames.");
     checkpoint();
     root.frames = Math.max(root.frames, end);
-    if (p && p.symbol === layer.symbol)
-      replaceFrames(p, frame, end, clone(keys));
-    else {
-      if (p) replaceFrames(p, frame, end, { 0: { visible: false } });
-      const copy = clone(layer);
-      delete copy.mask;
-      delete copy.ik;
-      delete copy.show;
-      delete copy.track;
-      copy.name = "item" + crypto.randomUUID().slice(0, 8);
-      copy.keys = { 1: { visible: false } };
-      replaceFrames(copy, frame, end, clone(keys));
-      items.splice(++selected, 0, copy);
-    }
+    pasteLayer(p, layer, end, keys);
     return refresh();
   }
   if (!p || p.locked) return note("Select an unlocked layer.");
@@ -2318,26 +2320,55 @@ function keyControls(row, p, i) {
         selected === i && keySelection.includes(f)
           ? keySelection.filter((n) => p.keys?.[n] || n === f)
           : [f];
-      let dest = f;
+      const span =
+        selected === i && keySelection.includes(f) ? keySelection : [f];
+      let dest = f,
+        target = i;
+      const clear = () =>
+        $("rows")
+          .querySelectorAll(".keyDrop")
+          .forEach((c) => c.classList.remove("keyDrop"));
       cell.onpointermove = (move) => {
+        clear();
+        const hit = document
+          .elementFromPoint(move.clientX, move.clientY)
+          ?.closest(".track");
+        target = Array.from($("rows").children).indexOf(hit) - 1;
+        if (target < 0) target = i;
+        const moving = target === i ? chosen : span;
         const width = cell.getBoundingClientRect().width;
         const delta = Math.round((move.clientX - event.clientX) / width);
         dest =
           f +
           Math.min(
-            root.frames - Math.max(...chosen),
-            Math.max(1 - Math.min(...chosen), delta),
+            root.frames - Math.max(...moving),
+            Math.max(1 - Math.min(...moving), delta),
           );
-        cells.forEach((c, n) =>
-          c.classList.toggle("keyDrop", chosen.includes(n - dest + f)),
+        Array.from($("rows").children[target + 1].children).forEach((c, n) =>
+          c.classList.toggle("keyDrop", moving.includes(n - dest + f)),
         );
       };
       cell.onpointerup = cell.onpointercancel = (up) => {
         cell.onpointerup = cell.onpointercancel = cell.onpointermove = null;
-        cells.forEach((c) => c.classList.remove("keyDrop"));
-        if (up.type === "pointercancel" || dest === f) return;
+        clear();
+        if (up.type === "pointercancel" || (dest === f && target === i)) return;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
+        if (target !== i) {
+          const to = items[target],
+            a = Math.min(...span),
+            b = Math.max(...span);
+          if (to.locked || b - a + 1 !== span.length)
+            return note("Choose a continuous range and an unlocked layer.");
+          const keys = captureFrames(p, a, b);
+          const layer = clone(p);
+          checkpoint();
+          if (!copy) replaceFrames(p, a, b, { 0: { visible: false } });
+          frame = a + offset;
+          selected = target;
+          pasteLayer(to, layer, b + offset, keys);
+          return refresh();
+        }
         const source = p.keys ?? { 1: pose(p, 1) };
         const next = { ...source };
         if (!copy) for (const n of chosen) delete next[n];

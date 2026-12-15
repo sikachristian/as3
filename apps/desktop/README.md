@@ -232,3 +232,5 @@ Draw with Pencil or Line and choose Make guide. On a different layer with two or
 Choose Stream in Audio to synchronize a decoded clip with the timeline. Start playback with a click to enable audio. Seeking respects trim and repeat settings. Stopping the clip pauses the stream, and the next cue or timeline end cuts it off.
 
 Use the Timeline thumbnail menu to fit artwork to each cell with Preview or compare positions at stage scale with Preview in context. Only visible cells render. Native HTML controls are omitted. Choose No preview to restore the selected frame width.
+
+Drag a key to another unlocked layer, or Shift-click a continuous range and drag from a selected key. Option or Alt copies. Different symbols use a separate linked layer and blank the destination over the transferred range. Undo restores both layers.
