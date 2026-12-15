@@ -1498,7 +1498,85 @@ function place(id, save = true) {
   selected = items.length - 1;
   refresh();
 }
+// Flash CS6, Frames and keyframes. Keep source keys intact until drop.
+let keySelection = [];
+function keyControls(row, p, i) {
+  const cells = [...row.children];
+  const mark = () =>
+    cells.forEach((cell, f) =>
+      cell.classList.toggle("keySelected", keySelection.includes(f)),
+    );
+  for (let f = 1; f < cells.length; f++) {
+    const cell = cells[f];
+    if (!p.keys?.[f] && (f !== 1 || p.keys)) continue;
+    cell.classList.add("keyHandle");
+    const click = cell.onclick;
+    cell.onclick = (event) => {
+      const group = selected === i && keySelection.length;
+      if (group && event.shiftKey) {
+        const anchor = keySelection[0];
+        keySelection = Object.keys(p.keys ?? { 1: true })
+          .map(Number)
+          .filter((n) => n >= Math.min(anchor, f) && n <= Math.max(anchor, f));
+        mark();
+      } else if (group && (event.ctrlKey || event.metaKey)) {
+        keySelection = keySelection.includes(f)
+          ? keySelection.filter((n) => n !== f)
+          : [...keySelection, f];
+        mark();
+      } else {
+        click();
+        keySelection = [f];
+        $("rows").children[i + 1].children[f].classList.add("keySelected");
+      }
+    };
+    cell.onpointerdown = (event) => {
+      stop();
+      cell.setPointerCapture(event.pointerId);
+      const chosen =
+        selected === i && keySelection.includes(f) ? keySelection : [f];
+      let dest = f;
+      cell.onpointermove = (move) => {
+        const width = cell.getBoundingClientRect().width;
+        const delta = Math.round((move.clientX - event.clientX) / width);
+        dest =
+          f +
+          Math.min(
+            root.frames - Math.max(...chosen),
+            Math.max(1 - Math.min(...chosen), delta),
+          );
+        cells.forEach((c, n) =>
+          c.classList.toggle("keyDrop", chosen.includes(n - dest + f)),
+        );
+      };
+      cell.onpointerup = cell.onpointercancel = (up) => {
+        cell.onpointerup = cell.onpointercancel = cell.onpointermove = null;
+        cells.forEach((c) => c.classList.remove("keyDrop"));
+        if (up.type === "pointercancel" || dest === f) return;
+        const copy = up.altKey || event.altKey;
+        const offset = dest - f;
+        const source = p.keys ?? { 1: pose(p, 1) };
+        const next = { ...source };
+        if (!copy) for (const n of chosen) delete next[n];
+        if (chosen.some((n) => next[n + offset])) {
+          note(
+            "A key already exists at the destination. Choose an empty frame.",
+          );
+          return;
+        }
+        checkpoint();
+        for (const n of chosen) next[n + offset] = clone(source[n]);
+        if (!next[1]) next[1] = { visible: false };
+        p.keys = next;
+        frame = dest;
+        selected = i;
+        refresh();
+      };
+    };
+  }
+}
 function timeline() {
+  keySelection = [];
   const rows = $("rows"),
     sx = rows.scrollLeft,
     sy = rows.scrollTop;
@@ -1551,6 +1629,7 @@ function timeline() {
         if (v.tween || p.track) cell.classList.add("motion");
       }
     }
+    if (p && !p.locked) keyControls(row, p, i);
   }
   rows.scrollLeft = sx;
   rows.scrollTop = sy;

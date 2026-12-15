@@ -97,6 +97,47 @@ export async function editor(origin, map) {
       await click("projects");
     }
     await click("blank");
+    const keyCell = (name, n) =>
+      page.getByTitle(name + " · " + n, { exact: true });
+    async function slideKey(name, from, to, mod = "", cancel = false) {
+      const cell = keyCell(name, from);
+      await cell.scrollIntoViewIfNeeded();
+      const b = await cell.boundingBox();
+      const x = b.x + b.width / 2,
+        y = b.y + b.height / 2;
+      if (mod) await page.keyboard.down(mod);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (to - from) * b.width, y, { steps: 3 });
+      if (cancel) await cell.dispatchEvent("pointercancel");
+      await page.mouse.up();
+      if (mod) await page.keyboard.up(mod);
+    }
+    await draw("rect", 80, 80, 128, 64);
+    const label = await page
+      .getByLabel("Instance", { exact: true })
+      .inputValue();
+    await keyCell(label, 1).click();
+    await keyCell(label, 1).click({ modifiers: ["Shift"] });
+    await slideKey(label, 1, 4);
+    assert.equal(await keyCell(label, 4).textContent(), "◆");
+    assert.match(await keyCell(label, 1).getAttribute("class"), /blank/);
+    await slideKey(label, 4, 5, "", true);
+    assert.equal(await keyCell(label, 5).textContent(), "");
+    await slideKey(label, 4, 8, "Alt");
+    await slideKey(label, 4, 8);
+    assert.match(await page.innerText("#note"), /already exists/);
+    await keyCell(label, 4).click();
+    await keyCell(label, 8).click({ modifiers: ["Meta"] });
+    assert.match(await keyCell(label, 8).getAttribute("class"), /keySelected/);
+    await keyCell(label, 8).click({ modifiers: ["Meta"] });
+    await keyCell(label, 8).click({ modifiers: ["Shift"] });
+    await slideKey(label, 4, 6);
+    assert.equal(await keyCell(label, 10).textContent(), "◆");
+    await click("undo");
+    await click("undo");
+    await click("undo");
+    await click("undo");
     await click("ask");
     await page.fill("#aiPrompt", "stop");
     await click("aiLocal");
@@ -650,6 +691,12 @@ export async function editor(origin, map) {
     await page.getByText("Edit symbol", { exact: true }).click();
     await prop("Symbol name", "Card");
     await prop("Frames", 12);
+    await keyCell("content", 1).click();
+    await click("tween");
+    await slideKey("content", 1, 3);
+    assert.match(await keyCell("content", 3).getAttribute("class"), /motion/);
+    await click("undo");
+    await click("undo");
     await frame(6);
     await set(page.locator("#label"), "idle");
     await edit("stop(); content.x=12;");

@@ -151,3 +151,7 @@ Each drag is one Undo step. On later frames, posing creates keys. Tween the uppe
 Select the upper bone of a complete chain. In Deformation, choose Smooth fill for a solid tapered limb or select a static vector or bitmap symbol from the library. Prepare artwork horizontally, from shoulder at left to hand at right, with the joint at the split between the bone lengths. Adjust Root width, Tip width and Bend radius in parent pixels. The editor fits the artwork over 48 cross sections and bends it as you drag. Smooth fill also has a color control.
 
 The skin replaces the two rigid fills. The hand or foot stays separate. Choose Rigid pieces to restore the original art. The upper layer controls skin visibility and opacity. Texture sources use their static drawing. Tight folds may overlap. This tool covers one two-bone chain per skin.
+
+### Retime keys
+
+Drag a key horizontally in its layer, including inside MovieClips. Option-drag on macOS or Alt-drag on Windows copies it. Shift-click selects the intervening keys. Command-click or Ctrl-click toggles individual keys. Drag any selected key to move the group with its spacing intact. The stage updates on release. A collision with an existing key is refused. Undo restores the previous timing. Dragging the initial exposure later leaves a blank key at frame 1. Layer keys retain pose, shape, curves and tween settings. Scene actions, labels and sounds remain anchored to the scene timeline.

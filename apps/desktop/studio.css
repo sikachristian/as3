@@ -641,3 +641,17 @@ pre:empty {
   stroke-width: 3;
   fill: none;
 }
+
+.track button.keyHandle {
+  cursor: grab;
+  touch-action: none;
+}
+.track button.keySelected {
+  outline: 1px solid var(--cyan);
+  outline-offset: -2px;
+}
+.track button.keyDrop {
+  background: var(--cyan);
+  color: #111419;
+  cursor: grabbing;
+}
