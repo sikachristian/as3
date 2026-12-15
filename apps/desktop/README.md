@@ -238,3 +238,5 @@ Drag a key to another unlocked layer, or Shift-click a continuous range and drag
 Right-click a frame in an unlocked layer to access frame commands. Enable Span based selection there to select a complete span with one click. The browser remembers this setting. Remove frame shortens the active timeline across layers.
 
 Select the upper bone of a configured arm or leg. Shoulder rotation and Elbow rotation can be free, constrained to minimum and maximum degrees, or locked to an angle. The elbow is relative to the upper bone. With Bones visible, gold arcs show the range. IK targets can travel beyond reach. The constrained bones, FK rotation and deformed mesh share the same solver.
+
+When a browser lacks native Canvas 2D filters, Studio and exported playback apply color adjustment, glow, drop shadow and blur on the isolated layer. The software blur approximates a Gaussian with three box passes. Large canvases can render more slowly, and edge pixels can vary by engine.

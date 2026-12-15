@@ -2108,6 +2108,91 @@ export async function createPlayer({
         : fx.x * scale + "px " + fx.y * scale + "px";
     return `drop-shadow(${offset} ${radius} ${fx.color})`;
   }
+  // WebKit can accept an expando named filter without filtering the canvas.
+  // Compose the isolated layer before applying its blend mode to the parent.
+  function softwareFilters(context, stack) {
+    const { width: w, height: h } = context.canvas;
+    for (const fx of [stack].flat()) {
+      if (fx.disabled) continue;
+      const radius = fx.radius * devicePixelRatio;
+      if (fx.type === "shadow" || fx.type === "glow") {
+        const source = new OffscreenCanvas(w, h);
+        source.getContext("2d").drawImage(context.canvas, 0, 0);
+        context.save();
+        context.resetTransform();
+        context.clearRect(0, 0, w, h);
+        context.shadowColor = fx.color;
+        context.shadowBlur = 2 * radius;
+        if (fx.type === "shadow") {
+          context.shadowOffsetX = fx.x * devicePixelRatio;
+          context.shadowOffsetY = fx.y * devicePixelRatio;
+        }
+        context.drawImage(source, 0, 0);
+        context.restore();
+        continue;
+      }
+      const pixels = context.getImageData(0, 0, w, h),
+        d = pixels.data;
+      if (fx.type === "color") {
+        const brightness = fx.brightness / 100,
+          contrast = fx.contrast / 100,
+          sat = fx.saturation / 100,
+          angle = (fx.hue * Math.PI) / 180;
+        const cos = Math.cos(angle),
+          sin = Math.sin(angle);
+        const adjust = (v) =>
+          Math.min(
+            255,
+            Math.max(
+              0,
+              (Math.min(255, v * brightness) - 127.5) * contrast + 127.5,
+            ),
+          );
+        for (let i = 0; i < d.length; i += 4) {
+          const red = adjust(d[i]),
+            green = adjust(d[i + 1]),
+            blue = adjust(d[i + 2]);
+          const y = 0.213 * red + 0.715 * green + 0.072 * blue;
+          const r = (red - y) * sat,
+            g = (green - y) * sat,
+            b = (blue - y) * sat;
+          d[i] = y + cos * r + sin * b;
+          d[i + 1] = y + cos * g + sin * (0.143 * r + 0.14 * g - 0.283 * b);
+          d[i + 2] = y + cos * b - sin * r;
+        }
+      } else {
+        // Three separable box passes approximate a Gaussian. Premultiply to
+        // keep transparent pixels from darkening colored edges.
+        const size = Math.round(radius),
+          divisor = 2 * size + 1;
+        const temp = new Uint8ClampedArray(d.length);
+        for (let i = 0; i < d.length; i += 4)
+          for (let c = 0; c < 3; c++) d[i + c] *= d[i + 3] / 255;
+        function pass(src, out, lines, length, stride, step) {
+          for (let line = 0; line < lines; line++)
+            for (let c = 0; c < 4; c++) {
+              const base = line * stride + c;
+              let sum = 0;
+              for (let i = 0; i <= Math.min(size, length - 1); i++)
+                sum += src[base + i * step];
+              for (let i = 0; i < length; i++) {
+                out[base + i * step] = sum / divisor;
+                if (i >= size) sum -= src[base + (i - size) * step];
+                if (i + size + 1 < length)
+                  sum += src[base + (i + size + 1) * step];
+              }
+            }
+        }
+        for (let k = 0; k < 3; k++) {
+          pass(d, temp, h, w, w * 4, 4);
+          pass(temp, d, w, h, 4, w * 4);
+        }
+        for (let i = 0; i < d.length; i += 4)
+          if (d[i + 3]) for (let c = 0; c < 3; c++) d[i + c] *= 255 / d[i + 3];
+      }
+      context.putImageData(pixels, 0, 0);
+    }
+  }
   const surfaces = new WeakMap();
   function render(clip, ancestorShown = true, output = ctx) {
     let target = output;
@@ -2135,7 +2220,11 @@ export async function createPlayer({
       output.resetTransform();
       output.globalCompositeOperation =
         blends[clip.blendMode] ?? clip.blendMode;
-      if (fx) output.filter = filterChain(fx, devicePixelRatio);
+      if (fx) {
+        if ("filter" in output)
+          output.filter = filterChain(fx, devicePixelRatio);
+        else softwareFilters(target, fx);
+      }
       output.drawImage(target.canvas, 0, 0);
       output.restore();
     }

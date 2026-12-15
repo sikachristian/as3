@@ -28,6 +28,63 @@ export async function checkEffects(page, upload, click, download) {
   };
   const main =
     "package { import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){}} }";
+  // Exercise the non-native renderer even in Chromium CI.
+  const sampled = await page.evaluate(async (scene) => {
+    const { createPlayer } = await import("./player.js");
+    const proto = CanvasRenderingContext2D.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, "filter");
+    delete proto.filter;
+    scene.symbols.app.art = [];
+    const layer = scene.symbols.app.children[0];
+    scene.symbols.app.children = [layer];
+    const container = document.createElement("div");
+    const read = async (effect) => {
+      layer.effect = effect;
+      const player = await createPlayer({
+        container,
+        project: { scene, link: ({ flash }) => flash.display.MovieClip },
+      });
+      const ctx = container.querySelector("canvas").getContext("2d");
+      const sample = (x) => Array.from(ctx.getImageData(x, 25, 1, 1).data);
+      const pixels = [sample(25), sample(43), sample(60)];
+      player.destroy();
+      return pixels;
+    };
+    try {
+      return [
+        await read([
+          {
+            type: "color",
+            brightness: 100,
+            saturation: 0,
+            contrast: 100,
+            hue: 0,
+          },
+          { type: "blur", radius: 2 },
+        ]),
+        await read([
+          { type: "blur", radius: 5, disabled: true },
+          { type: "glow", color: "#0000ff", radius: 3 },
+          { type: "shadow", x: 35, y: 0, color: "#00ff00", radius: 1 },
+        ]),
+        await read({
+          type: "color",
+          brightness: 100,
+          saturation: 100,
+          contrast: 100,
+          hue: 180,
+        }),
+      ];
+    } finally {
+      if (descriptor) Object.defineProperty(proto, "filter", descriptor);
+    }
+  }, scene);
+  assert.deepEqual(sampled[0][0], [54, 54, 54, 255]);
+  assert.ok(sampled[0][1][3] > 0 && sampled[0][1][3] < 128);
+  assert.deepEqual(sampled[1][0], [255, 0, 0, 255]);
+  assert.ok(sampled[1][1][2] > 0);
+  assert.deepEqual(sampled[1][2], [0, 255, 0, 255]);
+  assert.deepEqual(sampled[2][0], [0, 109, 109, 255]);
   await upload({ name: "Filters", scene, main, actions: {} });
   const layer = (name) =>
     page.getByTitle(name + " · 1", { exact: true }).click();
