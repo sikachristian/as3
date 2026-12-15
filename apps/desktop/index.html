@@ -181,7 +181,10 @@
         <div class="bar"><b>Properties</b></div>
         <div id="properties"></div>
         <div class="bar">
-          <b>Library</b>
+          <b>Library</b
+          ><button id="newSymbol" title="New symbol" aria-label="New symbol">
+            ＋
+          </button>
           <div class="space"></div>
           <button id="importImage" title="Import PNG or JPEG">Image…</button
           ><input
@@ -271,6 +274,15 @@
       </div>
     </dialog>
 
+    <dialog id="libraryMenu">
+      <div class="bar">
+        <b id="libraryTitle"></b>
+        <div class="space"></div>
+        <button id="libraryEdit">Edit</button
+        ><button id="libraryDuplicate">Duplicate symbol</button
+        ><button data-close>Cancel</button>
+      </div>
+    </dialog>
     <dialog id="symbolDialog" aria-labelledby="symbolHeading">
       <form id="symbolForm">
         <div class="bar">
@@ -288,7 +300,7 @@
               <option value="button">Button</option>
             </select></label
           >
-          <span>Registration</span>
+          <span id="registrationLabel">Registration</span>
           <div id="registration" role="group" aria-label="Registration"></div>
         </div>
         <details id="groupBox">

@@ -163,3 +163,7 @@ Select one layer, press F8 and expand Include more layers. Check the other unloc
 ### Author a four-state Button
 
 Choose Button in the F8 dialog. Double-click the new symbol. Edit the face on Up, Over, Down and Hit by selecting a key and changing opacity, position, rotation or scale. Draw more layers and use blank keys to limit their exposure. Hit determines the clickable region and stays invisible in playback. Test Movie switches states on hover and press. The editor uses a four-frame MovieClip internally. AS3 code can also create SimpleButton instances with separate display objects. For a precise vector hit region use canvas artwork, since native form controls receive browser events separately.
+
+### Start with an empty symbol
+
+Choose ＋ in Library or press Command-F8 or Ctrl-F8. Name the MovieClip, Graphic or Button and choose Create. Draw relative to the centered registration crosshair. Return through the breadcrumb to place instances. Right-click a library entry to edit its definition or duplicate it without placing it. Nested symbols stay linked and a copy starts without an AS3 class linkage.

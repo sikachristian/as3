@@ -697,3 +697,15 @@ pre:empty {
 #members label {
   overflow-wrap: anywhere;
 }
+
+#surface.isolated.centerOrigin:after {
+  left: 50%;
+  top: 50%;
+}
+#libraryMenu {
+  width: min(450px, 90vw);
+}
+#libraryTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

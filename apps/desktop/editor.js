@@ -530,7 +530,9 @@ function bounds(p, v = resolvedPoses()[items.indexOf(p)]) {
   return { ...v, w, h, matrix, x: delta.x, y: delta.y };
 }
 function offset(axis) {
-  return path.length === 1 ? 0 : Math.round(scene[axis] / 4);
+  return path.length === 1
+    ? 0
+    : Math.round(scene[axis] / (root.autoBounds ? 2 : 4));
 }
 function highlight(b) {
   $("selection").hidden = !b?.visible;
@@ -1433,10 +1435,7 @@ function inspect() {
       "wide";
   button(box, "Make unique", () => {
     checkpoint();
-    const id = "copy" + crypto.randomUUID().slice(0, 8);
-    scene.symbols[id] = { ...clone(d), title: (d.title ?? p.symbol) + " copy" };
-    delete scene.symbols[id].linkage;
-    p.symbol = id;
+    p.symbol = duplicateDefinition(p.symbol);
     refresh();
   }).className = "wide";
   if (
@@ -1666,6 +1665,24 @@ function recursive(id) {
     (scene.symbols[id].children ?? []).some((child) => recursive(child.symbol))
   );
 }
+function duplicateDefinition(source) {
+  const d = scene.symbols[source],
+    id = "copy" + crypto.randomUUID().slice(0, 8);
+  scene.symbols[id] = { ...clone(d), title: (d.title ?? source) + " copy" };
+  delete scene.symbols[id].linkage;
+  return id;
+}
+let librarySource;
+$("libraryEdit").onclick = () => {
+  $("libraryMenu").close();
+  navigate([...path, librarySource]);
+};
+$("libraryDuplicate").onclick = () => {
+  $("libraryMenu").close();
+  checkpoint();
+  duplicateDefinition(librarySource);
+  refresh();
+};
 function filterLibrary() {
   const q = $("search").value.trim().toLowerCase();
   for (const item of $("library").children)
@@ -1673,6 +1690,10 @@ function filterLibrary() {
 }
 $("search").oninput = filterLibrary;
 function refresh() {
+  if (root.autoBounds && items.length) {
+    const { x, y, w, h } = layerBounds(items);
+    Object.assign(root, { left: x, top: y, w, h });
+  }
   const crumbs = $("crumbs");
   crumbs.replaceChildren();
   path.forEach((id, index) => {
@@ -1688,6 +1709,7 @@ function refresh() {
     el.disabled = index === path.length - 1;
   });
   $("surface").classList.toggle("isolated", path.length > 1);
+  $("surface").classList.toggle("centerOrigin", !!root.autoBounds);
   $("name").value = doc.name;
   const soundCue = root.cues?.[frame];
   $("cue").value = soundCue?.id ? "custom" : (soundCue ?? 0);
@@ -1705,6 +1727,15 @@ function refresh() {
         place(id),
       );
       item.title = "Place a linked instance";
+      item.oncontextmenu = (event) => {
+        event.preventDefault();
+        stop();
+        librarySource = id;
+        const d = scene.symbols[id];
+        $("libraryEdit").disabled = !!(d.field || d.button);
+        $("libraryTitle").textContent = item.textContent;
+        $("libraryMenu").showModal();
+      };
       item.draggable = true;
       item.ondragstart = (e) => {
         libraryDrag = id;
@@ -1955,7 +1986,7 @@ function finishConversion() {
   }
   refresh();
 }
-function groupLayers(layers) {
+function layerBounds(layers) {
   const poses = resolvedPoses();
   const corners = [];
   for (const layer of layers) {
@@ -1972,6 +2003,10 @@ function groupLayers(layers) {
     y = Math.min(...ys);
   const w = Math.max(...xs) - x,
     h = Math.max(...ys) - y;
+  return { x, y, w, h };
+}
+function groupLayers(layers) {
+  const { x, y, w, h } = layerBounds(layers);
   const symbol = "group" + crypto.randomUUID().slice(0, 8);
   const origin = {
     pivotX: (w * (registration % 3)) / 2,
@@ -2007,8 +2042,38 @@ function groupLayers(layers) {
   items.splice(selected, 0, { name, symbol, x, y, ...origin });
   finishConversion();
 }
+function openSymbolDialog(empty) {
+  $("symbolHeading").textContent = empty ? "New symbol" : "Convert to symbol";
+  $("registrationLabel").hidden = $("registration").hidden = empty;
+  $("clipType").value = "";
+  $("groupBox").hidden = empty || items.length === 1;
+  $("symbolDialog").showModal();
+  $("clipName").select();
+}
+$("newSymbol").onclick = () => {
+  stop();
+  $("clipName").value = "Symbol " + Object.keys(scene.symbols).length;
+  openSymbolDialog(true);
+};
 $("symbolForm").onsubmit = (event) => {
   event.preventDefault();
+  if ($("registration").hidden) {
+    $("symbolDialog").close();
+    checkpoint();
+    const id = "symbol" + crypto.randomUUID().slice(0, 8);
+    const stateButton = $("clipType").value === "button";
+    scene.symbols[id] = {
+      title: $("clipName").value,
+      autoBounds: true,
+      frames: stateButton ? 4 : 1,
+      stateButton,
+      labels: stateButton ? { Up: 1, Over: 2, Down: 3, Hit: 4 } : {},
+      registration: { sync: symbolMode() },
+      children: [],
+    };
+    navigate([...path, id]);
+    return;
+  }
   const layers = items.filter(
     (item, i) => $("members").children[i].firstChild.checked,
   );
@@ -2084,7 +2149,7 @@ function insert(mode) {
     $("clipType").value = "";
     $("registration").firstElementChild.click();
     $("groupBox").open = false;
-    $("groupBox").hidden = items.length === 1;
+
     $("groupError").textContent = "";
     $("members").replaceChildren();
     for (const layer of items) {
@@ -2096,8 +2161,7 @@ function insert(mode) {
       label.append(check, layer.name);
       $("members").append(label);
     }
-    $("symbolDialog").showModal();
-    $("clipName").select();
+    openSymbolDialog(false);
     return;
   }
   checkpoint();
@@ -2140,7 +2204,8 @@ document.onkeydown = (e) => {
   const mode = { F5: "extend", F6: "key", F7: "empty", F8: "convert" }[e.key];
   if (mode) {
     e.preventDefault();
-    if (mode === "extend" && e.shiftKey) removeFrame();
+    if (mode === "convert" && (e.ctrlKey || e.metaKey)) $("newSymbol").click();
+    else if (mode === "extend" && e.shiftKey) removeFrame();
     else if (mode === "key" && e.shiftKey) clearKey();
     else insert(mode);
   }

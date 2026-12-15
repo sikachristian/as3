@@ -99,6 +99,39 @@ export async function editor(origin, map) {
     await click("blank");
     await page.keyboard.press("F8");
     assert.equal(await page.locator("#symbolDialog").isVisible(), false);
+    await page.keyboard.press("Control+F8");
+    await page.fill("#clipName", "Free symbol");
+    await page.selectOption("#clipType", "loop");
+    await click("makeClip");
+    await draw("rect", 368, 200, 64, 40);
+    await page.locator("#crumbs button").first().click();
+    const free = page
+      .locator("#library")
+      .getByText("Free symbol", { exact: true });
+    await free.click({ button: "right" });
+    await click("libraryDuplicate");
+    assert.equal(await page.locator("#rows .track").count(), 1);
+    await page
+      .locator("#library")
+      .getByText("Free symbol copy", { exact: true })
+      .click({ button: "right" });
+    await click("libraryEdit");
+    assert.equal(await page.locator("#rows .track").count(), 2);
+    await page.locator("#crumbs button").first().click();
+    await free.click();
+    assert.equal(
+      await page.getByLabel("Playback", { exact: true }).inputValue(),
+      "loop",
+    );
+    await click("newSymbol");
+    await page.selectOption("#clipType", "button");
+    await click("makeClip");
+    assert.equal(
+      await page.getByTitle("Scene · 4", { exact: true }).innerText(),
+      "Hit",
+    );
+    await click("projects");
+    await click("blank");
     await page.dispatchEvent("#surface", "drop");
     const surface = page.locator("#surface");
     await surface.dblclick();
