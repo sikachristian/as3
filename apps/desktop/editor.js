@@ -333,7 +333,12 @@ function inspect() {
       );
   }
   if (d.field) field("Text", d.text, (t) => (d.text = t));
-  if (d.button) field("Caption", d.button, (t) => (d.button = t));
+  if (d.button) {
+    field("Caption", d.button, (t) => (d.button = t || "Button"));
+    field("Over", d.over ?? "#ffcc77", (c) => (d.over = c), "color");
+    field("Down", d.down ?? "#d68d22", (c) => (d.down = c), "color");
+    field("Hit padding", d.hit ?? 0, (n) => (d.hit = Math.max(0, n)), "number");
+  }
   if (d.field || d.button) {
     field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
     field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");

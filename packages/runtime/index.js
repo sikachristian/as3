@@ -7,7 +7,7 @@ export function MovieClip() {
   this._frame = 1;
   this.x = this.y = 0;
   this.scaleX = this.scaleY = this.alpha = 1;
-  this.visible = true;
+  this.enabled = this.useHandCursor = this.visible = true;
   this.listeners = new Map();
   this.children = [];
   this.playing = true;
@@ -289,7 +289,14 @@ export async function createPlayer({ container, project, autoplay = false }) {
     "position:relative;width:100%;container-type:inline-size;overflow:hidden";
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%";
-  host.append(canvas);
+  const sheet = document.createElement("style");
+  sheet.textContent = `
+[data-as3-button] {background:var(--up)}
+[data-as3-button]:enabled:hover {background:var(--over)}
+[data-as3-button]:enabled:active {background:var(--down)}
+[data-as3-button]::after {content:"";position:absolute;inset:var(--hit)}
+`;
+  host.append(canvas, sheet);
   const ctx = canvas.getContext("2d");
   const clips = [];
   let running = false,
@@ -389,8 +396,15 @@ export async function createPlayer({ container, project, autoplay = false }) {
       const button = document.createElement("button");
       button.textContent = def.button;
       button.style.cssText =
-        "position:absolute;width:22%;height:15%;font:600 1rem monospace;background:#ffb947;border:0;color:#122633;cursor:pointer";
-      button.style.backgroundColor = def.fill ?? "#ffb947";
+        "position:absolute;width:22%;height:15%;font:600 1rem monospace;border:0;color:#122633;cursor:pointer";
+      button.dataset.as3Button = "";
+      button.style.setProperty("--up", def.fill ?? "#ffb947");
+      button.style.setProperty("--over", def.over ?? "#ffcc77");
+      button.style.setProperty("--down", def.down ?? "#d68d22");
+      button.style.setProperty(
+        "--hit",
+        (-100 * Math.max(0, def.hit ?? 0)) / scene.width + "cqw",
+      );
       button.style.color = def.ink ?? "#122633";
       button.onclick = () => {
         if (!running) return;
@@ -422,10 +436,14 @@ export async function createPlayer({ container, project, autoplay = false }) {
         "600 " + (100 * (clip.def.size ?? 18)) / scene.width + "cqw system-ui";
       style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
       style.display = shown ? "flex" : "none";
-      if (clip.def.button) style.justifyContent = "center";
+      if (clip.def.button) {
+        style.justifyContent = "center";
+        style.cursor =
+          clip.useHandCursor && clip.enabled ? "pointer" : "default";
+      }
       style.alignItems = "center";
       clip.button.hidden = !shown;
-      clip.button.disabled = !running;
+      clip.button.disabled = !running || !clip.enabled;
       const { a, b, c, d, e, f } = ctx.getTransform(),
         s = devicePixelRatio;
       style.left = (100 * e) / s / scene.width + "%";

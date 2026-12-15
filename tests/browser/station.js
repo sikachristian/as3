@@ -202,6 +202,14 @@ export async function exercise(coverage) {
           sample.resize();
           if (removed.button.style.display !== "none") throw Error("detached");
           sample.root.addChild(removed);
+          removed.enabled = false;
+          sample.resize();
+          if (
+            !removed.button.disabled ||
+            removed.button.style.cursor !== "default"
+          )
+            throw Error("disabled button");
+          removed.enabled = true;
           sample.resize();
           if (removed.button.style.display === "none")
             throw Error("reattached");

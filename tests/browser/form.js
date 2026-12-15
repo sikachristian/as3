@@ -22,7 +22,17 @@ export async function form(map) {
     );
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.getByRole("textbox").fill("Ada");
-    await page.getByText("Continue").click();
+    const submit = page.getByText("Continue");
+    const bg = () =>
+      submit.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await page.mouse.move(0, 0);
+    assert.equal(await bg(), "rgb(146, 239, 204)");
+    const { x, y, height } = await submit.boundingBox();
+    await page.mouse.move(x - 2, y + height / 2);
+    assert.equal(await bg(), "rgb(255, 255, 255)");
+    await page.mouse.down();
+    assert.equal(await bg(), "rgb(119, 136, 153)");
+    await page.mouse.up();
     await page.getByText("Welcome, Ada").waitFor();
     await page.getByText("Edit name").click();
     assert.equal(await page.getByRole("textbox").inputValue(), "Ada");

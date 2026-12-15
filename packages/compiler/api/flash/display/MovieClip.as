@@ -7,6 +7,8 @@ package flash.display {
         public var scaleY:Number;
         public var rotation:Number;
         public var alpha:Number;
+        public var enabled:Boolean;
+        public var useHandCursor:Boolean;
         public var visible:Boolean;
         public function get parent():MovieClip { throw "native"; }
         public function get root():MovieClip { throw "native"; }

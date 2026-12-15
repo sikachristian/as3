@@ -12,6 +12,8 @@ export interface Clip {
   scaleY: number;
   alpha: number;
   rotation: number;
+  enabled: boolean;
+  useHandCursor: boolean;
   visible: boolean;
   addChild(child: Clip): Clip;
   addChildAt(child: Clip, index: number): Clip;

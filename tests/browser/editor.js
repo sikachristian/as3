@@ -231,7 +231,11 @@ export async function editor(origin, map) {
     await color("Text color", "#212121");
     await draw("input", 400, 120, 220, 48);
     await draw("button", 400, 200, 150, 50);
+    await prop("Caption", "");
     await prop("Caption", "Start");
+    await color("Over", "#987654");
+    await color("Down", "#654321");
+    await prop("Hit padding", 10);
     await prop("Instance", "startButton");
     await edit("missingAPI();");
     await click("test");

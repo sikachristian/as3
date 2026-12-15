@@ -12,7 +12,7 @@
    ]},
   "heading":{"frames":1,"field":"output","text":"Your first name","w":410,"h":60,"size":36},
   "nameInput":{"frames":1,"field":"input","text":"","label":"First name","w":330,"h":54,"ink":"#142334","fill":"#ffffff"},
-  "submitAction":{"frames":1,"button":"Continue","w":180,"h":52,"fill":"#92efcc"},
+  "submitAction":{"frames":1,"button":"Continue","over":"#ffffff","down":"#778899","hit":12,"w":180,"h":52,"fill":"#92efcc"},
   "result":{"frames":1,"field":"output","text":"Welcome","w":580,"h":72,"size":36},
   "editAction":{"frames":1,"button":"Edit name","w":180,"h":52,"fill":"#92efcc"}
  }
