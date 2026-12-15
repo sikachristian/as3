@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright-core";
+
+export async function timing(post) {
+  const response = await post(
+    JSON.parse(readFileSync("examples/Timing Lab.as3studio", "utf8")),
+  );
+  const html = await response.text();
+  assert(response.ok, html.slice(0, 600));
+  writeFileSync("coverage/Timing Lab.html", html);
+  const browser = await chromium.launch(
+    process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: "chrome" },
+  );
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 960, height: 490 },
+    });
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.context().setOffline(true);
+    await page.clock.install({ time: new Date("2026-01-02T01:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-02T01:00:10Z"));
+    await page.goto(pathToFileURL("coverage/Timing Lab.html").href);
+    await page.locator("canvas").waitFor();
+    const snapshot = () =>
+      page.evaluate(() =>
+        Array.from({ length: 4 }, (_, i) => {
+          const ctx = document.querySelector("canvas").getContext("2d");
+          const a = ctx.getImageData(
+            135 + 230 * i - 59,
+            246 - 59,
+            118,
+            118,
+          ).data;
+          let x = 0,
+            y = 0,
+            n = 0;
+          for (let j = 0; j < a.length; j += 4)
+            if (a[j] === 255 && a[j + 1] === 168) {
+              x += (j / 4) % 118;
+              y += Math.floor(j / 4 / 118);
+              n++;
+            }
+          if (!n) throw Error("Dial indicator missing");
+          return [Math.round(x / n), Math.round(y / n)];
+        }),
+      );
+    const pause = () => page.clock.runFor(350);
+    const a = await snapshot();
+    await pause();
+    const b = await snapshot();
+    assert.notDeepEqual(a[0], b[0]);
+    assert.deepEqual(a.slice(1), b.slice(1));
+    await page.getByText("Play / pause parent").evaluate((b) => b.click());
+    await pause();
+    await page.getByText("Play / pause clip").evaluate((b) => b.click());
+    const c = await snapshot();
+    await pause();
+    const d = await snapshot();
+    assert.deepEqual(c[0], d[0]);
+    assert.notDeepEqual(c[1], d[1]);
+    assert.deepEqual(c[3], d[3]);
+    await page.clock.runFor(1600);
+    const e = await snapshot();
+    await pause();
+    const f = await snapshot();
+    assert.deepEqual(e[2], f[2]);
+    assert.notDeepEqual(e[1], f[1]);
+    await page.getByText("Step parent").evaluate((b) => b.click());
+    const g = await snapshot();
+    await pause();
+    assert.deepEqual(g, await snapshot());
+    assert.notDeepEqual(g[1], f[1]);
+    await page.screenshot({ path: "coverage/Timing Lab.png" });
+    assert.deepEqual(errors, []);
+    console.log(
+      "All four modes and three controls verified with offline pixel checks",
+    );
+  } finally {
+    await browser.close();
+  }
+}

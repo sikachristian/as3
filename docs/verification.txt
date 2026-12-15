@@ -2,6 +2,7 @@
 > test
 > node tests/run.js
 
+All four modes and three controls verified with offline pixel checks
 Chrome 159.0.8154.59
 packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
 apps/figma/export.js lines 100% statements 100% functions 100% branches 100%

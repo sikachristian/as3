@@ -17,6 +17,8 @@ npm start
 
 Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound, Welcome form or Ink. Save writes an editable document. Publish builds a self-contained HTML app.
 
+To compare symbol playback, use Open project with [Timing Lab](examples/Timing%20Lab.as3studio). Test Movie shows the same dial as an independent MovieClip and three synchronized Graphics. Start the parent, pause the independent clip and step the parent to inspect individual frames. The [browser regression](tests/browser/timing.js) advances a controlled clock and checks the rendered hands offline.
+
 For the separate CLI export, run `npm run preview`. Open [the station](http://127.0.0.1:4173/) or [the bundled version](http://127.0.0.1:4173/bundled.html). The clocks and signal move while the train waits. Click Depart. The train moves until frame 288. Activate Replay by keyboard. A click unlocks Web Audio and triggers one synthesized bell at departure.
 
 Edit [Main.as](examples/station/src/Main.as), [start.as](examples/station/frames/start.as), [end.as](examples/station/frames/end.as) or [project.json](examples/station/project.json). Run `npm run build` and reload. No JavaScript editing is required. Build, dist and coverage are disposable. Keep source outside them.

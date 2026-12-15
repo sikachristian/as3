@@ -1,0 +1,368 @@
+{
+  "name": "Timing Lab",
+  "main": "package {\n import flash.display.MovieClip;\n import flash.events.MouseEvent;\n public class Main extends MovieClip {\n  public function Main() {}\n  private function toggle(e:MouseEvent):void { if (isPlaying) stop(); else play(); }\n  private function toggleChild(e:MouseEvent):void {\n   if (independent.isPlaying) independent.stop(); else independent.play();\n  }\n  private function step(e:MouseEvent):void { if(currentFrame==totalFrames)gotoAndStop(1);else nextFrame(); trace(\"Parent\",currentFrame); }\n }\n}",
+  "scene": {
+    "version": 1,
+    "width": 960,
+    "height": 490,
+    "root": "study",
+    "fps": 24,
+    "symbols": {
+      "study": {
+        "frames": 144,
+        "labels": {
+          "start": 1
+        },
+        "scripts": {},
+        "art": [
+          [
+            "rect",
+            0,
+            0,
+            960,
+            490,
+            "#111a27"
+          ],
+          [
+            "text",
+            44,
+            48,
+            14,
+            "AS3    /    TIMELINE STUDY                                      24 FPS     +     4 INSTANCES",
+            "#83e6cd"
+          ],
+          [
+            "text",
+            42,
+            98,
+            34,
+            "One symbol, four playheads",
+            "#f1f4ed"
+          ],
+          [
+            "text",
+            44,
+            132,
+            16,
+            "Start the parent timeline. Pause it to isolate the MovieClip.",
+            "#91a7bc"
+          ],
+          [
+            "rect",
+            36,
+            160,
+            198,
+            205,
+            "#1c2b40",
+            10
+          ],
+          [
+            "text",
+            55,
+            349,
+            14,
+            "01   MOVIECLIP",
+            "#f1f4ed"
+          ],
+          [
+            "rect",
+            266,
+            160,
+            198,
+            205,
+            "#1c2b40",
+            10
+          ],
+          [
+            "text",
+            285,
+            349,
+            14,
+            "02   LOOP",
+            "#f1f4ed"
+          ],
+          [
+            "rect",
+            496,
+            160,
+            198,
+            205,
+            "#1c2b40",
+            10
+          ],
+          [
+            "text",
+            515,
+            349,
+            14,
+            "03   PLAY ONCE",
+            "#f1f4ed"
+          ],
+          [
+            "rect",
+            726,
+            160,
+            198,
+            205,
+            "#1c2b40",
+            10
+          ],
+          [
+            "text",
+            745,
+            349,
+            14,
+            "04   SINGLE",
+            "#f1f4ed"
+          ]
+        ],
+        "children": [
+          {
+            "name": "independent",
+            "x": 135,
+            "y": 246,
+            "symbol": "dial",
+            "start": 1
+          },
+          {
+            "name": "looping",
+            "x": 365,
+            "y": 246,
+            "symbol": "dial",
+            "start": 1,
+            "sync": "loop"
+          },
+          {
+            "name": "onceOnly",
+            "x": 595,
+            "y": 246,
+            "symbol": "dial",
+            "start": 1,
+            "sync": "once"
+          },
+          {
+            "name": "fixed",
+            "x": 825,
+            "y": 246,
+            "symbol": "dial",
+            "start": 10,
+            "sync": "single"
+          },
+          {
+            "name": "toggleParent",
+            "x": 44,
+            "y": 401,
+            "symbol": "control"
+          },
+          {
+            "name": "toggleClip",
+            "x": 314,
+            "y": 401,
+            "symbol": "clipControl"
+          },
+          {
+            "name": "stepButton",
+            "x": 584,
+            "y": 401,
+            "symbol": "next"
+          }
+        ]
+      },
+      "dial": {
+        "title": "Dial",
+        "w": 134,
+        "h": 134,
+        "left": -67,
+        "top": -67,
+        "frames": 48,
+        "art": [
+          [
+            "circle",
+            0,
+            0,
+            67,
+            "#334967"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            65,
+            "#132033"
+          ],
+          [
+            "circle",
+            0,
+            -55,
+            3,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            27.499999999999996,
+            -47.63139720814413,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            47.63139720814412,
+            -27.500000000000007,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            55,
+            -3.3677786976552213e-15,
+            3,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            47.63139720814413,
+            27.49999999999999,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            27.499999999999996,
+            47.63139720814413,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            6.735557395310443e-15,
+            55,
+            3,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            -27.499999999999986,
+            47.631397208144136,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            -47.631397208144115,
+            27.500000000000025,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            -55,
+            1.0103336092965664e-14,
+            3,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            -47.63139720814412,
+            -27.500000000000007,
+            1.6,
+            "#91a7bc"
+          ],
+          [
+            "circle",
+            -27.500000000000025,
+            -47.63139720814411,
+            1.6,
+            "#91a7bc"
+          ]
+        ],
+        "labels": {
+          "top": 1,
+          "quarter": 13
+        },
+        "children": [
+          {
+            "name": "arm",
+            "symbol": "arm",
+            "track": [
+              "rotation",
+              1,
+              48,
+              0,
+              352.5,
+              "linear"
+            ]
+          }
+        ]
+      },
+      "arm": {
+        "title": "Hand",
+        "w": 18,
+        "h": 66,
+        "left": -9,
+        "top": -57,
+        "frames": 1,
+        "art": [
+          [
+            "rect",
+            -2,
+            -48,
+            4,
+            48,
+            "#83e6cd",
+            2
+          ],
+          [
+            "circle",
+            0,
+            0,
+            6,
+            "#f1f4ed"
+          ],
+          [
+            "circle",
+            0,
+            -48,
+            8,
+            "#ffa867"
+          ]
+        ]
+      },
+      "control": {
+        "button": "Play / pause parent",
+        "frames": 1,
+        "w": 250,
+        "h": 52,
+        "fill": "#83e6cd",
+        "ink": "#111a27",
+        "size": 17,
+        "over": "#f1f4ed",
+        "down": "#91a7bc"
+      },
+      "clipControl": {
+        "button": "Play / pause clip",
+        "frames": 1,
+        "w": 250,
+        "h": 52,
+        "fill": "#ffa867",
+        "ink": "#111a27",
+        "size": 17,
+        "over": "#f1f4ed",
+        "down": "#91a7bc"
+      },
+      "next": {
+        "button": "Step parent  +1",
+        "frames": 1,
+        "w": 250,
+        "h": 52,
+        "fill": "#f1f4ed",
+        "ink": "#111a27",
+        "size": 17,
+        "over": "#f1f4ed",
+        "down": "#91a7bc"
+      }
+    }
+  },
+  "actions": {
+    "1": "import flash.events.MouseEvent;\nstop();\ntoggleParent.addEventListener(MouseEvent.CLICK,toggle);\ntoggleClip.addEventListener(MouseEvent.CLICK,toggleChild);\nstepButton.addEventListener(MouseEvent.CLICK,step);"
+  }
+}
