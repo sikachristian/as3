@@ -38,13 +38,18 @@ export function bitmapMovie(w, h, fps, files) {
     [1, 0],
     [5, 0],
   );
+  // StraightEdgeRecord stores NumBits - 2 in four bits (maximum 17
+  // signed bits). Two half edges span up to 6,553 pixels at 20 twips/px.
   const edges = bits(
     [6, 2],
     [1, 1],
     ...[y, x, -y, -x].flatMap((delta, i) => [
       [7, 0x7e],
       [1, 1 - (i % 2)],
-      [18, delta],
+      [17, delta / 2],
+      [7, 0x7e],
+      [1, 1 - (i % 2)],
+      [17, delta / 2],
     ]),
     [6, 0],
   );

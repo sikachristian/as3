@@ -302,6 +302,9 @@ for (const root of ["dist", "build", ".tools/royale"]) {
   }
 }
 await (await import("./browser/studio.js")).checkStudio(map);
+await (
+  await import("./swf.js")
+).checkMovie(fs.readFileSync("coverage/animation.swf"));
 await exercise(map);
 map.merge(globalThis.__coverage__);
 for (const f of fs
