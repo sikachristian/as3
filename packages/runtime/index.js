@@ -1586,6 +1586,14 @@ function paintSkin(ctx, clip) {
   }
 }
 // Solve in parent coordinates. Each bone extends along local +X from its pivot.
+function constrainRotation(angle, limits) {
+  if (!limits) return angle;
+  const normalized = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.max(
+    (limits[0] * Math.PI) / 180,
+    Math.min((limits[1] * Math.PI) / 180, normalized),
+  );
+}
 export function solveBones(children) {
   for (const child of children) {
     child._mesh = null;
@@ -1605,13 +1613,19 @@ export function solveBones(children) {
     const a = rig.a,
       b = rig.b;
     const cosine = (dx * dx + dy * dy - a * a - b * b) / (2 * a * b);
-    const elbow = upper.fk
-      ? (upper.flex * Math.PI) / 180
-      : (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine)));
-    const angle = upper.fk
-      ? (upper.shoulder * Math.PI) / 180
-      : Math.atan2(dy, dx) -
-        Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow));
+    const elbow = constrainRotation(
+      upper.fk
+        ? (upper.flex * Math.PI) / 180
+        : (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine))),
+      rig.elbowLimits,
+    );
+    const angle = constrainRotation(
+      upper.fk
+        ? (upper.shoulder * Math.PI) / 180
+        : Math.atan2(dy, dx) -
+            Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow)),
+      rig.shoulderLimits,
+    );
     upper.rotation = (angle * 180) / Math.PI + (rig.upperOffset ?? 0);
     lower.rotation = ((angle + elbow) * 180) / Math.PI + (rig.lowerOffset ?? 0);
     lower.x = x + a * Math.cos(angle) - (lower.placement.pivotX ?? 0);

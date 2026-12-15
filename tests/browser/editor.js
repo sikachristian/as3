@@ -118,6 +118,9 @@ export async function editor(origin, map) {
     await (
       await import("./ranges.js")
     ).checkRanges(page, upload, click, download);
+    await (
+      await import("./limits.js")
+    ).checkLimits(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
@@ -1656,7 +1659,7 @@ export async function editor(origin, map) {
     await lower.selectOption("");
     await lower.selectOption("lowerBone");
     await page.getByLabel("IK target").selectOption("goal");
-    await page.getByLabel("Elbow").selectOption("reverse");
+    await page.getByLabel("Elbow", { exact: true }).selectOption("reverse");
     await prop("Upper length", 90);
     await prop("Lower length", 70);
     await page.click('[title="lowerBone · 1"]');

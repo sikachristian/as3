@@ -554,6 +554,22 @@ function jointOverlay() {
     element("path", {
       d: `M${x} ${y} L${jx} ${jy} L${tx} ${ty} L${goalX} ${goalY}`,
     });
+    for (const [cx, cy, parent, limits] of [
+      [x, y, 0, u.placement.ik.shoulderLimits],
+      [jx, jy, angle, u.placement.ik.elbowLimits],
+    ]) {
+      if (!limits) continue;
+      const [min, max] = limits;
+      const count = Math.min(60, Math.max(1, Math.ceil((max - min) / 6)));
+      const points = Array.from({ length: count + 1 }, (_, i) => {
+        const v = parent + ((min + ((max - min) * i) / count) * Math.PI) / 180;
+        return [cx + 23 * Math.cos(v), cy + 23 * Math.sin(v)].join(" ");
+      });
+      element("path", {
+        class: "rotationLimit",
+        d: "M" + cx + " " + cy + " L" + points.join(" L") + " Z",
+      });
+    }
     for (const [part, cx, cy] of [
       ["root", x, y],
       ["bend", jx, jy],
@@ -1657,6 +1673,52 @@ function inspect() {
         const rig = p.ik;
         const c = resolvedPoses()[selected]._chain;
         if (c) {
+          for (const [name, prop, angle] of [
+            ["Shoulder", "shoulderLimits", c.angle],
+            ["Elbow", "elbowLimits", c.elbow],
+          ]) {
+            const limits = rig[prop];
+            options(
+              name + " rotation",
+              !limits ? "free" : limits[0] === limits[1] ? "fixed" : "range",
+              { free: "Free", range: "Constrain", fixed: "Lock angle" },
+              (mode) => {
+                if (mode === "free") delete rig[prop];
+                else if (mode === "range") rig[prop] = [-180, 180];
+                else {
+                  const v = degrees(
+                    Math.atan2(Math.sin(angle), Math.cos(angle)),
+                  );
+                  rig[prop] = [v, v];
+                }
+              },
+            );
+            if (limits) {
+              if (limits[0] === limits[1])
+                field(
+                  name + " fixed angle",
+                  limits[0],
+                  (n) => {
+                    limits[0] = limits[1] = Math.max(-180, Math.min(180, n));
+                  },
+                  "number",
+                );
+              else {
+                field(
+                  name + " minimum",
+                  limits[0],
+                  (n) => (limits[0] = Math.max(-180, Math.min(limits[1], n))),
+                  "number",
+                );
+                field(
+                  name + " maximum",
+                  limits[1],
+                  (n) => (limits[1] = Math.min(180, Math.max(limits[0], n))),
+                  "number",
+                );
+              }
+            }
+          }
           const skin = rig.skin;
           const sources = { "": "Rigid pieces", "@solid": "Smooth fill" };
           for (const [id, def] of Object.entries(scene.symbols)) {

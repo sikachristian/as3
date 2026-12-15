@@ -897,3 +897,9 @@ pre:empty {
 #frameCommands button {
   text-align: left;
 }
+#joints path.rotationLimit {
+  stroke: #ffb65f;
+  stroke-width: 1.5;
+  fill: #ffb65f22;
+  pointer-events: none;
+}

@@ -403,6 +403,8 @@ export interface Placement extends Partial<Transform>, JointPose {
       tip: number;
       softness: number;
     };
+    shoulderLimits?: [number, number];
+    elbowLimits?: [number, number];
     upperOffset?: number;
     lowerOffset?: number;
   };

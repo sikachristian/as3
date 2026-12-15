@@ -236,3 +236,5 @@ Use the Timeline thumbnail menu to fit artwork to each cell with Preview or comp
 Drag a key to another unlocked layer, or Shift-click a continuous range and drag from a selected key. Option or Alt copies. Different symbols use a separate linked layer and blank the destination over the transferred range. Undo restores both layers.
 
 Right-click a frame in an unlocked layer to access frame commands. Enable Span based selection there to select a complete span with one click. The browser remembers this setting. Remove frame shortens the active timeline across layers.
+
+Select the upper bone of a configured arm or leg. Shoulder rotation and Elbow rotation can be free, constrained to minimum and maximum degrees, or locked to an angle. The elbow is relative to the upper bone. With Bones visible, gold arcs show the range. IK targets can travel beyond reach. The constrained bones, FK rotation and deformed mesh share the same solver.
