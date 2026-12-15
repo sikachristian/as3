@@ -7,7 +7,7 @@ export function settings(env = process.env, path = ".env.local") {
   return {
     request: fetch,
     key: env.OPENAI_API_KEY || file.OPENAI_API_KEY,
-    model: env.OPENAI_MODEL || file.OPENAI_MODEL || "gpt-5-mini",
+    model: env.OPENAI_MODEL || file.OPENAI_MODEL || "gpt-5.4-mini",
   };
 }
 
@@ -86,14 +86,17 @@ async function requestAI(config, input) {
   }
 }
 
+function targetName(prompt, suggested) {
+  const match = prompt.match(/["“]([^"”]+)["”]/);
+  return match ? match[1] : suggested.trim() || "fun movie clip";
+}
 function recipe(prompt) {
   if (/button|orb|globular/i.test(prompt)) {
-    const name = prompt.match(/["“]([^"”]+)["”]/);
     return {
       kind: "orb",
       summary:
         "A radial highlight brightens on hover. Clicking reveals and restarts the clip.",
-      target: name ? name[1] : "fun movie clip",
+      target: "",
     };
   }
   throw Error(
@@ -253,7 +256,7 @@ export async function generate(
   assert(plan.kind !== "explain", plan.summary);
   const draft =
     plan.kind === "orb"
-      ? orb(scene, root, plan.target)
+      ? orb(scene, root, targetName(prompt, plan.target))
       : { code: plan.code, additions: [], defs: {}, detail: "" };
   assert(
     draft.code.trim() && draft.code.length <= 24000,
@@ -265,6 +268,26 @@ export async function generate(
   actions[frame] = draft.code;
   Object.assign(scene.symbols, draft.defs);
   root.children.push(...draft.additions);
-  await compile(project);
-  return { ...draft, summary: [plan.summary, draft.detail].join(" ").trim() };
+  try {
+    await compile(project);
+  } catch (error) {
+    if (plan.kind !== "script") throw error;
+    const revision = await requestAI(config, {
+      ...context,
+      previousDraft: plan.code,
+      feedback:
+        "Local AS3 compiler rejected this script. Return a corrected script only, using supported APIs and explicit typed imports.",
+    });
+    assert(
+      revision.kind === "script" &&
+        revision.code.trim() &&
+        revision.code.length <= 24000,
+      "The proposed script failed compilation. Try a narrower prompt.",
+    );
+    draft.code = [original, revision.code].filter(Boolean).join("\n\n");
+    actions[frame] = draft.code;
+    plan.summary = revision.summary;
+    await compile(project);
+  }
+  return { ...draft, summary: draft.detail || plan.summary };
 }

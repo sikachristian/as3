@@ -36,7 +36,7 @@ export async function checkAssistant() {
     ).key,
     "env",
   );
-  assert.equal(settings({}, "coverage/no-file").model, "gpt-5-mini");
+  assert.equal(settings({}, "coverage/no-file").model, "gpt-5.4-mini");
   settings();
   await assert.rejects(generate({ prompt: "" }), /prompt/);
   const project = {
@@ -118,4 +118,41 @@ export async function checkAssistant() {
     prompt: 'button "example"',
   });
   assert.equal(nested.additions.length, 1);
+  const quoted = await run({ prompt: 'play "fun movie clip"' }, async () =>
+    mockAnswer({ kind: "orb", target: "wrong" }),
+  );
+  assert.match(quoted.code, /studioOrb.gotoAndPlay/);
+  const suggestion = await run({}, async () =>
+    mockAnswer({ kind: "orb", target: "Other" }),
+  );
+  assert.equal(suggestion.additions[0].symbol, "spare");
+  const input = {
+    project: structuredClone(project),
+    id: "app",
+    frame: 1,
+    prompt: "stop",
+  };
+  let attempts = 0;
+  const repaired = await generate(
+    input,
+    async (doc) => {
+      if (++attempts === 1) throw Error("secret-source-text");
+      assert.match(doc.actions[1], /stop/);
+    },
+    {
+      key: "mock",
+      request: async (url, options) => {
+        assert(!options.body.includes("secret-source-text"));
+        return mockAnswer({ code: attempts ? "stop();" : "badAPI();" });
+      },
+    },
+  );
+  assert.equal(attempts, 2);
+  assert.equal(repaired.code, "trace('keep');\n\nstop();");
+  await assert.rejects(
+    generate({ ...input, local: true, prompt: "button" }, async () => {
+      throw Error("invalid clip");
+    }),
+    /invalid clip/,
+  );
 }
