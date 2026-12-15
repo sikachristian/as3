@@ -1069,7 +1069,23 @@ export function brushBoundary({ art, matrix }) {
   result.addPath(path, new DOMMatrix(matrix));
   return result;
 }
-function artwork(ctx, clip) {
+// Each sweep polygon cuts the previous clip independently. A single even-odd
+// path would paint overlapping eraser samples back in.
+function cutArtwork(ctx, cuts, part, d) {
+  for (const cut of cuts) {
+    if (cut.part !== "normal" && cut.part !== part) continue;
+    if (!cut.polygons.length) ctx.clip(new Path2D());
+    for (const poly of cut.polygons) {
+      const hole = paintPath([poly.map(([u, v]) => [u * d.w, v * d.h])]);
+      hole.rect(-1e6, -1e6, 2e6, 2e6);
+      ctx.clip(hole, "evenodd");
+    }
+  }
+}
+export function probeArtwork(ctx, def, placement, part) {
+  artwork(ctx, { def, placement }, part);
+}
+function artwork(ctx, clip, part = "normal") {
   const d = clip.def;
   if (d.brushClip) {
     ctx.save();
@@ -1082,6 +1098,13 @@ function artwork(ctx, clip) {
       : undefined;
   if (d.pattern === "dash") ctx.setLineDash([9, 6]);
   if (d.pattern === "dot") ctx.setLineDash([0.1, 8]);
+  const cuts = clip.placement?.erasures;
+  const outlineOnly = part === "lines" && !d.points;
+  if (cuts || outlineOnly) {
+    ctx.save();
+    if (cuts) cutArtwork(ctx, cuts, d.points ? "lines" : "fills", d);
+    if (outlineOnly) ctx.globalAlpha = 0;
+  }
   let path;
   if (clip._shape) {
     ctx.fillStyle = paint ?? clip._shape.fill;
@@ -1090,13 +1113,19 @@ function artwork(ctx, clip) {
   } else if (d.openPath) {
     path = new Path2D(d.art[0][6]);
   } else for (const shape of d.art ?? []) draw(ctx, shape, paint);
-  if (d.outline) {
+  if (cuts || outlineOnly) ctx.restore();
+  if (d.outline && part !== "fills") {
+    if (cuts) {
+      ctx.save();
+      cutArtwork(ctx, cuts, "lines", d);
+    }
     ctx.strokeStyle = d.lineColor ?? "#000000";
     ctx.lineWidth = d.outline;
     ctx.lineJoin = ctx.lineCap = "round";
     if (path) ctx.stroke(path);
     else if (d.art?.[0]?.[0] === "vector") ctx.stroke(new Path2D(d.art[0][6]));
     else ctx.stroke();
+    if (cuts) ctx.restore();
   }
   if (d.pattern) ctx.setLineDash([]);
   if (d.brushClip) ctx.restore();
@@ -3591,6 +3620,57 @@ export async function createPlayer({
     tone.start(t);
     tone.stop(t + 0.56);
   }
+  // Published playback chrome stays outside the canvas and rendered movies.
+  const videoBars = new Map();
+  function mountVideoBar(clip, settings) {
+    const bar = document.createElement("div");
+    const dark = settings.skin === "dark";
+    bar.dataset.videoControls = "";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Video controls · " + clip.name);
+    bar.style.cssText = "position:absolute;display:flex;align-items:center;box-sizing:border-box;transform-origin:0 0;gap:3px;padding:2px;color:" +
+      (dark ? "#fff;background:#101319e6" : "#141921;background:#fffffff0");
+    const toggle = document.createElement("button");
+    toggle.style.cssText = "padding:0;border:0;background:transparent;color:inherit;cursor:pointer;flex:none";
+    const seek = document.createElement("input");
+    seek.type = "range";
+    seek.min = 1;
+    seek.max = clip.totalFrames;
+    seek.setAttribute("aria-label", "Seek video");
+    seek.style.cssText = "min-width:0;flex:1;cursor:pointer;margin:0";
+    bar.append(toggle, seek);
+    host.append(bar);
+    toggle.onclick = () => {
+      if (clip.isPlaying) clip.stop();
+      else if (clip._frame === clip.totalFrames) clip.gotoAndPlay(1);
+      else clip.play();
+      paint();
+    };
+    seek.oninput = () => {
+      clip.enter(seek.valueAsNumber, true);
+      paint();
+    };
+    const h = Math.min(32, clip.def.h);
+    videoBars.set(clip, (ctx, shown) => {
+      bar.style.display = shown ? "flex" : "none";
+      if (!shown) return;
+      const s = devicePixelRatio;
+      const { a, b, c, d, e, f } = ctx.getTransform().translate(0, clip.def.h - h);
+      bar.style.transform = "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
+      bar.style.left = (100 * e) / s / scene.width + "%";
+      bar.style.top = (100 * f) / s / scene.height + "%";
+      bar.style.width = (100 * clip.def.w) / scene.width + "%";
+      bar.style.height = (100 * h) / scene.height + "%";
+      bar.style.opacity = ctx.globalAlpha;
+      toggle.style.width = (85 * h) / scene.width + "cqw";
+      toggle.style.fontSize = (50 * h) / scene.width + "cqw";
+      toggle.disabled = seek.disabled = !running;
+      toggle.textContent = clip.isPlaying ? "Ⅱ" : "▶";
+      toggle.setAttribute("aria-label", clip.isPlaying ? "Pause video" : "Play video");
+      seek.value = clip._frame;
+      seek.setAttribute("aria-valuetext", "Frame " + clip._frame + " of " + clip.totalFrames);
+    });
+  }
   function mount(clip, p) {
     clips.push(clip);
     const def = scene.symbols[p.symbol];
@@ -3615,6 +3695,10 @@ export async function createPlayer({
     if (Object.values(def.cues ?? {}).some((cue) => cue.mode === "stream")) {
       stream = { clip, times: Object.keys(def.cues).map(Number) };
       streaming.push(stream);
+    }
+    if (autoplay && !p.sync && def.video && p.player) {
+      clip.playing = p.player.start !== "paused";
+      if (p.player.skin !== "hidden") mountVideoBar(clip, p.player);
     }
     let lastVideoFrame;
     const markers = [...(def.embeddedCues ?? []), ...(p.videoCues ?? [])];
@@ -3925,7 +4009,7 @@ export async function createPlayer({
   ];
   const surfacesForInput = [
     canvas,
-    ...host.querySelectorAll("input,output,button,textarea"),
+    ...host.querySelectorAll(":is(input,output,button,textarea):not([data-video-controls] *)"),
   ];
   for (const node of surfacesForInput)
     for (const name of pointerEvents) node[name] = pointer;
@@ -4106,6 +4190,7 @@ export async function createPlayer({
       for (const name of pointerEvents) clip.button[name] = pointer;
     }
     updateAccess(clip, shown, ctx);
+    videoBars.get(clip)?.(ctx, shown);
     if (clip.button) {
       const style = clip.button.style;
       if (clip.def.extending && clip._measuredText !== clip.text) {
@@ -4189,6 +4274,7 @@ export async function createPlayer({
     ctx.clearRect(0, 0, scene.width, scene.height);
     for (const clip of clips)
       if (clip.root !== root) {
+        videoBars.get(clip)?.(ctx, false);
         if (clip.button) clip.button.style.display = "none";
         const peer = peers.get(clip);
         if (peer) peer.hidden = true;
@@ -4218,8 +4304,13 @@ export async function createPlayer({
     visit(root);
     for (const c of active) c.dispatch(new Event(Event.ENTER_FRAME));
     for (const c of active)
-      if (c.isPlaying && !c.def.stateButton && c.root === root)
-        c.enter((c._frame % c.totalFrames) + 1);
+      if (c.isPlaying && !c.def.stateButton && c.root === root) {
+        if (autoplay && c.placement.player && c._frame === c.totalFrames &&
+            c.placement.player.start !== "loop") {
+          c.stop();
+          c.dispatchEvent(new Event(Event.COMPLETE));
+        } else c.enter((c._frame % c.totalFrames) + 1);
+      }
     for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }
   function loop(now) {

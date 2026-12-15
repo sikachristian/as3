@@ -157,6 +157,9 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     for (const check of [
+      (await import("./motion-graph.js")).checkMotionGraph,
+      (await import("./video-controls.js")).checkVideoControls,
+      (await import("./eraser.js")).checkEraser,
       (await import("./motion-path.js")).checkMotionPath,
       (await import("./sound-import.js")).checkSoundImport,
       (await import("./brush.js")).checkBrush,

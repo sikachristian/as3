@@ -16,6 +16,7 @@ export function setupHelp(icon, stop) {
       ["Select", "V"],
       ["Pen", "P"],
       ["Brush", "B"],
+      ["Eraser", "E"],
       ["Pencil", "Y"],
       ["Toggle Merge Drawing", "J"],
     ],

@@ -4,6 +4,7 @@ import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   paintPath,
   brushBoundary,
+  probeArtwork,
   easeAt,
   graphicFrame,
   extendingWidth,
@@ -78,7 +79,7 @@ function history(from, to) {
 }
 $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
-const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush" };
+const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush", eraser: "Eraser" };
 function choose(t) {
   $("brushGhost").setAttribute("hidden", "");
   const hadPanel = toolPanels[tool] || pen;
@@ -3245,7 +3246,256 @@ function curveHandles(graph, mode, write) {
     };
   };
 }
-function curveEditor(box, key) {
+// Isolate the continuous visible tween containing the playhead. A blank or
+// held frame separates neighboring motions, even on the same layer.
+let copiedProperty;
+function graphSpan(p) {
+  if (p.locked || p.hidden || !p.keys) return;
+  const times = Object.keys(p.keys).map(Number);
+  const connects = (i) => {
+    const a = p.keys[times[i]],
+      b = p.keys[times[i + 1]];
+    return a?.visible && a.tween && b?.visible && !a.shape && !b.shape;
+  };
+  let start = times.findLastIndex((n) => n <= frame),
+    end = start;
+  if (times[start] !== frame && !connects(start)) return;
+  while (connects(start - 1)) start--;
+  while (connects(end)) end++;
+  if (start < end) return times.slice(start, end + 1);
+}
+function propertyGraph(box, p, times) {
+  const channel = property,
+    first = times[0],
+    last = times.at(-1);
+  if (
+    channel === "all" ||
+    (p.motionPath && ["x", "y"].includes(channel)) ||
+    (p.orientPath && channel === "rotation")
+  )
+    return;
+  const relevant = (t) =>
+    !p.keys[t].channels || p.keys[t].channels.includes(channel);
+  const marks = times.filter(relevant);
+  if (marks[0] !== first || marks.at(-1) !== last) return;
+  const factor = ["scaleX", "scaleY", "alpha"].includes(channel) ? 100 : 1;
+  const read = (t) => pose(p, t)[channel] * factor;
+  const limit = (value) =>
+    channel === "alpha" ? Math.max(0, Math.min(100, value)) : value;
+  const bend = { x: "bendX", y: "bendY" }[channel];
+  const record = (t) => {
+    const key = p.keys[t];
+    return {
+      at: t,
+      value: read(t),
+      curve: key.curves?.[channel] || key.ease || "linear",
+      bend: key[bend] ?? 0,
+    };
+  };
+  const entries = marks.map(record);
+  const low = Math.min(...entries.map((k) => k.value)),
+    high = Math.max(...entries.map((k) => k.value));
+  const values = interval(first, last).map(read);
+  const min = Math.min(...values),
+    max = Math.max(...values);
+  const span = Math.max(max - min, 1);
+  const x = (t) => 18 + (324 * (t - first)) / (last - first);
+  const y = (v) => 92 - (66 * (2 * v - min - max)) / span;
+  const graph = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  graph.className.baseVal = "wide curve";
+  graph.setAttribute("viewBox", "0 0 360 186");
+  graph.setAttribute("aria-label", "Motion property graph");
+  graph.style.touchAction = "none";
+  graph.style.cursor = "crosshair";
+  const status = document.createElement("small");
+  status.className = "wide";
+  status.setAttribute("aria-label", "Motion graph value");
+  box.append(graph, status);
+  function draw(at, keys) {
+    graph.replaceChildren();
+    const node = (tag, attrs) => {
+      const el = document.createElementNS(graph.namespaceURI, tag);
+      for (const [name, v] of Object.entries(attrs)) el.setAttribute(name, v);
+      graph.append(el);
+      return el;
+    };
+    for (let i = 0; i <= 4; i++) {
+      node("line", {
+        x1: 18,
+        x2: 342,
+        y1: 26 + i * 33,
+        y2: 26 + i * 33,
+        stroke: "#414956",
+      });
+      node("line", {
+        x1: 18 + i * 81,
+        x2: 18 + i * 81,
+        y1: 26,
+        y2: 158,
+        stroke: "#414956",
+      });
+    }
+    const samples = Math.max(100, last - first);
+    const points = Array.from({ length: samples + 1 }, (_, i) => {
+      const t = first + ((last - first) * i) / samples;
+      return x(t) + "," + y(read(t));
+    });
+    node("polyline", {
+      points: points.join(" "),
+      stroke: "#81e3ce",
+      fill: "none",
+      "stroke-width": 3,
+    });
+    node("line", {
+      x1: x(at),
+      x2: x(at),
+      y1: 15,
+      y2: 165,
+      stroke: "#ffc567",
+      "stroke-width": 2,
+    });
+    for (const t of keys) {
+      const handle = node("circle", {
+        cx: x(t),
+        cy: y(read(t)),
+        r: 8,
+        fill: t === at ? "#ffc567" : "#81e3ce",
+        stroke: "#191d25",
+        "aria-label": "Motion graph key " + t,
+      });
+      handle.style.cursor = "grab";
+      handle.dataset.frame = t;
+    }
+    const label = (x, y, text) =>
+      (node("text", { x, y, fill: "#dce4ef", "font-size": 14 }).textContent =
+        text);
+    label(12, 14, +max.toFixed(2));
+    label(12, 182, +min.toFixed(2));
+    label(130, 182, "Frames " + first + "–" + last);
+    status.textContent =
+      "Frame " +
+      at +
+      " · " +
+      channel +
+      " = " +
+      Number(read(at).toFixed(3)) +
+      (factor === 100 ? "%" : "");
+  }
+  draw(frame, marks);
+  // A full transform key can lose a single channel without disturbing
+  // independent keys, timing, shape, or visibility on the same frame.
+  function remove(t) {
+    const key = p.keys[t];
+    key.channels = (key.channels ?? channels).filter((k) => k !== channel);
+    if (!key.channels.length) delete p.keys[t];
+  }
+  function put(t, value) {
+    const key = (p.keys[t] ??= { ...pose(p, t), channels: [], tween: true });
+    if (key.channels && !key.channels.includes(channel))
+      key.channels.push(channel);
+    key[channel] = limit(value) / factor;
+    return key;
+  }
+  function write(t, source, ratio) {
+    const key = put(t, source.value);
+    if (t === last) return;
+    key.curves = { ...key.curves, [channel]: clone(source.curve) };
+    if (bend) key[bend] = source.bend * ratio;
+  }
+  graph.onpointerdown = (start) => {
+    stop();
+    const rect = graph.getBoundingClientRect();
+    const from = Number(start.target.dataset.frame);
+    if (!from) {
+      frame = Math.max(
+        first,
+        Math.min(
+          last,
+          Math.round(
+            first +
+              ((((start.clientX - rect.left) * 360) / rect.width - 18) *
+                (last - first)) /
+                324,
+          ),
+        ),
+      );
+      return refreshPlayhead();
+    }
+    const i = marks.indexOf(from),
+      source = entries[i],
+      before = p.keys;
+    const left = i ? marks[i - 1] + 1 : first,
+      right = marks[i + 1] ? marks[i + 1] - 1 : last;
+    let to = from;
+    graph.setPointerCapture(start.pointerId);
+    graph.onpointermove = (e) => {
+      const dx = ((e.clientX - start.clientX) * 360) / rect.width;
+      const dy = ((e.clientY - start.clientY) * 186) / rect.height;
+      const next = from + Math.round((dx * (last - first)) / 324);
+      if (from !== first && from !== last)
+        to = Math.max(left, Math.min(right, next));
+      p.keys = clone(before);
+      if (from !== to) remove(from);
+      write(to, { ...source, value: source.value - (dy * span) / 132 }, 1);
+      draw(
+        to,
+        marks.map((n) => (n === from ? to : n)),
+      );
+      paint();
+    };
+    graph.onpointerup = graph.onpointercancel = (e) => {
+      graph.onpointermove = graph.onpointercancel = graph.onpointerup = null;
+      const result = p.keys;
+      p.keys = before;
+      if (e.type === "pointerup") {
+        if (result !== before) {
+          checkpoint();
+          p.keys = result;
+        }
+        frame = to;
+      }
+      refresh();
+    };
+  };
+  const exists = marks.includes(frame);
+  button(box, "Add motion key", () =>
+    editInspector(() => put(frame, read(frame))),
+  ).disabled = exists;
+  button(box, "Delete motion key", () =>
+    editInspector(() => remove(frame)),
+  ).disabled = !exists || frame === first || frame === last;
+  button(box, "Copy property curve", () => {
+    copiedProperty = clone({ entries, low, high });
+    showInspector();
+    note("Copied the property curve.");
+  });
+  function paste(fit) {
+    const { entries, low: a, high: b } = copiedProperty;
+    const begin = entries[0].at,
+      duration = entries.at(-1).at - begin;
+    const target = entries.map(
+      (k) => first + Math.round(((last - first) * (k.at - begin)) / duration),
+    );
+    if (new Set(target).size !== entries.length)
+      return note("Choose a longer tween so the pasted keys stay distinct.");
+    const ratio = fit ? (high - low) / (b - a) : 1;
+    checkpoint();
+    for (const t of marks.slice(1, -1)) remove(t);
+    for (const [i, k] of entries.entries()) {
+      write(
+        target[i],
+        { ...k, value: fit ? low + (k.value - a) * ratio : k.value },
+        ratio,
+      );
+    }
+    refresh();
+  }
+  button(box, "Paste property curve", () => paste(false)).disabled =
+    !copiedProperty;
+  button(box, "Paste curve to fit range", () => paste(true)).disabled =
+    !copiedProperty || copiedProperty.high === copiedProperty.low;
+}
+function motionChannel() {
   options(
     "Motion channel",
     property,
@@ -3260,6 +3510,8 @@ function curveEditor(box, key) {
     },
     (v) => (property = v),
   );
+}
+function curveEditor(box, key) {
   const all = property === "all";
   const override = all ? "" : key.curves?.[property] ?? "";
   const mode = override || key.ease || "linear";
@@ -3868,7 +4120,7 @@ function showInspector() {
 function editInspector(change, value) {
   if (toolPanels[tool]) {
     change(value);
-    if (tool === "pencil" || tool === "brush") autosave();
+    if (tool === "pencil" || tool === "brush" || tool === "eraser") autosave();
     showInspector();
     return;
   }
@@ -3983,6 +4235,7 @@ function videoMarkers(p, def) {
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
+  if (tool === "eraser") return eraserControls();
   if (tool === "brush") return brushControls(box);
   if (tool === "pencil") {
     const settings = pencilSettings();
@@ -4161,7 +4414,36 @@ function inspect() {
     (n) => (d.title = n.trim() || p.symbol),
   );
   bitmapTools(box, p, d);
+  if (p.erasures)
+    button(box, "Restore erased areas", () => {
+      checkpoint();
+      delete p.erasures;
+      refresh();
+    });
   if (d.video) {
+    if (d.frames > 1) {
+      options("Video controls", p.player?.skin ?? "", {
+        "": "Standard timeline",
+        dark: "Player · dark",
+        light: "Player · light",
+        hidden: "Player · no controls",
+      }, (skin) => {
+        if (!skin) delete p.player;
+        else {
+          delete p.sync;
+          p.player = { start: "once", ...p.player, skin };
+        }
+      });
+      if (p.player) {
+        options("Video start", p.player.start, {
+          once: "Autoplay once", paused: "Wait for Play", loop: "Autoplay and loop",
+        }, (value) => p.player.start = value);
+        const hint = document.createElement("small");
+        hint.className = "wide";
+        hint.textContent = "Controls appear in Test Movie and published HTML. Separate timeline sound stays on its timeline.";
+        box.append(hint);
+      }
+    }
     button(box, "Video cue points…", () => videoMarkers(p, d)).className = "wide";
     button(box, d.videoSource ? "Relink video…" : "Replace video…", () =>
       chooseVideo(p.symbol),
@@ -4620,6 +4902,9 @@ function inspect() {
   }).disabled = !copiedPose;
   if (p.keys?.[frame])
     button(box, "Clear key · ⇧F6", clearKey).className = "wide";
+  const span = graphSpan(p);
+  if (span || p.keys?.[frame]?.tween) motionChannel();
+  if (span) propertyGraph(box, p, span);
   if (p.keys?.[frame]?.tween) {
     const key = p.keys[frame];
     options(
@@ -4892,7 +5177,10 @@ function inspect() {
         single: "Graphic · single frame",
       },
       (mode) => {
-        if (mode) p.sync = mode;
+        if (mode) {
+          p.sync = mode;
+          delete p.player;
+        }
         else delete p.sync;
       },
     );
@@ -7427,6 +7715,7 @@ document.onkeydown = (e) => {
       !e.target.matches("select,[contenteditable=true]")) {
     if (e.key === "p") choose("pen");
     if (e.key === "b") choose("brush");
+    if (e.key === "e") choose("eraser");
     const transport = { Home: "rewind", End: "last", ",": "back", ".": "forward", Enter: "once" }[e.key];
     if (transport && !(e.key === "Enter" && e.target.closest("button,a"))) {
       e.preventDefault();
@@ -7712,6 +8001,156 @@ $("mat").oncontextmenu = (e) => {
   command("Test Movie", () => compile(false));
   showContext(stageMenu, e);
 };
+function eraserSettings() {
+  return {
+    size: 24,
+    mode: "normal",
+    shape: "round",
+    angle: 0,
+    sizing: "screen",
+    ...doc.eraser,
+  };
+}
+function eraserControls() {
+  const settings = eraserSettings();
+  const set = (key, value) => {
+    settings[key] = value;
+    doc.eraser = settings;
+  };
+  options(
+    "Eraser mode",
+    settings.mode,
+    {
+      normal: "Erase Normal",
+      fills: "Erase Fills",
+      lines: "Erase Lines",
+      selected: "Erase Selected Fills",
+      inside: "Erase Inside",
+      faucet: "Faucet",
+    },
+    (mode) => set("mode", mode),
+  );
+  if (settings.mode === "faucet") return;
+  options(
+    "Eraser shape",
+    settings.shape,
+    { round: "Round", square: "Square" },
+    (shape) => set("shape", shape),
+  );
+  const size = field(
+    "Eraser size",
+    settings.size,
+    (v) => set("size", Math.max(1, Math.min(200, v))),
+    "number",
+  );
+  size.min = 1;
+  size.max = 200;
+}
+function hasArtwork(p, part, x, y, polygons) {
+  const d = symbol(p);
+  if (part === "fills" && (d.points || d.openPath)) return false;
+  if (part === "lines" && !d.points && !d.outline) return false;
+  let width = 1,
+    height = 1,
+    scale = 1;
+  if (polygons) {
+    // Bound the temporary intersection test, keeping the saved cuts in vector form.
+    let l = Infinity,
+      t = Infinity,
+      r = -Infinity,
+      b = -Infinity;
+    for (const poly of polygons)
+      for (const [u, v] of poly) {
+        l = Math.min(l, u);
+        t = Math.min(t, v);
+        r = Math.max(r, u);
+        b = Math.max(b, v);
+      }
+    const pad = (d.outline ?? d.stroke ?? 0) + 1;
+    x = Math.max(l, (d.left ?? 0) - pad);
+    y = Math.max(t, (d.top ?? 0) - pad);
+    width = Math.min(r, (d.left ?? 0) + d.w + pad) - x;
+    height = Math.min(b, (d.top ?? 0) + d.h + pad) - y;
+    if (width <= 0 || height <= 0) return false;
+    scale = Math.min(1, 1024 / Math.max(width, height));
+  } else {
+    x -= 0.5;
+    y -= 0.5;
+  }
+  const canvas = new OffscreenCanvas(
+      Math.ceil(width * scale),
+      Math.ceil(height * scale),
+    ),
+    ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -y);
+  if (polygons) ctx.clip(paintPath(polygons));
+  probeArtwork(ctx, d, p, part);
+  return ctx
+    .getImageData(0, 0, canvas.width, canvas.height)
+    .data.some((v, i) => i % 4 === 3 && v > 0);
+}
+function finishErasure({ brush: { mode }, polys, x, y }) {
+  const poses = resolvedPoses(),
+    changes = [];
+  const selection = selectedRows.includes(selected)
+    ? selectedRows.map((i) => items[i])
+    : Array.from(selectedLayers);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const p = items[i],
+      d = symbol(p);
+    if (
+      p.locked ||
+      p.hidden ||
+      !poses[i].visible ||
+      ![
+        "rect",
+        "ellipse",
+        "circle",
+        "paint",
+        "polystar",
+        "path",
+        "pencil",
+        "line",
+      ].includes(d.kind)
+    )
+      continue;
+    if (
+      mode === "selected" &&
+      i !== selected &&
+      !(selection.includes(current()) && selection.includes(p))
+    )
+      continue;
+    const inv = placementMatrix(poses[i], p).inverse();
+    if (!Number.isFinite(inv.a)) continue;
+    const pt = inv.transformPoint({ x, y });
+    let part = mode === "selected" || mode === "inside" ? "fills" : mode;
+    if (mode === "faucet")
+      part = hasArtwork(p, "lines", pt.x, pt.y) ? "lines" : "fills";
+    if (
+      (mode === "faucet" || mode === "inside") &&
+      !hasArtwork(p, part, pt.x, pt.y)
+    )
+      continue;
+    let polygons = [];
+    if (mode !== "faucet") {
+      const local = polys.map((poly) =>
+        poly.map(([x, y]) => {
+          const q = inv.transformPoint({ x, y });
+          return [q.x, q.y];
+        }),
+      );
+      if (!hasArtwork(p, part, 0, 0, local)) continue;
+      polygons = local.map((poly) => poly.map(([a, b]) => [a / d.w, b / d.h]));
+    }
+    changes.push({ p, cut: { part, polygons } });
+    if (mode === "inside" || mode === "faucet") break;
+  }
+  if (!changes.length) return note("No editable artwork under the eraser.");
+  checkpoint();
+  for (const { p, cut } of changes) (p.erasures ??= []).push(cut);
+  refresh();
+}
 function brushSettings() {
   return {
     size: 16,
@@ -7832,7 +8271,7 @@ function brushMove(e) {
     if (Math.abs(x - drag.x) > Math.abs(y - drag.y)) y = drag.y;
     else x = drag.x;
   }
-  const s = drag?.brush ?? brushSettings();
+  const s = drag?.brush ?? (tool === "eraser" ? eraserSettings() : brushSettings());
   const m = contextMatrix();
   let radius = s.size / 2,
     angle = (s.angle * Math.PI) / 180;
@@ -7845,7 +8284,9 @@ function brushMove(e) {
     if (s.pressure === "on") radius *= Math.max(0.05, e.pressure);
     if (s.tilt === "on") angle += Math.atan2(e.tiltY, e.tiltX);
   }
-  const stamp = Array.from({ length: 24 }, (_, i) => {
+  const stamp = s.shape === "square"
+    ? [[x-radius,y-radius],[x+radius,y-radius],[x+radius,y+radius],[x-radius,y+radius]]
+    : Array.from({ length: 24 }, (_, i) => {
     const a = (i * Math.PI) / 12,
       u = radius * Math.cos(a),
       v = radius * Math.sin(a) * (s.shape === "round" ? 1 : s.thickness / 100);
@@ -7875,6 +8316,7 @@ function finishBrush() {
   const { brush, polys, x, y } = drag;
   drag = null;
   $("brushPreview").removeAttribute("d");
+  if (tool === "eraser") return finishErasure({ brush, polys, x, y });
   let index = items.length,
     target = -1;
   if (brush.mode === "behind") index = 0;
@@ -7927,6 +8369,8 @@ function stageIndex(x,y, at = frame) {
       const b = bounds(p, poses[i]),
         local = b.matrix.inverse().transformPoint({ x: x - b.x, y: y - b.y });
       const d = symbol(p);
+      if (p.erasures)
+        return b.visible && hasArtwork(p, "normal", local.x + (d.left ?? 0), local.y + (d.top ?? 0));
       if (!b.shape && (d.oval || d.corners || d.kind === "path" || d.kind === "polystar")) {
         const probe = document.createElement("canvas").getContext("2d");
         const path = new Path2D(d.art[0][6]);
@@ -7978,10 +8422,12 @@ function stageIndex(x,y, at = frame) {
 $("surface").onpointerdown = (e) => {
   stop();
   if (pen) return penDown(e);
-  if (tool === "brush") {
+  if (tool === "brush" || tool === "eraser") {
     $("surface").setPointerCapture(e.pointerId);
-    drag = { ...point(e, false), brush: brushSettings(), polys: [], preview: "" };
-    $("brushPreview").setAttribute("fill", $("paint").value);
+    const erasing = tool === "eraser";
+    const brush = erasing ? eraserSettings() : brushSettings();
+    drag = { ...point(e, false), brush, polys: [], preview: "" };
+    $("brushPreview").setAttribute("fill", erasing ? "#ffffffaa" : $("paint").value);
     return brushMove(e);
   }
   const { x, y } = point(e);
@@ -8243,7 +8689,7 @@ function boxAt(e) {
 }
 $("surface").onpointermove = (e) => {
   if (pen) return penMove(e);
-  if (tool === "brush") return brushMove(e);
+  if (tool === "brush" || tool === "eraser") return brushMove(e);
   if (!drag) return;
   if (tool === "polystar") {
     $("polyPreview").setAttribute("points", polyBox(e).preview);

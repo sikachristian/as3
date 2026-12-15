@@ -434,6 +434,10 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
 export interface Placement extends Partial<Transform>, JointPose {
+  erasures?: Array<{
+    part: "fills" | "lines" | "normal";
+    polygons: [number, number][][];
+  }>;
   shearX?: number;
   accessibleName?: string;
   description?: string;
@@ -446,6 +450,8 @@ export interface Placement extends Partial<Transform>, JointPose {
   motionGuide?: string;
   orientPath?: boolean;
   reversePath?: boolean;
+  player?: { skin: "light" | "dark" | "hidden"; start: "once" | "paused" | "loop" };
+  videoCues?: { frame: number; name: string; parameters: Record<string, unknown> }[];
   rovingPath?: boolean;
   motionPath?: [number, number, number][];
   hidden?: boolean;
@@ -495,6 +501,12 @@ export function contour(
   kind: "rect" | "ellipse" | "diamond",
 ): [number, number][];
 export function easeAt(mode: Easing, t: number): number;
+export function probeArtwork(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  def: object,
+  placement: Placement,
+  part: "fills" | "lines" | "normal",
+): void;
 export function brushBoundary(clip: {
   art: readonly (readonly unknown[])[];
   matrix: [number, number, number, number, number, number];

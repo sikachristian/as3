@@ -270,7 +270,7 @@ nav {
   overflow-x: hidden;
 }
 #work > nav button:not(#art *) {
-  flex-basis: clamp(28px, 4.1vh, 40px);
+  flex-basis: clamp(26px, 3.8vh, 40px);
   min-height: 0;
 }
 #work > nav hr {

@@ -97,6 +97,9 @@ export async function checkMotionPath(page, upload, click, download) {
     JSON.parse(await readFile(await (await download("save")).path(), "utf8"));
   const layer = async (i = 0) => (await save()).scene.symbols.app.children[i];
   const drag = async (name, dx, dy, cancel = false) => {
+    // The inspector can reflow the stage between consecutive edits.
+    // Wait for a stable, hittable SVG control before measuring its center.
+    await handle(name).hover();
     const box = await handle(name).boundingBox(),
       stage = await page.locator("#surface").boundingBox();
     const x = box.x + box.width / 2,

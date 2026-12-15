@@ -85,6 +85,8 @@ Hold Shift to constrain a line to 45° increments or draw a square or circle. Al
 
 Press **Enter** with the stage focused to play once or pause. **Home** rewinds, **End** jumps to the last frame, and comma and period step backward and forward. Right-click **Play** for these controls or to mute just the editor. A normal click plays continuously.
 
+Choose **Eraser** (E) to cut existing vector artwork with a round or square tip. Normal affects both fills and strokes. Choose **Erase Fills**, **Erase Lines**, **Erase Selected Fills** or **Erase Inside** for narrower edits. **Faucet** clears a shape’s fill or stroke, including disconnected contours belonging to that shape. These cuts follow the placement throughout its exposure. Other instances of the same library symbol remain intact. Select the edited instance and choose **Restore erased areas** to remove its cuts.
+
 Choose **Brush** (B) for a filled vector stroke. Choose a round or angled tip, adjust thickness and rotation, and enable pressure or tilt on supported tablets. **Fixed screen size** keeps the cursor diameter constant as you zoom. **Scale with stage** keeps the stroke size constant in document units. Name the brush and save it in the project.
 
 **Paint Normal** creates a layer above the artwork. **Paint Behind** puts it at the bottom. **Paint Fills** paints below the upper stroke layers. **Paint Selection** clips the stroke to a selected fill. **Paint Inside** uses the fill beneath the initial press, or paints behind the artwork when starting outside. Clipped brushes retain a snapshot of one fill at paint time.
@@ -169,6 +171,8 @@ Choose **Edit motion path** on a tweened layer to drag its endpoints and bends d
 
 ### Motion curves
 
+Choose a transform property under **Motion channel** to edit the value graph for a continuous tween. Scrub the graph, drag a property key or use **Add motion key** and **Delete motion key**. Copy a property curve, select a second tween and paste. Both paste commands adjust the key times to the destination span. **Paste property curve** keeps the source values. **Paste curve to fit range** rescales the values to the target range. Pasting is blocked if two keys would land on the same frame. Easing handles use a separate graph.
+
 Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. Drag either tangent handle on the graph to adjust the curve. Copy, paste or reverse the curve, or choose **Apply curve to all** to replace individual overrides. Each curve has one cubic segment. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
 
 In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call startDrag(). Pass true to align its registration point with the pointer, or false to retain the grab offset. An optional flash.geom.Rectangle constrains position in parent coordinates. Listen for MouseEvent.MOUSE_UP on the stage and call stopDrag(). Pointer tracking is limited to the player.
@@ -182,6 +186,8 @@ Draw with Pencil using a stylus to record pressure and tilt samples. After relea
 Choose **Export MP4** next to Test Movie, or deselect everything on the main stage and open Export in the inspector. The browser downloads a movie named after the project. Install FFmpeg with libx264 and AAC on the local server’s PATH and restart Studio if needed. On macOS with Homebrew, run `brew install ffmpeg`. No cloud encoding service is involved.
 
 Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
+
+For interactive playback, select a video with at least two frames and choose **Video controls**. Choose a light or dark control bar, or hide the bar and drive the instance from ActionScript. **Video start** offers autoplay once, autoplay and loop, or wait for Play. Test Movie and published HTML support play, pause, seek, replay and the `complete` event. The controls operate on sampled frames. A separately assigned timeline soundtrack continues on its own clock. The controls do not appear in rendered video files.
 
 Select a video instance and open **Video cue points** in Properties. **Add cue point** starts at the current source frame. Edit the frame, name and JSON parameters, then choose **Apply markers**. A marker belongs to one placement. Studio XML transfers these markers between placements. A shorter replacement leaves markers beyond the new duration inactive.
 
