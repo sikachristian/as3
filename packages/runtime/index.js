@@ -83,7 +83,7 @@ export class Matrix {
     );
   }
 }
-function paintRamp(ctx, path, fill) {
+function paintRamp(ctx, path, fill, winding) {
   const { a, b, c, d, tx, ty } = fill.matrix;
   const matrix = new DOMMatrix([a, b, c, d, tx, ty]);
   const local = new Path2D();
@@ -97,9 +97,22 @@ function paintRamp(ctx, path, fill) {
       : ctx.createRadialGradient(fill.focus * radius, 0, 0, 0, 0, radius);
   for (const [at, color] of fill.stops) ramp.addColorStop(at, color);
   ctx.fillStyle = ramp;
-  ctx.fill(local, "evenodd");
+  ctx.fill(local, winding);
   ctx.restore();
 }
+export const GraphicsPathCommand = Object.freeze({
+  NO_OP: 0,
+  MOVE_TO: 1,
+  LINE_TO: 2,
+  CURVE_TO: 3,
+  WIDE_MOVE_TO: 4,
+  WIDE_LINE_TO: 5,
+  CUBIC_CURVE_TO: 6,
+});
+export const GraphicsPathWinding = Object.freeze({
+  EVEN_ODD: "evenOdd",
+  NON_ZERO: "nonZero",
+});
 export class Graphics {
   constructor() {
     this.clear();
@@ -187,6 +200,46 @@ export class Graphics {
     this.cx = x;
     this.cy = y;
   }
+  drawPath(commands, data, winding = GraphicsPathWinding.EVEN_ODD) {
+    if (!Object.values(GraphicsPathWinding).includes(winding))
+      throw new RangeError("Invalid winding");
+    const path = new Path2D();
+    let x = this.cx,
+      y = this.cy,
+      i = 0;
+    path.moveTo(x, y);
+    const sizes = [0, 2, 2, 4, 4, 4, 6];
+    for (const op of commands) {
+      const size = sizes[op];
+      if (size === undefined || i + size > data.length)
+        throw new RangeError("Invalid path data");
+      if (!size) continue;
+      x = data[i + size - 2];
+      y = data[i + size - 1];
+      if (op === 1 || op === 4) path.moveTo(x, y);
+      else if (op === 2 || op === 5) path.lineTo(x, y);
+      else if (op === 3) path.quadraticCurveTo(data[i], data[i + 1], x, y);
+      else
+        path.bezierCurveTo(
+          data[i],
+          data[i + 1],
+          data[i + 2],
+          data[i + 3],
+          x,
+          y,
+        );
+      i += size;
+    }
+    this.paths.push({
+      path,
+      fill: this.fill,
+      stroke: this.stroke,
+      winding: winding.toLowerCase(),
+    });
+    this.active = null;
+    this.cx = x;
+    this.cy = y;
+  }
   drawRect(x, y, w, h) {
     this._path().rect(x, y, w, h);
   }
@@ -203,11 +256,11 @@ export class Graphics {
     path.closePath();
   }
   _paint(ctx) {
-    for (const { path, fill, stroke } of this.paths) {
-      if (fill?.matrix) paintRamp(ctx, path, fill);
+    for (const { path, fill, stroke, winding = "evenodd" } of this.paths) {
+      if (fill?.matrix) paintRamp(ctx, path, fill, winding);
       else if (fill) {
         ctx.fillStyle = fill;
-        ctx.fill(path, "evenodd");
+        ctx.fill(path, winding);
       }
       if (stroke) {
         ctx.lineWidth = stroke.width;
@@ -1392,7 +1445,60 @@ function linkDocument(link, timers, scene, libraryClass) {
       .filter(Boolean),
   );
   const bound = new WeakMap();
+  // Royale emits synthVector for typed literals and CHECK_INDEX for writes.
+  const vectors = new Map();
+  const checkIndex = Symbol("checkIndex");
+  function synthVector(type) {
+    if (vectors.has(type)) return vectors.get(type);
+    const cast = new Map([
+      ["int", (v) => v | 0],
+      ["uint", (v) => v >>> 0],
+      ["Number", Number],
+    ]).get(type);
+    if (!cast) throw new TypeError("Unsupported vector type " + type);
+    class NumericVector extends Array {
+      constructor(length = 0, fixed = false) {
+        super(length >>> 0);
+        this.fill(0);
+        this.fixed = fixed;
+        return new Proxy(this, {
+          set(target, key, value) {
+            if (key === "length") {
+              if (target.fixed && value !== target.length)
+                throw new RangeError("Fixed vector");
+              const previous = target.length;
+              target.length = value;
+              if (value > previous) target.fill(0, previous);
+            } else if (typeof key === "string" && String(key >>> 0) === key) {
+              target[checkIndex](Number(key));
+              target[key] = cast(value);
+            } else target[key] = value;
+            return true;
+          },
+        });
+      }
+      [checkIndex](index) {
+        if (
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index > this.length ||
+          (this.fixed && index === this.length)
+        )
+          throw new RangeError("Vector index out of bounds");
+        return index;
+      }
+      static coerce(values) {
+        const result = new NumericVector(values.length);
+        for (let i = 0; i < values.length; i++) result[i] = values[i];
+        return result;
+      }
+    }
+    vectors.set(type, NumericVector);
+    return NumericVector;
+  }
   const Language = {
+    synthVector,
+    CHECK_INDEX: checkIndex,
     is(value, Type) {
       if (value == null) return false;
       if (Type === Object) return true;
@@ -1439,6 +1545,8 @@ function linkDocument(link, timers, scene, libraryClass) {
           "flash.display.Sprite",
           "flash.display.Stage",
           "flash.display.Graphics",
+          "flash.display.GraphicsPathCommand",
+          "flash.display.GraphicsPathWinding",
           "flash.geom.Rectangle",
           "flash.geom.Matrix",
           "flash.display.GradientType",
@@ -1489,6 +1597,8 @@ function linkDocument(link, timers, scene, libraryClass) {
         MovieClip,
         SimpleButton,
         Graphics,
+        GraphicsPathCommand,
+        GraphicsPathWinding,
         BlendMode,
         Sprite,
         Shape,

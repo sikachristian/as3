@@ -63,7 +63,25 @@ export declare class MouseEvent extends Event {
   readonly localY: number;
   readonly buttonDown: boolean;
 }
+export declare const GraphicsPathCommand: {
+  readonly NO_OP: 0;
+  readonly MOVE_TO: 1;
+  readonly LINE_TO: 2;
+  readonly CURVE_TO: 3;
+  readonly WIDE_MOVE_TO: 4;
+  readonly WIDE_LINE_TO: 5;
+  readonly CUBIC_CURVE_TO: 6;
+};
+export declare const GraphicsPathWinding: {
+  readonly EVEN_ODD: "evenOdd";
+  readonly NON_ZERO: "nonZero";
+};
 export declare class Graphics {
+  drawPath(
+    commands: readonly number[],
+    data: readonly number[],
+    winding?: "evenOdd" | "nonZero",
+  ): void;
   clear(): void;
   beginFill(color: number, alpha?: number): void;
   beginGradientFill(

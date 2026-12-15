@@ -144,6 +144,15 @@ if(packet[0]==212 && packet.readShort()==-300 && packet.readUTF()=="café"){
         if(err.errorID==2030) packet[0] = 17;
     }
 }
+import flash.display.GraphicsPathCommand;
+import flash.display.GraphicsPathWinding;
+var cmds:Vector.<int>=new <int>[GraphicsPathCommand.MOVE_TO,2,2,2];
+var coords:Vector.<Number>=new <Number>[0,0,30,0,30,30,0,30];
+coords[2]=31;
+var pathTest:flash.display.Shape=new flash.display.Shape();
+pathTest.graphics.beginFill(0x11ff22);
+pathTest.graphics.drawPath(cmds,coords,GraphicsPathWinding.NON_ZERO);
+trace("path",pathTest.hitTestPoint(10,10,true));
 import flash.utils.Timer;
 import flash.events.TimerEvent;
 import flash.display.Sprite;

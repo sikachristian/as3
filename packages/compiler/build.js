@@ -180,6 +180,8 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.display.Sprite",
       "flash.display.Stage",
       "flash.display.Graphics",
+      "flash.display.GraphicsPathCommand",
+      "flash.display.GraphicsPathWinding",
       "flash.geom.Rectangle",
       "flash.geom.Matrix",
       "flash.display.GradientType",
@@ -201,7 +203,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   );
 for (const [, member] of code.matchAll(/Language\.(\w+)/g))
   assert(
-    ["closure", "is", "as"].includes(member),
+    ["closure", "is", "as", "synthVector", "CHECK_INDEX"].includes(member),
     "Unsupported Royale helper " + member,
   );
 fs.mkdirSync("build/site");

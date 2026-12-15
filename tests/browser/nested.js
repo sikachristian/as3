@@ -38,6 +38,7 @@ export async function nested(map) {
       20,
     );
     assert.deepEqual(errors, []);
+    assert.ok(messages.includes("path true"), "AS3 vector drawing");
     assert.ok(
       messages.includes("packet 17"),
       "AS3 ByteArray round trip and EOF",

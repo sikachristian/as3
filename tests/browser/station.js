@@ -130,14 +130,133 @@ export async function exercise(coverage) {
             }
             throw Error("Expected " + re);
           }
-          let Timer;
+          let Timer, language;
           const isolated = await make({
             link: (bindings) => {
               Timer = bindings.flash.utils.Timer;
+              language = bindings.org.apache.royale.utils.Language;
               return project.link(bindings);
             },
           });
           await fails(() => new Timer(-1), /Invalid delay/);
+          const {
+            Shape,
+            GraphicsPathCommand: cmd,
+            GraphicsPathWinding: rule,
+          } = await import("./player.js");
+          const pathShape = new Shape(),
+            pen = pathShape.graphics;
+          const square = [
+            cmd.MOVE_TO,
+            cmd.LINE_TO,
+            cmd.LINE_TO,
+            cmd.LINE_TO,
+            cmd.LINE_TO,
+          ];
+          const both = [...square, ...square];
+          const coords = [
+            0, 0, 40, 0, 40, 40, 0, 40, 0, 0, 10, 10, 30, 10, 30, 30, 10, 30,
+            10, 10,
+          ];
+          pen.beginFill(0xff0000);
+          pen.drawPath(both, coords);
+          if (
+            !pathShape.hitTestPoint(5, 5, true) ||
+            pathShape.hitTestPoint(20, 20, true)
+          )
+            throw Error("evenOdd hole");
+          pen.clear();
+          pen.beginFill(0x00ffaa);
+          pen.drawPath(both, coords, rule.NON_ZERO);
+          if (!pathShape.hitTestPoint(20, 20, true))
+            throw Error("nonZero center");
+          pen.clear();
+          if (pathShape.hitTestPoint(20, 20, true)) throw Error("clear path");
+          const overlapping = [
+            0, 0, 40, 0, 40, 40, 0, 40, 0, 0, 20, 20, 60, 20, 60, 60, 20, 60,
+            20, 20,
+          ];
+          const pixels = new OffscreenCanvas(64, 64).getContext("2d");
+          for (const winding of [rule.EVEN_ODD, rule.NON_ZERO]) {
+            pen.clear();
+            pen.beginFill(0x113355);
+            pen.drawPath(both, overlapping, winding);
+            pixels.clearRect(0, 0, 64, 64);
+            pen._paint(pixels);
+            for (const point of [10, 30, 50]) {
+              const expected = point !== 30 || winding === rule.NON_ZERO;
+              if (
+                !!pixels.getImageData(point, point, 1, 1).data[3] !==
+                  expected ||
+                pathShape.hitTestPoint(point, point, true) !== expected
+              )
+                throw Error("overlap winding " + winding);
+            }
+          }
+          pen.clear();
+          pen.beginFill(0x332211);
+          pen.drawPath(
+            [0, 4, 5, 3, 6],
+            [99, 99, 0, 0, 99, 99, 40, 0, 40, 40, 20, 40, 10, 40, 0, 30, 0, 0],
+          );
+          if (!pathShape.hitTestPoint(20, 10, true))
+            throw Error("wide and curved path");
+          await fails(() => pen.drawPath([1], [0]), /Invalid path/);
+          await fails(() => pen.drawPath([9], []), /Invalid path/);
+          await fails(() => pen.drawPath([], [], "invalid"), /winding/);
+          const Vector = language.synthVector("uint");
+          if (Vector !== language.synthVector("uint"))
+            throw Error("vector identity");
+          await fails(
+            () => language.synthVector("String"),
+            /Unsupported vector/,
+          );
+          const vector = new Vector();
+          vector.push(-1);
+          vector.length = 3;
+          if (vector[0] !== 4294967295 || vector[2] !== 0)
+            throw Error("vector conversion");
+          vector.fixed = true;
+          vector.length = 3;
+          await fails(() => (vector.length = 2), /Fixed/);
+          await fails(() => (vector[3] = 9), /bounds/);
+          await fails(() => vector[language.CHECK_INDEX](-1), /bounds/);
+          await fails(() => vector[language.CHECK_INDEX](1.5), /bounds/);
+          await fails(() => (vector[5] = 9), /bounds/);
+          if (language.synthVector("int").coerce([3.7])[0] !== 3)
+            throw Error("int vector");
+          const repeatTimer = new Timer(30, 3);
+          const ticks = [];
+          repeatTimer.addEventListener("timer", () =>
+            ticks.push(repeatTimer.currentCount),
+          );
+          repeatTimer.addEventListener("timerComplete", () =>
+            ticks.push(repeatTimer.running ? "running" : "done"),
+          );
+          repeatTimer.start();
+          repeatTimer.advance(29);
+          repeatTimer.start();
+          repeatTimer.advance(1);
+          repeatTimer.advance(18);
+          repeatTimer.stop();
+          repeatTimer.start();
+          repeatTimer.advance(12);
+          if (repeatTimer.currentCount !== 1)
+            throw Error("restart reused elapsed time");
+          repeatTimer.delay = 20;
+          repeatTimer.advance(19);
+          if (repeatTimer.currentCount !== 1)
+            throw Error("delay change reused elapsed time");
+          repeatTimer.advance(1);
+          repeatTimer.advance(20);
+          if (ticks.join(",") !== "1,2,3,done" || repeatTimer.running)
+            throw Error("completion order");
+          repeatTimer.reset();
+          repeatTimer.start();
+          repeatTimer.advance(20);
+          if (repeatTimer.currentCount !== 1 || !repeatTimer.running)
+            throw Error("reset playback");
+          repeatTimer.stop();
           const firstTimer = new Timer(0, 1),
             canceled = new Timer(0, 1);
           firstTimer.addEventListener("timer", () => canceled.stop());

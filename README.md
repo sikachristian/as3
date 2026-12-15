@@ -93,7 +93,7 @@ function step(event:MouseEvent):void {
 }
 ```
 
-The player supports nested timelines, named children, library class instances, drawing with Graphics, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
+The player supports nested timelines, named children, library class instances, Graphics.drawPath with numeric vectors and both winding rules, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
 
 ## Formats and limits
 
