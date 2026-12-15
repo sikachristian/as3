@@ -122,7 +122,7 @@ export async function editor(origin, map) {
         ),
       }),
     );
-    for (const name of ["movie-audio.js", "xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
+    for (const name of ["xfl-timeline.js", "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
       await page.route("**/" + name, (r) =>
         r.fulfill({
           contentType: "text/javascript",
@@ -156,6 +156,9 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    await (await import("./xfl-more.js")).checkXflMore(page);
+    await (await import("./format.js")).checkFormatting(page, upload, click);
+    await (await import("./stage-menu.js")).checkStageMenu(page, upload, click);
     await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
     await (await import("./xfl-text.js")).checkXflText(page);
     await (await import("./xfl-shape.js")).checkXflShape(page);

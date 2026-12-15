@@ -3927,7 +3927,7 @@ function frameMenu(event, p, i, f) {
   frame = f;
   refresh();
   selectFrames(range, indices);
-  $("frameLocation").textContent = (p?.name ?? "Scene") + " · " + f;
+  $("frameLocation").textContent = p.name + " · " + f;
   const commands = $("frameCommands");
   commands.replaceChildren();
   for (const [label, action] of [

@@ -279,7 +279,7 @@ function illustrate(c, step, time) {
     c.font = "550 " + size + "px Inter, sans-serif";
     c.fillText(str, x, y);
   };
-  const dot = (x, y, r, color = teal) => {
+  const dot = (x, y, r, color) => {
     c.fillStyle = color;
     c.beginPath();
     c.arc(x, y, r, 0, Math.PI * 2);

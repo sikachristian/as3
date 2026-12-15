@@ -1104,7 +1104,7 @@ function maskPath(mask, wire = false) {
       }
     }
   // A graphic mask may contain a synchronized timeline of nested shapes.
-  for (const child of mask.children ?? []) {
+  for (const child of mask.children) {
     if (child._shown !== false && child.visible) path.addPath(maskPath(child, wire));
   }
   if (wire && (mask.bitmap || mask.button))

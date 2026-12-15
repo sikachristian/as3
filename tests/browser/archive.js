@@ -89,7 +89,15 @@ try {
     await page.waitForSelector("#save:enabled");
     return r.json();
   }
+  await page.addInitScript(() => {
+    if (window !== window.top || location.protocol !== "http:") return;
+    Object.defineProperty(navigator, "platform", {
+      value: sessionStorage.length ? "MacIntel" : "Linux x86_64",
+    });
+    sessionStorage.setItem("platformCheck", "1");
+  });
   await page.goto(origin);
+  assert.match(await page.locator("#shortcutGroups").textContent(), /Ctrl/);
   assert.equal(
     await page
       .locator("#projectTip, #archiveToggle[title], #save[title]")
@@ -101,6 +109,23 @@ try {
   await click("examplesToggle");
   await click("station");
   await (await import("./help.js")).checkHelp(page);
+  // A pending hover must not display a tip after the control disappears.
+  const pencil = page.locator('[data-tool="pencil"]');
+  await pencil.evaluate((el) => {
+    el.dispatchEvent(
+      new PointerEvent("pointerenter", { pointerType: "mouse" }),
+    );
+    el.hidden = true;
+  });
+  await page.waitForTimeout(400);
+  await pencil.evaluate((el) => {
+    el.hidden = false;
+    el.dispatchEvent(
+      new PointerEvent("pointerenter", { pointerType: "touch" }),
+    );
+  });
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".stageTip:popover-open").count(), 0);
   const tip = page.locator(".stageTip:popover-open");
   for (const control of await page
     .locator("#work > nav :is(button,input)")
@@ -173,6 +198,7 @@ try {
   archive.url = await listen(backend);
   await mergeBrowserCoverage();
   await page.reload();
+  assert.match(await page.locator("#shortcutGroups").textContent(), /⌘/);
   await page.getByText("Night train", { exact: true }).click();
   await page.waitForSelector("#work");
   assert.equal(await page.inputValue("#frame"), "28");
@@ -270,6 +296,66 @@ try {
     }),
     true,
   );
+  // Exercise the copy-name fallback with a synchronized Graphic and a
+  // temporarily unavailable canvas in the isolated preview renderer.
+  const load = async (name) => {
+    const data = structuredClone(project);
+    data.name = name;
+    data.scene.symbols[data.scene.root].children[1].sync = "loop";
+    await page.setInputFiles("#file", {
+      name: "sample.as3studio",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+    await page.waitForFunction(() => !document.getElementById("file").disabled);
+    assert.equal(await page.inputValue("#name"), name);
+  };
+  await load("Synchronized");
+  if (await page.locator("#assets").isHidden()) await click("libraryTab");
+  await page.locator("#library button").first().click({ button: "right" });
+  await click("libraryEdit");
+  await page.keyboard.press("Control+Shift+s");
+  await page.fill("#copyName", "  ");
+  await page.evaluate(() => {
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      HTMLCanvasElement.prototype.getContext = context;
+      throw Error("Canvas unavailable");
+    };
+  });
+  const fallback = await save(() => click("confirmCopy"));
+  assert.equal(await page.inputValue("#name"), "Untitled");
+  await page
+    .getByText("Saved to projects without a preview", { exact: true })
+    .waitFor({ state: "attached" });
+  // Hold a save while another file opens. A late reply must not attach
+  // the old project's revision to the new session.
+  let finish;
+  const gate = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const archivePath = origin + "/archive";
+  await page.route(
+    archivePath,
+    async (route) => {
+      const response = await route.fetch();
+      await gate;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const posted = page.waitForRequest(archivePath);
+  await click("save");
+  await posted;
+  assert.equal(await page.isDisabled("#save"), true);
+  await page.keyboard.press("Control+s");
+  await page.locator("#save").evaluate((button) => button.onclick());
+  await load("New session");
+  finish();
+  await page.waitForSelector("#save:enabled");
+  assert.notEqual((await save()).id, fallback.id);
+  await checkGallery(page);
+  await (await import("../archive.js")).checkArchiveLimits(url, validKey, db);
   await mergeBrowserCoverage();
   assert.deepEqual(errors, []);
   console.log("Archive service and Chrome workflow passed");
@@ -279,4 +365,80 @@ try {
   backend.close();
   db.close();
   rmSync(directory, { recursive: true, force: true });
+}
+
+async function checkGallery(page) {
+  await page.click("#projects");
+  await page.waitForSelector("#archiveGrid button");
+  // A late list/open response after switching away from Projects must
+  // not replace the active pane or surface stale error messages.
+  const state = await page.evaluate(async () => {
+    const original = window.fetch;
+    const el = (id) => document.getElementById(id);
+    const list = el("archiveToggle"),
+      examples = el("examplesToggle"),
+      grid = el("archiveGrid");
+    const entry = { name: "", frame: 1, saved: 1234, id: "sample" };
+    const success = () => Promise.resolve(Response.json({ entries: [entry] }));
+    try {
+      window.fetch = success;
+      await list.onclick();
+      const title = grid.querySelector("b").textContent;
+      window.fetch = () => Promise.resolve(Response.json({ project: null }));
+      const pending = grid.querySelector("button").onclick();
+      examples.click();
+      await pending;
+      const staleOpen = el("archiveStatus").textContent;
+      window.fetch = success;
+      const reload = list.onclick();
+      examples.click();
+      await reload;
+      const count = grid.childElementCount;
+      window.fetch = () =>
+        Promise.resolve(new Response("expired", { status: 500 }));
+      const failed = list.onclick();
+      examples.click();
+      await failed;
+      return {
+        title,
+        staleOpen,
+        count,
+        status: el("archiveStatus").textContent,
+      };
+    } finally {
+      window.fetch = original;
+    }
+  });
+  assert.deepEqual(state, {
+    title: "Untitled",
+    staleOpen: "",
+    count: 0,
+    status: "Loading projects…",
+  });
+  const thumb = await page.evaluate(async () => {
+    const { thumbnail } = await import("/gallery.js");
+    const host = document.createElement("div");
+    host.style.cssText = "position:fixed;width:300px;height:150px;top:0;left:0";
+    host.innerHTML =
+      '<canvas style="position:absolute"></canvas><input type="password" style="border-radius:0;text-align:right" value="secret">';
+    document.body.append(host);
+    const canvas = host.querySelector("canvas");
+    const encode = HTMLCanvasElement.prototype.toDataURL;
+    try {
+      const before = thumbnail(canvas);
+      host.querySelector("input").value = "other";
+      const after = thumbnail(canvas);
+      HTMLCanvasElement.prototype.toDataURL = () =>
+        "data:image/png;base64,AA==";
+      return [
+        before?.startsWith("data:image/webp"),
+        before === after,
+        thumbnail(canvas),
+      ];
+    } finally {
+      HTMLCanvasElement.prototype.toDataURL = encode;
+      host.remove();
+    }
+  });
+  assert.deepEqual(thumb, [true, true, null]);
 }

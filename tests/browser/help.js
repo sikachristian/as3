@@ -28,6 +28,18 @@ export async function checkHelp(page) {
   await click("tourMotion");
   await page.waitForTimeout(620);
   assert.notEqual(await image(), start);
+  await page.keyboard.press("ArrowLeft");
+  assert.match(await page.innerText("#tourCount"), /1 \/ 8/);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1024, height: 450 });
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(
+    () =>
+      document.getElementById("tourCard").getBoundingClientRect().right <=
+      document.querySelector(".dockHead").getBoundingClientRect().left,
+  );
+  await click("tourBack");
+  await page.setViewportSize(size);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   for (let i = 1; i <= 8; i++) {
@@ -44,6 +56,15 @@ export async function checkHelp(page) {
     );
     if (i === 3 && process.env.HELP_SHOTS)
       await page.screenshot({ path: process.env.HELP_SHOTS + "/tour.png" });
+    if (i === 6) {
+      // Reduced motion immediately draws the stopped state on the Actions card.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.getByRole("button", { name: "Play animation" }).waitFor();
+      await click("tourBack");
+      await click("tourNext");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.getByRole("button", { name: "Pause animation" }).waitFor();
+    }
     await click("tourNext");
   }
   await tour.waitFor({ state: "hidden" });

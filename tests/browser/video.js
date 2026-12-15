@@ -15,7 +15,7 @@ export async function checkVideo(page, upload, click, download) {
       symbols: {
         app: {
           frames: 1,
-          art: [["rect", 0, 0, 80, 40, "#0000ff"]],
+          art: [["circle", 40, 20, 18, "#0000ff"]],
           children: [],
         },
       },
@@ -160,7 +160,20 @@ export async function checkVideo(page, upload, click, download) {
   );
   await page.locator("#art canvas").waitFor();
   assert.deepEqual(await color(), [true, false]);
+  // Exercise expiry without keeping the page open for five minutes.
+  await page.evaluate(() => {
+    const schedule = window.setTimeout;
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 300000) return schedule(callback, delay, ...args);
+      window.setTimeout = schedule;
+      window.expirePreview = callback;
+      return 0;
+    };
+  });
   const exported = await download("publish");
+  await page.locator("#note a").waitFor();
+  await page.evaluate(() => window.expirePreview());
+  assert.equal(await page.locator("#note a").count(), 0);
   await exported.saveAs("coverage/video.html");
   const offline = await page.context().browser().newPage();
   try {

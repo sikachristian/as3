@@ -68,7 +68,7 @@ export function timelineXfl() {
   ]);
 }
 
-function pack(records) {
+export function pack(records) {
   const locals = [],
     directory = [];
   let offset = 0;
