@@ -641,13 +641,18 @@ Instance effects import in stack order. Studio reads blur, glow, drop shadow, be
 
 ### Recover XFL motion and sound
 
-ZIP-based FLA and unpacked XFL projects can carry local WAV and MP3 Library members. Studio imports up to 8 MB of those files in total. The main timeline and symbol timelines recover Event, Start, Stop and Stream cues, repeat counts up to 99, continuous loops, trims and stereo envelopes. Missing, oversized or undecodable assets remain references. Studio does not follow file paths or URLs outside the project. Saving a Studio project retains its recovered sounds. The XFL writer does not export them.
+ZIP-based FLA and unpacked XFL projects can carry local WAV and MP3 Library members. Studio reads declared sounds on demand, up to 32 MiB total and 16 MiB per item. Files over 8 MB must be PCM WAV at 22.05 kHz or higher with at least 16 bits per sample. Decoded channel data has a 256 MiB budget. The main timeline and symbol timelines recover Event, Start, Stop and Stream cues, repeat counts up to 99, continuous loops, trims and stereo envelopes. Missing, oversized or undecodable assets remain references. Studio does not follow file paths or URLs outside the project. Saving a Studio project retains its recovered sounds. The XFL writer does not export them.
 
 Classic motion spans recover fractional project frame rates, acceleration and directed turns. The last drawn pose in an exposure is interpolated up to the next key. Custom easing and Motion XML still require review.
 
 ### Recover XFL media and shape animation
 
 - Local JPEG, PNG and GIF artwork can be recovered from the Library in either an archive or a project folder. GIF artwork uses its first frame. When the source is missing, Studio can recover a lossless bitmap from the matching 0x0305 binary cache. Images are limited to 8,192 pixels per side and 32 megapixels in total.
-- Timeline video can use local MP4 or WebM members. FFmpeg samples them at the project frame rate. Sound cues import separately. Studio limits this recovery to 16 sources, 64 MiB of input and 32 MiB of encoded frame data across 128 megapixels. Missing or undecodable media produce import warnings.
+- Timeline video can use local MP4 or WebM members. FFmpeg samples them at the project frame rate. Enable **Import XFL video soundtracks** before opening the project to extract local video audio as editable WAV assets. The option resets after opening. Overlapping authored sound cues take priority and optional audio never displaces the video frames. Studio limits this recovery to 16 sources, 64 MiB of input and 32 MiB of encoded frame data across 128 megapixels. Missing or undecodable media produce import warnings.
 - When an original sound is missing, Studio checks the referenced binary cache. Supported layouts include 16-bit mono or stereo PCM marked 44 kHz and MP3 with a matching low-rate preview. The PCM metadata can disagree with the original recording. Check pitch, duration and sync against a reference.
 - A shape tween between single closed, solid, opaque fills with up to 96 vertices becomes an editable contour animation. Studio preserves corners and interpolates color and geometry. Complex fills and multiple contours remain separate keyframes. Compare correspondence and timing before final export.
+
+
+### Review recovered scenes
+
+The public importer accepts up to 40 MiB of project XML and original images combined, with separate audio and video limits. A missing symbol file now produces a warning in the timeline importer. Studio skips unresolved instances and keeps the available artwork. A Graphic instance with an invalid first frame starts at the last available frame and produces a warning. Review these warnings before comparing playback.

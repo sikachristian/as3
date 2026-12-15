@@ -291,15 +291,39 @@ function imageSize(bytes, check) {
   );
   return [w, h];
 }
+// In addition to the archive cap, reserve at most 32 MiB of input
+// for sounds (about 43 MiB of base64) and 256 MiB of decoded channels.
+// Inflate each selected source once, including failed decode attempts.
+const maxSound = 16 * 1024 * 1024;
+function reserveSound(docs, size, warnings) {
+  if (size > maxSound || size > docs.soundBudget) {
+    warnings.add("Sound exceeds the 16 MiB item or 32 MiB total audio limit.");
+    return false;
+  }
+  docs.soundBudget -= size;
+  return true;
+}
+async function readSoundData(docs, media, path, warnings) {
+  const channels = media.getAttribute("format")?.endsWith("Stereo") ? 2 : 1;
+  if (docs.sampleBudget <= 0 ||
+      Number(media.getAttribute("sampleCount")) * channels > docs.sampleBudget) {
+    warnings.add("Sound exceeds the decoded audio budget.");
+    return;
+  }
+  const entry = docs.audio?.get(path);
+  if (!entry?.size) return cachedSound(docs, media, path, warnings);
+  docs.audio.delete(path);
+  if (!reserveSound(docs, entry.size, warnings)) return;
+  return entry.read();
+}
 // A cache is a fallback, not a replacement for the original file. Some
 // 48 kHz WAVs are tagged 44 kHz in the XFL, so always prefer the WAV.
 async function cachedSound(docs, media, path, warnings) {
   const key = "bin/" + media.getAttribute("soundDataHRef");
   const entry = docs.mediaData?.get(key);
-  if (!entry || entry.size + 44 > docs.soundBudget) return;
+  if (!entry || !reserveSound(docs, entry.size + 44, warnings)) return;
   // Each referenced member can be inflated only once, even on failure.
   docs.mediaData.delete(key);
-  docs.soundBudget -= entry.size + 44;
   const raw = await entry.read();
   const sampleCount = Number(media.getAttribute("sampleCount"));
   const format = media.getAttribute("format");
@@ -343,9 +367,22 @@ async function cachedSound(docs, media, path, warnings) {
 }
 // A sound must be a local Library member. Ignore sourceExternalFilepath,
 // which may refer to another computer, and never fetch a URL from the XML.
-async function soundAsset(name, bytes) {
+async function soundAsset(name, bytes, docs) {
+  // Only relax the original 8 MB ceiling for uncompressed PCM WAV.
+  // Bound the sample expansion before handing large files to Web Audio.
+  if (bytes.length > 8000000) {
+    const header = new DataView(bytes.buffer, bytes.byteOffset);
+    if (header.getUint32(0) !== 0x52494646 ||
+        header.getUint32(8) !== 0x57415645 ||
+        header.getUint32(12) !== 0x666d7420 ||
+        header.getUint16(20, true) !== 1 ||
+        header.getUint32(24, true) < 22050 ||
+        header.getUint16(34, true) < 16) throw Error();
+  }
   const decoder = new OfflineAudioContext(1, 1, 44100);
   const buffer = await decoder.decodeAudioData(bytes.slice().buffer);
+  docs.sampleBudget -= buffer.length * buffer.numberOfChannels;
+  if (docs.sampleBudget < 0) throw Error();
   const peaks = Array(128).fill(0);
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
     const data = buffer.getChannelData(ch);
@@ -413,9 +450,10 @@ function readSoundCue(frame, id, duration, num) {
 }
 // Only resolve files already supplied in the archive or selected folder.
 // Never fetch a URL from the XML or follow a local filesystem path.
-function videoReader(docs, scene, warnings) {
+function videoReader(docs, scene, warnings, videoSound, tracks) {
   const cache = new Map();
-  let pixels = 0, bytes = 0;
+  const limit = 32 * 1024 * 1024;
+  let pixels = 0, bytes = 0, audioBytes = 0;
   return async (media, title) => {
     const href = media.getAttribute("href");
     const source = libraryMedia(docs.video, href || title) ||
@@ -438,15 +476,15 @@ function videoReader(docs, scene, warnings) {
         headers: {
           "Content-Type": "application/octet-stream",
           "X-Frame-Rate": String(scene.fps),
-          "X-Soundtrack": "false",
+          "X-Soundtrack": videoSound ? "optional" : "false",
         },
         body: source,
       });
       if (!response.ok) throw Error();
-      const { video, w, h } = await response.json();
+      const { video, w, h, sound } = await response.json();
       const area = w * h * video.length;
       const size = video.reduce((n, frame) => n + frame.length + 3, 0);
-      if (pixels + area > 128000000 || bytes + size > 32 * 1024 * 1024) {
+      if (pixels + area > 128000000 || bytes + size > limit) {
         warnings.add("Video exceeds project budget: " + title);
         return;
       }
@@ -458,21 +496,75 @@ function videoReader(docs, scene, warnings) {
         registration: { sync: "once" },
       };
       cache.set(source, id);
-      warnings.add("Video imported without soundtrack. Timeline sounds are separate.");
+      if (!videoSound)
+        warnings.add("Video imported without soundtrack. Timeline sounds are separate.");
+      else if (!sound)
+        warnings.add("No usable soundtrack for " + title);
+      else {
+        audioBytes += sound.bytes.length;
+        tracks.push({ id, sound, title });
+      }
+      // Reserve the available space for pictures first. Reclaim optional
+      // tracks before a later video could be displaced by an earlier WAV.
+      while (bytes + audioBytes > limit) {
+        const removed = tracks.pop();
+        audioBytes -= removed.sound.bytes.length;
+        warnings.add("Soundtrack exceeds project budget: " + removed.title);
+      }
       return id;
     } catch {
       warnings.add("Could not decode local video: " + title);
     }
   };
 }
-export async function timelineProject(docs, project, num, check) {
+// Keep explicit timeline audio authoritative. Only auto-place a stream
+// where no authored sound overlaps the exposure, once per video source.
+function videoCues(def, scene, warnings) {
+  const { fps } = scene;
+  const spans = [];
+  for (const [frame, value] of Object.entries(def.cues ?? {})) {
+    for (const cue of [].concat(value)) {
+      if (cue.guide || cue.mode === "stop") continue;
+      const length = cue.loop ? Infinity : (cue.end - cue.start) * cue.plays;
+      spans.push({ from: +frame, to: +frame + length * fps });
+    }
+  }
+  for (const p of def.children) {
+    const id = p.symbol + "Audio", sound = scene.sounds?.[id];
+    if (!sound || p.hidden || p.sync === "single") continue;
+    const [from, last] = p.show;
+    const offset = ((p.start ?? 1) - 1) / fps;
+    if (offset >= sound.duration) continue;
+    const duration = (last + 1 - from) / fps;
+    const loop = p.sync === "loop";
+    const end = loop ? offset + duration : Math.min(offset + duration, sound.duration);
+    const to = from + (end - offset) * fps;
+    if (spans.some((span) => (!span.id || span.id === id) &&
+      span.from < to - 1e-6 && span.to > from + 1e-6)) {
+      warnings.add("Kept existing audio over " + p.name + ". Soundtrack available in Library.");
+      continue;
+    }
+    const cue = {
+      id, layer: "Video · " + p.name, mode: "stream", volume: 1,
+      start: loop ? 0 : offset,
+      end: loop ? sound.duration : end,
+      plays: loop ? Math.ceil(end / sound.duration) : 1,
+    };
+    if (loop) cue.segment = [offset, end];
+    def.cues ??= {};
+    const existing = def.cues[from];
+    def.cues[from] = existing ? [].concat(existing, cue) : cue;
+    spans.push({ id, from, to });
+  }
+}
+export async function timelineProject(docs, project, num, check, videoSound) {
   const { scene } = project,
     { symbols } = scene,
     doc = docs.get("DOMDocument.xml");
   const ids = new Map(),
     timelines = new Map(),
     warnings = new Set(),
-    limit = { segments: 160000 };
+    limit = { segments: 750000 };
   const legacy = (project.legacy = { scripts: [], media: [], warnings: [] });
   let serial = 0,
     placements = 0;
@@ -494,15 +586,23 @@ export async function timelineProject(docs, project, num, check) {
   });
   timelines.set("scene", doc);
   for (const inc of doc.querySelectorAll("symbols > Include")) {
-    const xml = check(docs.get("LIBRARY/" + inc.getAttribute("href"))),
-      title = xml.documentElement.getAttribute("name"),
+    const href = inc.getAttribute("href");
+    const xml = docs.get("LIBRARY/" + href);
+    if (!xml) {
+      warnings.add("Missing local symbol file: " + href);
+      continue;
+    }
+    const title = xml.documentElement.getAttribute("name"),
       id = "clip" + ++serial;
     check(title && !ids.has(title));
     ids.set(title, id);
     symbols[id] = { title, frames: 1, labels: {}, children: [], art: [] };
     timelines.set(id, xml);
   }
-  const readVideo = videoReader(docs, scene, warnings), videos = new Map();
+  const tracks = [], videos = new Map();
+  const readVideo = videoReader(docs, scene, warnings, videoSound, tracks);
+  docs.soundBudget = 32 * 1024 * 1024;
+  docs.sampleBudget = 64 * 1024 * 1024;
   const sounds = new Map(), decoded = new Map();
   const missing = [];
   let pixels = 0, imageBytes = 0;
@@ -518,11 +618,10 @@ export async function timelineProject(docs, project, num, check) {
       const path = "LIBRARY/" + (media.getAttribute("href") || title).replace(/^LIBRARY\//,"");
       try {
         if (!decoded.has(path)) {
-          const source = docs.audio?.get(path);
-          const data = source?.length ? source : await cachedSound(docs, media, path, warnings);
+          const data = await readSoundData(docs, media, path, warnings);
           if (data) {
             const id = "sound" + (decoded.size + 1);
-            const asset = await soundAsset(title, data);
+            const asset = await soundAsset(title, data, docs);
             (scene.sounds ??= {})[id] = asset;
             decoded.set(path, id);
           }
@@ -618,6 +717,8 @@ export async function timelineProject(docs, project, num, check) {
     }
     warnings.add("DOMBitmapItem retained as a library reference only");
   }
+  for (const { id, sound, title } of tracks)
+    (scene.sounds ??= {})[id + "Audio"] = { ...sound, name: title + ".wav" };
   function color(node) {
     const c = node?.getAttribute("color") ?? "#000000",
       a = node ? num(node, "alpha", 1) : 1;
@@ -717,8 +818,12 @@ export async function timelineProject(docs, project, num, check) {
       warnings.add("Unresolved video placement: " + name);
       return;
     }
-    if (type === "DOMSymbolInstance" || type === "DOMBitmapInstance")
-      return ids.get(el.getAttribute("libraryItemName"));
+    if (type === "DOMSymbolInstance" || type === "DOMBitmapInstance") {
+      const name = el.getAttribute("libraryItemName");
+      const symbol = ids.get(name);
+      if (!symbol) warnings.add("Unresolved " + type + ": " + name);
+      return symbol;
+    }
     const id = "part" + ++serial;
     if (type === "DOMGroup") {
       const children = [];
@@ -835,7 +940,10 @@ export async function timelineProject(docs, project, num, check) {
             const mode = el.getAttribute("loop") ?? (video ? "play once" : "loop");
             p.sync = mode === "single frame" ? "single" : mode === "play once" ? "once" : "loop";
             const first = num(el,"firstFrame");
-            if (first > 0) p.start = Math.floor(first)+1;
+            if (first > 0) {
+              p.start = Math.floor(first) + 1;
+              if (video) p.start = Math.min(p.start, symbols[symbol].frames);
+            }
           }
           if (frame.getAttribute("tweenType") === "motion") {
             const next = frames[i + 1]?.querySelector("elements")?.children[j];
@@ -898,12 +1006,19 @@ export async function timelineProject(docs, project, num, check) {
       check(++placements < 6000);
       return "mask" + ++serial;
     }, warnings);
+    if (videoSound) videoCues(def, scene, warnings);
   }
   // A single-color vector can be fully edited as Studio paint. Rebase
   // to its top left while preserving the original stage position.
   for (const parent of Object.values(symbols))
     for (const p of parent.children ?? []) {
       const v = symbols[p.symbol];
+      // A symbol can be declared after the instance referencing it.
+      // Resolve its first frame only once all durations are known.
+      if (p.sync && p.start > v.frames) {
+        warnings.add("First frame outside symbol timeline: " + p.name);
+        p.start = v.frames;
+      }
       if (v.art?.length !== 1 || v.art[0][0] !== "paint" || p.keys) continue;
       const [, , , paths, , fill] = v.art[0];
       rebase(p, v);
@@ -923,9 +1038,11 @@ export async function timelineProject(docs, project, num, check) {
       delete v.left;
       delete v.top;
     }
-  let budget = 60000;
+  // Bound each expanded tree as well as all Library traversals combined.
+  // Referenced symbols are also measured as standalone Library entries.
+  let budget = 400000, tree;
   function bounds(id, depth) {
-    check(depth < 40 && --budget > 0);
+    check(depth < 40 && --tree >= 0 && --budget >= 0);
     const def = symbols[id];
     if (!def.children) return;
     const b = box();
@@ -946,7 +1063,10 @@ export async function timelineProject(docs, project, num, check) {
     }
     if (def !== root) Object.assign(def, b.finish());
   }
-  for (const id of Object.keys(symbols)) bounds(id, 0);
+  for (const id of Object.keys(symbols)) {
+    tree = 200000;
+    bounds(id, 0);
+  }
   if (legacy.scripts.length)
     warnings.add("ActionScript preserved as inactive source");
   legacy.warnings = [...warnings];

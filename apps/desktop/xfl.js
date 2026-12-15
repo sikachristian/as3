@@ -210,9 +210,8 @@ export function writeXfl(doc, pose, matrix, scenes) {
 }
 // Read project XML and supported local media in memory. Bound both
 // compressed and inflated sizes.
-// Keep optional audio separate from the XML and PNG budget. A long
-// recording should leave a usable project with an unresolved Library item.
-const audioLimit = 8000000;
+// Keep sound members lazy. Only declarations in the Library should
+// spend the importer's audio budget or trigger decoding.
 const videoLimit = 64 * 1024 * 1024;
 const videoMember = /^LIBRARY\/.*\.(mp4|webm)$/i;
 const imageMember = /^LIBRARY\/.*\.(png|jpe?g|gif)$/i;
@@ -239,9 +238,9 @@ function parseMember(bytes) {
   );
   return doc;
 }
-export async function readFolder(files, main) {
+export async function readFolder(files, main, videoSound = false) {
   const docs = new Map();
-  let total = 0, audioBytes = 0, videoBytes = 0;
+  let total = 0, videoBytes = 0;
   for (const file of files) {
     const path = file.webkitRelativePath.split("/").slice(1).join("/");
     if (cacheMember.test(path)) {
@@ -258,21 +257,24 @@ export async function readFolder(files, main) {
     if (!image && !sound && !video && path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
       continue;
     if (sound) {
-      if (audioBytes + file.size > audioLimit) continue;
-      audioBytes += file.size;
-    } else if (video) {
+      const audio = docs.audio ??= new Map();
+      if (audio.size < 512) audio.set(path, {
+        size: file.size,
+        read: async () => new Uint8Array(await file.arrayBuffer()),
+      });
+      continue;
+    }
+    if (video) {
       if (videoBytes + file.size > videoLimit) continue;
       videoBytes += file.size;
     } else total += file.size;
-    supported(total <= 8000000 && docs.size + (docs.images?.size ?? 0) + (docs.audio?.size ?? 0) + (docs.video?.size ?? 0) < 512);
+    supported(total <= 40 * 1024 * 1024 && docs.size + (docs.images?.size ?? 0) + (docs.video?.size ?? 0) < 512);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (sound) (docs.audio ??= new Map()).set(path, bytes);
-    else if (image) (docs.images ??= new Map()).set(path, bytes);
+    if (image) (docs.images ??= new Map()).set(path, bytes);
     else if (video) (docs.video ??= new Map()).set(path, bytes);
     else docs.set(path, parseMember(bytes));
   }
-  docs.soundBudget = audioLimit - audioBytes;
-  return project(docs, files[0].webkitRelativePath.split("/")[0], main);
+  return project(docs, files[0].webkitRelativePath.split("/")[0], main, videoSound);
 }
 async function unpack(file) {
   supported(file.size <= 96000000);
@@ -284,7 +286,6 @@ async function unpack(file) {
   supported(end >= 0 && long(end) === 0x06054b50 && word(end + 10) <= 512);
   const docs = new Map();
   let offset = long(end + 16),
-    audioBytes = 0,
     videoBytes = 0,
     total = 0;
   for (let n = 0; n < word(end + 10); n++) {
@@ -324,22 +325,21 @@ async function unpack(file) {
     if (!image && !sound && !video && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
       continue;
     if (sound) {
-      if (audioBytes + size > audioLimit) continue;
-      audioBytes += size;
-    } else if (video) {
+      (docs.audio ??= new Map()).set(name, { size, read });
+      continue;
+    }
+    if (video) {
       if (videoBytes + size > videoLimit) continue;
       videoBytes += size;
     } else total += size;
-    supported(total <= 8000000 && !docs.has(name));
+    supported(total <= 40 * 1024 * 1024 && !docs.has(name));
     const bytes = await read();
     // FLA ZIPs can contain directory entries, publish settings and fonts.
     // Only project XML is input to the artwork importer.
-    if (sound) (docs.audio ??= new Map()).set(name, bytes);
-    else if (image) (docs.images ??= new Map()).set(name, bytes);
+    if (image) (docs.images ??= new Map()).set(name, bytes);
     else if (video) (docs.video ??= new Map()).set(name, bytes);
     else docs.set(name, parseMember(bytes));
   }
-  docs.soundBudget = audioLimit - audioBytes;
   return docs;
 }
 function num(el, name, fallback = 0) {
@@ -347,20 +347,20 @@ function num(el, name, fallback = 0) {
   supported(Number.isFinite(value));
   return value;
 }
-export async function readXfl(file, main, companion) {
+export async function readXfl(file, main, companion, videoSound = false) {
   if (new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] === 0xd0) {
     const { readBinaryFla } = await import("./binary-fla.js");
     return readBinaryFla(file, main, companion);
   }
   if (companion) throw Error("Choose a binary FLA as the main document. ZIP-based FLAs open separately.");
-  return project(await unpack(file), file.name.slice(0, -4), main);
+  return project(await unpack(file), file.name.slice(0, -4), main, videoSound);
 }
-function project(docs, name, main) {
+function project(docs, name, main, videoSound) {
   const doc = supported(docs.get("DOMDocument.xml")),
     stage = doc.documentElement;
   const width = num(stage, "width", 550),
     height = num(stage, "height", 400),
-    fps = num(stage, "frameRate");
+    fps = num(stage, "frameRate", 24);
   supported(
     [width, height].every(
       (v) => Number.isInteger(v) && v > 0 && v <= 8192,
@@ -384,6 +384,7 @@ function project(docs, name, main) {
         },
         num,
         supported,
+        videoSound,
       ),
     );
   }

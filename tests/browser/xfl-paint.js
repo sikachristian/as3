@@ -18,7 +18,7 @@ export async function checkXflPaint(page) {
       '<GradientGlowFilter>'+ramp+'</GradientGlowFilter><GradientBevelFilter>'+ramp+'</GradientBevelFilter>'+
       '<AdjustColorFilter contrast="-10" saturation="25" hue="30"/><OtherFilter/><GradientGlowFilter/></filters>';
     const frames=frame(0,inst("first",'a="2" b="1" c="3" d="-2"',tint+fx,'blendMode="multiply" loop="play once" firstFrame="1"'),'duration="3" tweenType="motion"')+
-      frame(3,inst("next",'',"",'blendMode="normal"'),'duration="3" tweenType="motion"')+
+      frame(3,inst("next",'',"",'blendMode="normal" firstFrame="11"'),'duration="3" tweenType="motion"')+
       frame(6,inst("last",'c="0.5"',tint,'blendMode="unknown"'));
     const base=timeline(layer(frames)+layer(frame(0,'<DOMGroup name="group"><members>'+inst("flat",'a="0" c="-2" d="0"','<color><Color brightness="-0.5"/></color>')+'</members></DOMGroup>'),'locked="true" layerType="guide"'));
     const doc=await readFolder([
@@ -29,13 +29,14 @@ export async function checkXflPaint(page) {
     const [group,p,q]=symbols.scene.children;
     const flat=symbols[group.symbol].children[0];
     const coeff=p=>Array.from(placementMatrix(p,p).toFloat64Array()).filter((_,i)=>[0,1,4,5].includes(i)).map(n=>Math.round(n*1000)/1000+0);
-    return {effects:p.effect,blend:p.blendMode,warnings:doc.legacy.warnings,first:coeff(p),flat:coeff(flat),locked:group.locked,guide:group.guide,
+    return {limited:q.start,effects:p.effect,blend:p.blendMode,warnings:doc.legacy.warnings,first:coeff(p),flat:coeff(flat),locked:group.locked,guide:group.guide,
       mult:flat.colorEffect.values[0],clock:[1,2,3,4].map(n=>graphicFrame(p,n,4)),
       middle:Object.values(symbols).find(d=>d.gradientStops).gradientStops[1],
       forward:pose(p,2).colorEffect.values[5],back:pose(q,5).colorEffect.values[5],
       skew:pose(q,5).shearX};
   });
   const [blur,glow,shadow,bevel,gradient,relief,adjust] = result.effects;
+  assert.equal(result.limited,4);
   assert.equal(result.blend,"multiply");
   assert.deepEqual(result.effects.map(f=>f.type),["blur","glow","shadow","bevel","gradientGlow","gradientBevel","color"]);
   assert.deepEqual([blur.radius,blur.disabled,glow.color,shadow.y,shadow.color],[3,true,"#ffffff",8,"#ff0000"]);
@@ -44,7 +45,7 @@ export async function checkXflPaint(page) {
   assert.deepEqual(gradient.gradientStops,relief.gradientStops);
   assert.deepEqual(gradient.gradientStops[0],{offset:0,color:"#000000",alpha:.2});
   assert.deepEqual([adjust.contrast,adjust.saturation,adjust.hue],[90,125,30]);
-  assert.deepEqual(result.warnings,["Blur axes averaged","Shadow or glow intensity approximated","Unsupported filter skipped","Unsupported filter gradient skipped","Unsupported blend mode"]);
+  assert.deepEqual(result.warnings,["Blur axes averaged","Shadow or glow intensity approximated","Unsupported filter skipped","Unsupported filter gradient skipped","Unsupported blend mode","First frame outside symbol timeline: next"]);
   assert.deepEqual(result.first,[2,1,3,-2]);
   assert.deepEqual(result.flat,[0,0,-2,0]);
   assert(result.locked && result.guide);

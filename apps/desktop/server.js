@@ -98,7 +98,7 @@ export function studio(config) {
           const result = await importVideo(
             Buffer.concat(chunks),
             Number(req.headers["x-frame-rate"]),
-            req.headers["x-soundtrack"] === "true",
+            req.headers["x-soundtrack"] === "optional" ? "optional" : req.headers["x-soundtrack"] === "true",
           );
           res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result));
           return;

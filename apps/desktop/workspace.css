@@ -2429,6 +2429,13 @@ dialog.contextPopup:not([open]) {
 .importChoices button {
   flex: auto;
 }
+.xflAudioOption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  font-size: 12px;
+}
 #pairForm input {
   width: 100%;
 }

@@ -96,7 +96,7 @@ export async function checkXflAudio(page, upload, click, download) {
   ];
   // A recording larger than the audio budget must not displace small
   // clips or cause the whole drawing to be rejected.
-  const archive = pack([["LIBRARY/long.wav", Buffer.alloc(8000001)], ...files]);
+  const archive = pack([["LIBRARY/long.wav", Buffer.alloc(16 * 1024 * 1024 + 1)], ...files]);
   const folder = await page.evaluate(
     async (list) => {
       const { readFolder } = await import("/xfl.js");
@@ -108,7 +108,7 @@ export async function checkXflAudio(page, upload, click, download) {
       );
       data.unshift({
         webkitRelativePath: "Test/LIBRARY/long.wav",
-        size: 8000001,
+        size: 16 * 1024 * 1024 + 1,
       });
       return readFolder(data, "unused");
     },

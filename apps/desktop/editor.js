@@ -269,6 +269,7 @@ async function openProject(data, entry = null) {
   rememberedSync = "event";
   replacementVideo = undefined;
   $("linkVideo").checked = $("videoTrace").checked = false;
+  $("xflVideoSound").checked = false;
   $("videoPlace").checked = $("videoExtend").checked = true;
   $("videoResize").checked = $("videoAtFrame").checked = $("videoAudio").checked = false;
   $("videoPlacement").disabled = false;
@@ -457,7 +458,7 @@ $("folderInput").onchange = async (event) => {
   const files = Array.from(event.target.files);
   event.target.value = "";
   try {
-    await openProject(nameImport(await readFolder(files, form.main)));
+    await openProject(nameImport(await readFolder(files, form.main, $("xflVideoSound").checked)));
   } catch (error) {
     alert(error.message);
   }
@@ -503,7 +504,7 @@ $("file").onchange = async (e) => {
     }
     if (/\.swf$/i.test(file.name)) return await importMovie(file);
     if (/\.(xfl|fla)$/i.test(file.name))
-      return await openProject(stageClipLayers(nameImport(await readXfl(file, form.main))));
+      return await openProject(stageClipLayers(nameImport(await readXfl(file, form.main, undefined, $("xflVideoSound").checked))));
     const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (

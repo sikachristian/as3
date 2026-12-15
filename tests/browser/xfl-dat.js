@@ -90,7 +90,7 @@ export async function checkXflDat(page) {
   const packed = pack(
     files.map(([key, v]) => [
       key,
-      key === "bin/Oversize.dat" ? Buffer.alloc(8000001) : v,
+      key === "bin/Oversize.dat" ? Buffer.alloc(16 * 1024 * 1024 + 1) : v,
       key === "bin/Mono.dat",
     ]),
   );
@@ -107,7 +107,7 @@ export async function checkXflDat(page) {
       const ignored = files.find((f) =>
         f.webkitRelativePath.endsWith("/Oversize.dat"),
       );
-      Object.defineProperty(ignored, "size", { value: 8000001 });
+      Object.defineProperty(ignored, "size", { value: 16 * 1024 * 1024 + 1 });
       for (let i = 0; i < 513; i++)
         files.push({
           webkitRelativePath: "Source/bin/unused" + i + ".dat",

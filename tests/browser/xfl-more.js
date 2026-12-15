@@ -67,7 +67,7 @@ function archive() {
     '<DOMFrame index="5"/>';
   const stage = `<DOMDocument ${ns} frameRate="24">
     <media><DOMBitmapItem name="Dot" href="Dot.png"/><DOMBitmapItem name="External"/><DOMSoundItem name="Sound"/></media>
-    <symbols><Include href="Icon.xml"/></symbols>
+    <symbols><Include href="Missing&amp;#032.xml"/><Include href="Icon.xml"/></symbols>
     <timelines><DOMTimeline><layers>
       ${layer(keys, 'name="Animation"')}
       ${layer(key(still("guide")), 'layerType="guide"')}
@@ -214,9 +214,11 @@ export async function checkXflMore(page) {
     { symbol: "Icon", layer: "Layer", frame: 1, source: "stop();" },
   ]);
   assert.deepEqual(result.warnings, [
+    "Missing local symbol file: Missing&#032.xml",
     "DOMBitmapItem retained as a library reference only",
     "DOMSoundItem retained as a library reference only",
     "DOMUnsupported skipped",
+    "Unresolved DOMSymbolInstance: missing",
     "Shape tweens kept as keyframes",
     "Filters omitted",
     "ActionScript preserved as inactive source",

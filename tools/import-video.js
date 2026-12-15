@@ -144,9 +144,9 @@ export async function importVideo(bytes, fps, audio) {
       ]),
     );
     if (format === "flv") result.embeddedCues = flvCues(bytes, fps, result.video.length);
-    if (audio)
-      result.sound = soundtrack(
-        await decode([
+    if (audio) {
+      try {
+        result.sound = soundtrack(await decode([
           "-map",
           "0:a:0",
           "-vn",
@@ -160,8 +160,12 @@ export async function importVideo(bytes, fps, audio) {
           "44100",
           "-f",
           "s16le",
-        ]),
-      );
+        ]));
+      } catch (error) {
+        // An optional track must never prevent recovery of valid XFL video.
+        if (audio !== "optional") throw error;
+      }
+    }
     return result;
   } catch (error) {
     if (error.code === "ENOENT")
