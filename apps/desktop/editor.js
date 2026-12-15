@@ -219,7 +219,8 @@ const numeric = (obj, key, title) =>
     "number",
   );
 function updateArt(d) {
-  if (d.kind === "rect") d.art = [["rect", 0, 0, d.w, d.h, d.fill]];
+  if (d.kind === "rect" || d.kind === "ellipse")
+    d.art = [[d.kind, 0, 0, d.w, d.h, d.fill, d.radius ?? 0]];
   if (d.kind === "circle")
     d.art = [["circle", d.w / 2, d.w / 2, d.w / 2, d.fill]];
 }
@@ -394,6 +395,8 @@ function refresh() {
       );
       item.title = "Place a linked instance";
     }
+  for (const component of doc.kit ?? [])
+    button($("library"), component.title, () => placeComponent(component));
   inspect();
   timeline();
   paint();
@@ -620,3 +623,37 @@ async function compile(publish) {
 }
 $("test").onclick = () => compile(false);
 $("publish").onclick = () => compile(true);
+
+import { readKit } from "./figma.js";
+$("kit").onclick = () => $("kitFile").click();
+$("kitFile").onchange = async (e) => {
+  try {
+    const { kit, warnings } = readKit(
+      JSON.parse(await e.target.files[0].text()),
+    );
+    checkpoint();
+    doc.kit = [...(doc.kit ?? []), ...kit];
+    refresh();
+    note(
+      "Library updated · " +
+        kit.length +
+        " Figma entries. Layout frozen, system fonts. " +
+        warnings.join(" / "),
+    );
+    $("note").title = $("note").textContent;
+    $("library").lastChild.scrollIntoView({ block: "nearest" });
+  } catch (err) {
+    note(err.message);
+  }
+  e.target.value = "";
+};
+function placeComponent(component) {
+  checkpoint();
+  for (const layer of component.layers) {
+    const id = "ui" + crypto.randomUUID().slice(0, 8);
+    scene.symbols[id] = clone(layer.definition);
+    items.push({ name: id, symbol: id, x: 32 + layer.x, y: 32 + layer.y });
+  }
+  selected = items.length - 1;
+  refresh();
+}

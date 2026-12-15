@@ -80,10 +80,17 @@ function linkDocument(link) {
   });
 }
 
-export function draw(ctx, [kind, x, y, a, b, color]) {
+export function draw(ctx, [kind, x, y, a, b, color, radius = 0]) {
   ctx.fillStyle = color;
-  if (kind === "rect") ctx.fillRect(x, y, a, b);
-  else if (kind === "circle") {
+  if (kind === "rect") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, a, b, radius);
+    ctx.fill();
+  } else if (kind === "ellipse") {
+    ctx.beginPath();
+    ctx.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "circle") {
     ctx.fillStyle = b;
     ctx.beginPath();
     ctx.arc(x, y, a, 0, Math.PI * 2);

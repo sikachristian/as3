@@ -1,0 +1,7 @@
+{"document":{"type":"DOCUMENT","children":[{"type":"CANVAS","children":[{"type":"COMPONENT_SET","name":"Primary","children":[
+{"type":"COMPONENT","name":"Button / Save","id":"1:2","absoluteBoundingBox":{"x":300,"y":100,"width":160,"height":44},"cornerRadius":8,"fills":[{"type":"SOLID","color":{"r":0.1,"g":0.4,"b":0.9}}],"children":[{"type":"TEXT","name":"Label","characters":"Save item","style":{"fontSize":16},"fills":[{"type":"SOLID","color":{"r":1,"g":1,"b":1}}],"absoluteBoundingBox":{"x":340,"y":112,"width":80,"height":20}}]},
+{"type":"INSTANCE","name":"Input / Email","absoluteBoundingBox":{"x":0,"y":0,"width":170,"height":48},"fills":[{"type":"SOLID","color":{"r":1,"g":1,"b":1}}]},
+{"type":"FRAME","name":"Avatar","absoluteBoundingBox":{"x":100,"y":0,"width":100,"height":80},"children":[{"type":"ELLIPSE","name":"Oval","absoluteBoundingBox":{"x":104,"y":6,"width":92,"height":65},"fills":[{"type":"SOLID","color":{"r":1,"g":0.4,"b":0.1}}]},{"type":"VECTOR","name":"Icon","absoluteBoundingBox":{"x":0,"y":0,"width":30,"height":30}},{"type":"RECTANGLE","name":"Hidden","visible":false},{"type":"RECTANGLE","name":"Photo","absoluteBoundingBox":{"x":0,"y":0,"width":30,"height":30},"fills":[{"type":"IMAGE"}],"strokes":[{}]}]},
+{"type":"TEXT","name":"Heading","absoluteBoundingBox":{"x":0,"y":0,"width":80,"height":24},"characters":"Hello","style":{"fontSize":22}},
+{"type":"RECTANGLE","name":"Unpainted","absoluteBoundingBox":{"x":0,"y":0,"width":12,"height":22}}
+]}]}]}}

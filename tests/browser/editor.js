@@ -66,8 +66,46 @@ export async function editor(origin, map) {
         ),
       }),
     );
+    await page.route("**/figma.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument("apps/desktop/figma.js", "apps/desktop/figma.js"),
+      }),
+    );
     await page.goto(origin);
     await page.screenshot({ path: "coverage/home.png" });
+    await click("blank");
+    await click("kit");
+    await page.setInputFiles("#kitFile", {
+      name: "bad.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{}"),
+    });
+    await page.getByText(/No supported visible/).waitFor();
+    await page.setInputFiles("#kitFile", "coverage/selection.json");
+    await page.getByText(/Library updated/).waitFor();
+    const library = (title) =>
+      page.locator("#library").getByText(title, { exact: true }).click();
+    await library("Avatar");
+    await prop("Width", 85);
+    await library("Button / Save");
+    await prop("Text", "Edited");
+    await library("Input / Email · control");
+    await prop("X", 240);
+    await library("Button / Save · control");
+    await prop("Y", 130);
+    await prop("Caption", "Send");
+    await click("test");
+    await page
+      .frameLocator("iframe")
+      .getByText("Send")
+      .waitFor({ timeout: 15000 });
+    await page
+      .frameLocator("iframe")
+      .getByRole("textbox")
+      .fill("user@example.com");
+    await page.click("#movie [data-close]");
+    await click("projects");
     await click("station");
     await page.click('[title="east · 1"]');
     await click("projects");
