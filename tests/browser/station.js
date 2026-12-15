@@ -143,7 +143,16 @@ export async function exercise(coverage) {
           firstTimer.addEventListener("timer", () => canceled.stop());
           firstTimer.start();
           canceled.start();
+          // A compositor timestamp can predate play() when the player starts mid-frame.
+          const raf = window.requestAnimationFrame;
+          let initial;
+          window.requestAnimationFrame = (cb) => {
+            initial = cb;
+            return 0;
+          };
           isolated.play();
+          window.requestAnimationFrame = raf;
+          initial(performance.now() - 100);
           await new Promise(requestAnimationFrame);
           if (canceled.currentCount || firstTimer.currentCount !== 1)
             throw Error("timer order");

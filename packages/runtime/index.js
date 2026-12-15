@@ -1211,6 +1211,8 @@ export async function createPlayer({
     for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }
   function loop(now) {
+    // Do not subtract elapsed time when resuming in an already active frame.
+    now = Math.max(now, last);
     for (const timer of [...timers])
       if (timer.running) timer.advance(now - last);
     elapsed += now - last;
