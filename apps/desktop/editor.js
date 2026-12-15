@@ -136,6 +136,123 @@ $("file").onchange = async (e) => {
   }
   e.target.value = "";
 };
+// PNGs are already compressed. Store each payload once in a ZIP32 archive.
+function bundle(files) {
+  const parts = [],
+    directory = [];
+  let offset = 0,
+    size = 0;
+  const word = (...nums) => Uint8Array.from(nums.flatMap((n) => [n, n >>> 8]));
+  const long = (...nums) => word(...nums.flatMap((n) => [n, n >>> 16]));
+  for (const [path, bytes] of files) {
+    const name = new TextEncoder().encode(path);
+    let crc = -1;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let n = 0; n < 8; n++) crc = (crc >>> 1) ^ ((crc & 1) * 0xedb88320);
+    }
+    const fields = [
+      word(20, 0, 0, 0, 33),
+      long(~crc, bytes.length, bytes.length),
+      word(name.length, 0),
+    ];
+    parts.push(long(0x04034b50), ...fields, name, bytes);
+    directory.push(
+      long(0x02014b50),
+      word(20),
+      ...fields,
+      word(0, 0, 0),
+      long(0, offset),
+      name,
+    );
+    offset += 30 + name.length + bytes.length;
+    size += 46 + name.length;
+  }
+  return new Blob([
+    ...parts,
+    ...directory,
+    long(0x06054b50),
+    word(0, 0, files.length, files.length),
+    long(size, offset),
+    word(0),
+  ]);
+}
+async function rasterize() {
+  const copy = clone({ ...scene, sounds: undefined });
+  const { width: w, height: h, fps, symbols } = copy;
+  const main = symbols[copy.root],
+    count = main.frames;
+  const cols = Math.min(count, Math.ceil(Math.sqrt((count * h) / w))),
+    rows = Math.ceil(count / cols);
+  const width = w * cols,
+    height = h * rows;
+  if (width * height > 32000000 || Math.max(width, height) > 16384)
+    return note(
+      "Sprite sheet too large. Reduce the frame count or stage size.",
+    );
+  for (const data of Object.values(symbols)) {
+    delete data.scripts;
+    if (data.children) data.children = data.children.filter((c) => !c.hidden);
+  }
+  main.art.shift();
+  const container = document.createElement("div");
+  const player = await createPlayer({
+    container,
+    images,
+    project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+  });
+  try {
+    if (container.querySelector("input,textarea,output,button"))
+      return note(
+        "Use Publish for text fields and buttons. PNG export requires canvas layers.",
+      );
+    const sheet = document.createElement("canvas");
+    sheet.width = width;
+    sheet.height = height;
+    const tile = document.createElement("canvas");
+    tile.width = w;
+    tile.height = h;
+    const png = async (canvas) =>
+      new Uint8Array(
+        await (
+          await new Promise((resolve) => canvas.toBlob(resolve))
+        ).arrayBuffer(),
+      );
+    const frames = [],
+      files = [];
+    const ctx = tile.getContext("2d");
+    for (let i = 0; i < count; i++) {
+      if (i) player.step();
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(container.querySelector("canvas"), 0, 0, w, h);
+      const x = (i % cols) * w,
+        y = Math.floor(i / cols) * h;
+      sheet.getContext("2d").drawImage(tile, x, y);
+      const file = "frames/" + String(i + 1).padStart(4, "0") + ".png";
+      frames.push({ file, x, y, w, h, time: i / fps });
+      files.push([file, await png(tile)]);
+    }
+    files.push(
+      ["sheet.png", await png(sheet)],
+      [
+        "sheet.json",
+        new TextEncoder().encode(
+          JSON.stringify(
+            { width, height, fps, frames, labels: main.labels },
+            null,
+            2,
+          ),
+        ),
+      ],
+    );
+    download(bundle(files), "-sprites.zip");
+    note(
+      "Exported transparent frames, sprite sheet and timing data without scripts or audio.",
+    );
+  } finally {
+    player.destroy();
+  }
+}
 function download(content, extension) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([content]));
@@ -339,6 +456,7 @@ function inspect() {
       );
       numeric(scene, "width", "Width");
       numeric(scene, "height", "Height");
+      button(box, "PNG sequence + sheet", rasterize).id = "sheet";
       field(
         "FPS",
         scene.fps,

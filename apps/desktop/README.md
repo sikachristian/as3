@@ -88,3 +88,7 @@ Text fields support typeface, weight, alignment, direction and tracking. For inp
 ### Two-bone inverse kinematics
 
 Draw two horizontal limbs extending right from their pivots and a third instance for the hand or foot. Select the upper limb, choose Lower bone and IK target by instance name, then enter both lengths in parent pixels. Animate the target with position keys or AS3. The elbow can bend either way. The solver aligns the lower pivot and clamps unreachable poses. The target remains visible, so use actual artwork or set its opacity to zero. Each chain uses three separate sibling instances. Lengths are independent of artwork scaling. Removing a member releases the rig.
+
+### Transparent sprites
+
+Deselect all layers at the document root and choose **PNG sequence + sheet**. The ZIP contains one transparent PNG per frame, a uniform grid in sheet.png and sheet.json with frame rectangles, start times in seconds, labels and FPS. The export strips the document background rectangle and uses authored canvas animation. Hidden layers, scripts and audio are omitted. Use Publish for DOM text and buttons. Reduce the frame count or stage dimensions for sheets over 32 million pixels or 16,384 pixels on one side.

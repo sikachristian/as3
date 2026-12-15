@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -197,6 +198,8 @@ export async function editor(origin, map) {
     placement.track = ["x", 1, 2, 20, 60, "linear"];
     placement.show = [1, 2];
     await upload(small);
+    await click("sheet");
+    await page.getByText(/Use Publish for text fields/).waitFor();
     await page.click('[title="titleField · 1"]');
     await click("cutFrame");
     assert.equal(
@@ -210,6 +213,75 @@ export async function editor(origin, map) {
       await page.getByLabel("X", { exact: true }).inputValue(),
       "20",
     );
+    await click("projects");
+    await click("blank");
+    await prop("Frames", 2000);
+    await click("sheet");
+    await page.getByText(/Sprite sheet too large/).waitFor();
+    await click("projects");
+    const sprites = structuredClone(small);
+    sprites.scene.width = 80;
+    sprites.scene.height = 40;
+    sprites.scene.symbols = {
+      app: {
+        frames: 2,
+        art: [["rect", 0, 0, 80, 40, "blue"]],
+        children: [
+          {
+            name: "box",
+            symbol: "tile",
+            keys: { 1: { x: 0, visible: true }, 2: { x: 40, visible: true } },
+          },
+        ],
+      },
+      tile: { frames: 1, art: [["rect", 0, 0, 20, 20, "red"]] },
+    };
+    sprites.actions = {};
+    await upload(sprites);
+    const archive = await download("sheet");
+    await archive.saveAs("coverage/frames.zip");
+    const bytes = await readFile(await archive.path());
+    const entries = {};
+    let off = 0;
+    while (bytes.readUInt32LE(off) === 0x04034b50) {
+      const len = bytes.readUInt32LE(off + 18),
+        start = off + 30 + bytes.readUInt16LE(off + 26);
+      entries[bytes.toString("utf8", off + 30, start)] = bytes.subarray(
+        start,
+        start + len,
+      );
+      off = start + len;
+    }
+    assert.equal(bytes.readUInt32LE(off), 0x02014b50);
+    assert.equal(bytes.readUInt16LE(bytes.length - 12), 4);
+    const meta = JSON.parse(entries["sheet.json"]);
+    assert.equal(meta.frames[1].time, 1 / sprites.scene.fps);
+    assert.equal(meta.frames[1].y, 40);
+    for (const [name, expected] of [
+      ["sheet.png", [255, 0, 0, 255]],
+      ["frames/0002.png", [0, 255]],
+    ]) {
+      assert.deepEqual(
+        await page.evaluate(
+          async (data) => {
+            const img = await createImageBitmap(
+              await (await fetch(data)).blob(),
+            );
+            const ctx = new OffscreenCanvas(img.width, img.height).getContext(
+              "2d",
+            );
+            ctx.drawImage(img, 0, 0);
+            const result = [];
+            for (let y = 5; y < img.height; y += 40)
+              for (let x = 5; x < img.width; x += 40)
+                result.push(ctx.getImageData(x, y, 1, 1).data[3]);
+            return result;
+          },
+          "data:image/png;base64," + entries[name].toString("base64"),
+        ),
+        expected,
+      );
+    }
     await click("projects");
     await click("blank");
     await set(page.locator("#name"), "Motion");

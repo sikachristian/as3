@@ -1425,5 +1425,17 @@ export async function createPlayer({
   container.append(host);
   document.addEventListener("visibilitychange", schedule);
   if (autoplay) play();
-  return { root, play, pause, resume: play, resize, setMuted, destroy };
+  return {
+    root,
+    play,
+    pause,
+    resume: play,
+    resize,
+    setMuted,
+    destroy,
+    step() {
+      tick();
+      paint();
+    },
+  };
 }
