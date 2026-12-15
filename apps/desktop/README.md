@@ -95,7 +95,7 @@ Deselect all layers at the document root and choose **PNG sequence + sheet**. Th
 
 For a symbol with multiple frames, click Pick frame in Properties. Earlier and Later page through nine canvas thumbnails at a time. Click a pose to change First frame for this instance. Labels appear beside the frame number. Thumbnails omit native controls and scripts.
 
-Open **Reach** from Animation Labs and choose Test Movie. Play moves the wrist from A to B and back. Return to A stops at the home label. In the editor, change the wrist position on frame 25 or reverse the elbow on the shoulder layer. Open **Timing Lab** to compare an independent MovieClip against three synchronized Graphic modes.
+Open **Reach** from Animation Labs and choose Test Movie. Drag the gold wrist to pose the arm. Play moves the wrist from A to B and back. Return to A stops at the home label. In the editor, change the wrist position on frame 25 or reverse the elbow on the shoulder layer. Open **Timing Lab** to compare an independent MovieClip against three synchronized Graphic modes.
 
 ### Motion curves
 

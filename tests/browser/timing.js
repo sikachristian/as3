@@ -98,6 +98,32 @@ export async function timing(post) {
       });
     await page.locator("canvas").waitFor();
     assert.deepEqual(await hand(), [true, false]);
+    const stage = await page.locator("canvas").boundingBox();
+    const move = async (x, y) =>
+      page.mouse.move(
+        stage.x + (x * stage.width) / 640,
+        stage.y + (y * stage.height) / 400,
+      );
+    const gold = () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector("canvas")
+            .getContext("2d")
+            .getImageData(332, 160, 1, 1).data[0],
+      );
+    await move(180, 190);
+    await page.mouse.down();
+    await move(320, 160);
+    await page.clock.runFor(100);
+    assert.equal(await gold(), 255);
+    await page.mouse.up();
+    await move(420, 200);
+    await page.clock.runFor(100);
+    assert.equal(await gold(), 255);
+    await page.getByText("Return to A").evaluate((b) => b.click());
+    await page.clock.runFor(100);
+    assert.deepEqual(await hand(), [true, false]);
     await page.getByText("Play / pause").evaluate((b) => b.click());
     await page.clock.runFor(1030);
     assert.deepEqual(await hand(), [false, true]);
