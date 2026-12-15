@@ -1330,8 +1330,8 @@ export function solveBones(children) {
     const angle =
       Math.atan2(dy, dx) -
       Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow));
-    upper.rotation = (angle * 180) / Math.PI;
-    lower.rotation = ((angle + elbow) * 180) / Math.PI;
+    upper.rotation = (angle * 180) / Math.PI + (rig.upperOffset ?? 0);
+    lower.rotation = ((angle + elbow) * 180) / Math.PI + (rig.lowerOffset ?? 0);
     lower.x = x + a * Math.cos(angle) - (lower.placement.pivotX ?? 0);
     lower.y = y + a * Math.sin(angle) - (lower.placement.pivotY ?? 0);
   }

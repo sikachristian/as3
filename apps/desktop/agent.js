@@ -107,6 +107,76 @@ function recipe(prompt) {
   );
 }
 
+function matchLimbs(scene, root, frame) {
+  const joints = new Map(
+    root.children.map((c) => [c.name.replaceAll("_", "").toLowerCase(), c]),
+  );
+  const bindings = [];
+  for (const side of ["left", "right"]) {
+    for (const parts of [
+      ["upperarm", "forearm", "hand"],
+      ["thigh", "shin", "foot"],
+    ]) {
+      const layers = parts.map((s) => joints.get(side + s));
+      if (!layers.every(Boolean)) continue;
+      assert(
+        layers.every(
+          (c) =>
+            !c.locked &&
+            !c.ik &&
+            !scene.symbols[c.symbol].button &&
+            !scene.symbols[c.symbol].field,
+        ),
+        "Unlock the limb and remove existing rigs before binding.",
+      );
+      const [start, joint, end] = layers.map((c) => {
+        const at = pose(c, frame);
+        return {
+          x: at.x + (c.pivotX ?? 0),
+          y: at.y + (c.pivotY ?? 0),
+          rotation: at.rotation,
+        };
+      });
+      const ax = joint.x - start.x,
+        ay = joint.y - start.y,
+        bx = end.x - joint.x,
+        by = end.y - joint.y;
+      const a = Math.hypot(ax, ay),
+        b = Math.hypot(bx, by);
+      assert(
+        a > 0 && b > 0,
+        "Set distinct shoulder, elbow and wrist or hip, knee and ankle pivots first.",
+      );
+      bindings.push({
+        name: layers[0].name,
+        ik: {
+          lower: layers[1].name,
+          target: layers[2].name,
+          a,
+          b,
+          reverse: ax * by - ay * bx < 0,
+          upperOffset: start.rotation - (Math.atan2(ay, ax) * 180) / Math.PI,
+          lowerOffset: joint.rotation - (Math.atan2(by, bx) * 180) / Math.PI,
+        },
+      });
+    }
+  }
+  return bindings;
+}
+function rigScript(prefix, handles) {
+  return `import flash.events.MouseEvent;
+import flash.display.MovieClip;
+function ${prefix}Grab(e:MouseEvent):void {
+  var handle:MovieClip = e.currentTarget as MovieClip;
+  handle.startDrag(true);
+  stage.addEventListener(MouseEvent.MOUSE_UP,${prefix}Release);
+}
+function ${prefix}Release(e:MouseEvent):void {
+  stopDrag();
+  stage.removeEventListener(MouseEvent.MOUSE_UP,${prefix}Release);
+}
+${handles.map((name) => name + ".addEventListener(MouseEvent.MOUSE_DOWN," + prefix + "Grab);").join("\n")}`;
+}
 function skeleton(scene, root, selection, frame) {
   const chosen = root.children.find((c) => c.name === selection);
   let height = scene.height * 0.82,
@@ -126,6 +196,22 @@ function skeleton(scene, root, selection, frame) {
     Object.keys(scene.symbols).some((name) => name.startsWith(prefix))
   )
     prefix += "X";
+  const bindings = matchLimbs(scene, root, frame);
+  if (bindings.length) {
+    return {
+      bindings,
+      defs: {},
+      additions: [],
+      code: rigScript(
+        prefix,
+        bindings.map((b) => b.ik.target),
+      ),
+      detail:
+        "Rig existing artwork using the current pivots. Drag or keyframe " +
+        bindings.map((b) => b.ik.target).join(", ") +
+        ". No artwork will be added.",
+    };
+  }
   const additions = [],
     defs = {},
     handles = [];
@@ -221,18 +307,7 @@ function skeleton(scene, root, selection, frame) {
       handles.push(target.name);
     }
   }
-  const code = `import flash.events.MouseEvent;
-import flash.display.MovieClip;
-function ${prefix}Grab(e:MouseEvent):void {
-  var handle:MovieClip = e.currentTarget as MovieClip;
-  handle.startDrag(true);
-  stage.addEventListener(MouseEvent.MOUSE_UP,${prefix}Release);
-}
-function ${prefix}Release(e:MouseEvent):void {
-  stopDrag();
-  stage.removeEventListener(MouseEvent.MOUSE_UP,${prefix}Release);
-}
-${handles.map((name) => name + ".addEventListener(MouseEvent.MOUSE_DOWN," + prefix + "Grab);").join("\n")}`;
+  const code = rigScript(prefix, handles);
   return {
     code,
     additions,
@@ -407,6 +482,8 @@ export async function generate(
   const original = actions[frame] ?? "";
   draft.code = [original, draft.code].filter(Boolean).join("\n\n");
   actions[frame] = draft.code;
+  for (const binding of draft.bindings ?? [])
+    root.children.find((c) => c.name === binding.name).ik = binding.ik;
   Object.assign(scene.symbols, draft.defs);
   root.children.push(...draft.additions);
   try {

@@ -150,6 +150,34 @@ export async function editor(origin, map) {
     await click("undo");
     assert.equal(await page.locator('[title="rigRightHand · 1"]').count(), 0);
     await click("ask");
+    await click("aiCancel");
+    for (const [name, y] of [
+      ["leftUpperArm", 80],
+      ["leftForearm", 144],
+      ["leftHand", 208],
+    ]) {
+      await draw("rect", 110, y, 16, 64);
+      await prop("Instance", name);
+    }
+    await click("ask");
+    await click("rigExample");
+    await click("aiLocal");
+    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    assert.match(await page.innerText("#aiStatus"), /leftHand/);
+    await click("aiApply");
+    await page.click('[title="leftUpperArm · 1"]');
+    assert.equal(
+      await page.getByLabel("Lower bone").inputValue(),
+      "leftForearm",
+    );
+    assert.equal(await page.getByLabel("IK target").inputValue(), "leftHand");
+    assert.equal(await page.getByLabel("Upper length").inputValue(), "64");
+    await click("undo");
+    await page.click('[title="leftUpperArm · 1"]');
+    assert.equal(await page.getByLabel("Lower bone").inputValue(), "");
+    await click("projects");
+    await click("blank");
+    await click("ask");
     await click("orbExample");
     await click("aiLocal");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });

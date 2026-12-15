@@ -357,6 +357,8 @@ export interface Placement extends Partial<Transform> {
     lower: string;
     target: string;
     reverse?: boolean;
+    upperOffset?: number;
+    lowerOffset?: number;
   };
 }
 export function pose(p: Placement, frame: number): Transform & Keyframe;

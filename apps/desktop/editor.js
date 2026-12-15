@@ -1940,6 +1940,8 @@ $("aiLocal").onclick = () => ask(true);
 $("aiGenerate").onclick = () => ask(false);
 $("aiApply").onclick = () => {
   checkpoint();
+  for (const binding of draft.bindings ?? [])
+    items.find((c) => c.name === binding.name).ik = binding.ik;
   Object.assign(scene.symbols, draft.defs);
   items.push(...draft.additions);
   actions[frame] = draft.code;
