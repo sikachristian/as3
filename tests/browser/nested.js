@@ -99,6 +99,66 @@ export async function nested(map) {
       const dot = badge.removeChildAt(0);
       if (dot.stage !== null) throw Error("detached stage");
       badge.addChild(dot);
+      const { SimpleButton, Shape } = await import("./player.js");
+      const blankButton = player.root.getChildByName("emptyButton");
+      if (
+        !(blankButton instanceof SimpleButton) ||
+        blankButton.hitTestPoint(20, 20, true)
+      )
+        throw Error("empty button");
+      const block = (color, w = 20) => {
+        const graphic = new Shape();
+        graphic.graphics.beginFill(color);
+        graphic.graphics.drawRect(0, 0, w, w);
+        return graphic;
+      };
+      const area = block(0, 40);
+      const control = new SimpleButton(
+        block(0xff0000),
+        block(0x00ff00),
+        block(0x0000ff),
+        area,
+      );
+      control.x = 300;
+      control.y = 100;
+      player.root.addChild(control);
+      player.resize();
+      const primary = () =>
+        Array.from(
+          canvas.getContext("2d").getImageData(310, 110, 1, 1).data,
+        ).indexOf(255);
+      if (
+        primary() !== 0 ||
+        !control.hitTestPoint(335, 135, true) ||
+        control.hitTestPoint(345, 145, true)
+      )
+        throw Error("up/hit");
+      const pointAt = canvas.getBoundingClientRect();
+      const overControl = (type, buttons = 0) =>
+        canvas.dispatchEvent(
+          new MouseEvent(type, {
+            buttons,
+            clientX: pointAt.left + (335 * pointAt.width) / 800,
+            clientY: pointAt.top + (135 * pointAt.height) / 360,
+          }),
+        );
+      overControl("mousemove");
+      if (primary() !== 1 || canvas.style.cursor !== "pointer")
+        throw Error("over");
+      overControl("mousedown", 1);
+      if (primary() !== 2) throw Error("down");
+      overControl("mouseup");
+      control.enabled = false;
+      overControl("mousemove");
+      if (primary() !== 0 || control.hitTestPoint(310, 110, true))
+        throw Error("disabled");
+      control.enabled = true;
+      control.hitTestState = control;
+      if (control.hitTestPoint(310, 110, true)) throw Error("recursive");
+      player.root.removeChild(control);
+      canvas.dispatchEvent(
+        new MouseEvent("click", { clientX: -10, clientY: -10 }),
+      );
       const hoverLog = [];
       const train = player.root.east;
       for (const type of [

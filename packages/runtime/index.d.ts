@@ -169,6 +169,20 @@ export declare class DisplayObjectContainer extends DisplayObject {
   swapChildrenAt(a: number, b: number): void;
   setChildIndex(child: DisplayObject, index: number): void;
 }
+export declare class SimpleButton extends DisplayObject {
+  constructor(
+    upState?: DisplayObject | null,
+    overState?: DisplayObject | null,
+    downState?: DisplayObject | null,
+    hitTestState?: DisplayObject | null,
+  );
+  upState: DisplayObject | null;
+  overState: DisplayObject | null;
+  downState: DisplayObject | null;
+  hitTestState: DisplayObject | null;
+  enabled: boolean;
+  useHandCursor: boolean;
+}
 export declare class Shape extends DisplayObject {
   readonly graphics: Graphics;
 }

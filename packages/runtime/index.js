@@ -263,6 +263,17 @@ export function Sprite() {
 export function MovieClip() {
   Sprite.call(this);
 }
+export class SimpleButton extends DisplayObject {
+  constructor(
+    upState = null,
+    overState = null,
+    downState = null,
+    hitTestState = null,
+  ) {
+    super();
+    Object.assign(this, { upState, overState, downState, hitTestState });
+  }
+}
 export function Shape() {
   DisplayObject.call(this);
 }
@@ -920,6 +931,11 @@ function hit(clip, point, exact) {
     if (!test.isPointInPath(maskPath(clip.mask), pos.x, pos.y)) return null;
   }
   if (!clip.visible || clip._shown === false) return null;
+  if (clip instanceof SimpleButton) {
+    const area = clip.hitTestState;
+    if (!clip.enabled || !area || area === clip || area.parent) return null;
+    return hit(area, clip.globalToLocal(point), true) ? clip : null;
+  }
   for (let i = clip.children.length - 1; i >= 0; i--) {
     const target = hit(clip.children[i], point, exact);
     if (target) return target;
@@ -1053,6 +1069,7 @@ function linkDocument(link, timers, scene, libraryClass) {
           "flash.display.Scene",
           "flash.display.DisplayObject",
           "flash.display.DisplayObjectContainer",
+          "flash.display.SimpleButton",
           "flash.display.Shape",
           "flash.display.BlendMode",
           "flash.display.Sprite",
@@ -1100,6 +1117,7 @@ function linkDocument(link, timers, scene, libraryClass) {
       display: {
         GradientType,
         MovieClip,
+        SimpleButton,
         Graphics,
         BlendMode,
         Sprite,
@@ -1592,7 +1610,8 @@ export async function createPlayer({
       e.preventDefault();
     paint();
   };
-  let hover = null;
+  let hover = null,
+    pressed = null;
   function pointer(e) {
     if (!running || (e.type === "mouseleave" && host.contains(e.relatedTarget)))
       return;
@@ -1624,6 +1643,12 @@ export async function createPlayer({
       });
       node.dispatch(event);
     }
+    if (e.type === "mousedown") pressed = target;
+    if (!e.buttons) pressed = null;
+    canvas.style.cursor =
+      target instanceof SimpleButton && target.useHandCursor
+        ? "pointer"
+        : "default";
     if (hover !== target) {
       const old = hover;
       hover = target;
@@ -1768,6 +1793,13 @@ export async function createPlayer({
       style.filter = fx
         ? effectStyle(fx, container.clientWidth / scene.width)
         : "none";
+    }
+    if (shown && clip instanceof SimpleButton) {
+      let visual = clip.upState;
+      if (hover === clip && clip.enabled)
+        visual = pressed === clip ? clip.downState : clip.overState;
+      if (visual && visual !== clip && !visual.parent)
+        render(visual, true, ctx);
     }
     if (shown && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
