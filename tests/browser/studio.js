@@ -25,6 +25,14 @@ export async function checkStudio(map) {
     const probe = structuredClone(station);
     probe.actions[1] = `stop();
       import flash.display.Scene;
+      import flash.geom.Matrix;
+      import flash.display.GradientType;
+      import flash.display.Shape;
+      var ramp:Matrix = new Matrix();
+      ramp.createGradientBox(100,80);
+      var mark:Shape = new Shape();
+      mark.graphics.beginGradientFill(GradientType.LINEAR,[0,255],[1,1],[0,255],ramp);
+      mark.graphics.drawRect(0,0,100,80);
       var part:Scene=currentScene;
       var sectionName:String=part.name;
       nextScene();

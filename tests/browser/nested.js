@@ -38,7 +38,8 @@ export async function nested(map) {
     assert.deepEqual(errors, []);
     const state = await page.evaluate(async () => {
       const { player } = await import("./app.js");
-      const { Point, MovieClip } = await import("./player.js");
+      const { Point, MovieClip, GradientType, Matrix, Graphics } =
+        await import("./player.js");
       const canvas = document.querySelector("canvas");
       canvas.dispatchEvent(
         new MouseEvent("click", { clientX: -10, clientY: -10 }),
@@ -73,6 +74,64 @@ export async function nested(map) {
           }),
         );
       player.pause();
+      const m = new Matrix(),
+        brush = new Graphics();
+      m.createBox(2, 3);
+      m.translate(3, 4);
+      const point = new Point(3, 5);
+      const matrixPos = m.transformPoint(point);
+      if (
+        matrixPos.x !== 9 ||
+        matrixPos.y !== 19 ||
+        m.deltaTransformPoint(point).y !== 15
+      )
+        throw Error("matrix transform");
+      m.invert();
+      if (Math.abs(m.transformPoint(matrixPos).y - 5) > 1e-6)
+        throw Error("matrix inverse");
+      m.scale(0, 0);
+      m.invert();
+      if (m.a !== 0) throw Error("singular matrix");
+      const colors = [0xff0000, 0x0000ff];
+      const stops = [colors, [1, 1], [0, 255]];
+      let rejected = 0;
+      for (const args of [
+        ["repeat", ...stops],
+        ["linear", colors, [], []],
+        ["linear", colors, [1, 1], []],
+        ["linear", [], [], []],
+      ])
+        try {
+          brush.beginGradientFill(...args);
+        } catch {
+          rejected++;
+        }
+      if (rejected !== 4) throw Error("gradient validation");
+      brush.beginGradientFill("linear", ...stops);
+      m.createGradientBox(100, 80);
+      brush.beginGradientFill(GradientType.LINEAR, ...stops, m);
+      brush.drawRect(0, 0, 100, 80);
+      m.createGradientBox(100, 80, 0, 100, 0);
+      brush.beginGradientFill(
+        GradientType.RADIAL,
+        ...stops,
+        m,
+        "pad",
+        "rgb",
+        0.4,
+      );
+      brush.drawRect(100, 0, 100, 80);
+      m.identity();
+      const surface = new OffscreenCanvas(200, 80).getContext("2d");
+      brush._paint(surface);
+      const redAt = (x) => surface.getImageData(x, 40, 1, 1).data[0];
+      if (
+        redAt(5) < 220 ||
+        redAt(95) > 30 ||
+        redAt(170) < 230 ||
+        redAt(102) > 30
+      )
+        throw Error("gradient transform");
       const origin = new Point();
       const clip = new MovieClip();
       clip.graphics.beginFill(0);

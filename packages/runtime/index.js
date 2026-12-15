@@ -5,6 +5,101 @@ function rgba(color, alpha) {
     ")"
   );
 }
+export const GradientType = Object.freeze({
+  LINEAR: "linear",
+  RADIAL: "radial",
+});
+export class Matrix {
+  constructor(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) {
+    this.setTo(a, b, c, d, tx, ty);
+  }
+  setTo(a, b, c, d, tx, ty) {
+    Object.assign(this, { a, b, c, d, tx, ty });
+  }
+  identity() {
+    this.setTo(1, 0, 0, 1, 0, 0);
+  }
+  clone() {
+    return new Matrix(this.a, this.b, this.c, this.d, this.tx, this.ty);
+  }
+  transformPoint(p) {
+    return new Point(
+      this.a * p.x + this.c * p.y + this.tx,
+      this.b * p.x + this.d * p.y + this.ty,
+    );
+  }
+  deltaTransformPoint(p) {
+    return new Point(this.a * p.x + this.c * p.y, this.b * p.x + this.d * p.y);
+  }
+  translate(x, y) {
+    this.tx += x;
+    this.ty += y;
+  }
+  concat(m) {
+    const { a, b, c, d, tx, ty } = this;
+    this.setTo(
+      m.a * a + m.c * b,
+      m.b * a + m.d * b,
+      m.a * c + m.c * d,
+      m.b * c + m.d * d,
+      m.a * tx + m.c * ty + m.tx,
+      m.b * tx + m.d * ty + m.ty,
+    );
+  }
+  scale(sx, sy) {
+    this.concat(new Matrix(sx, 0, 0, sy));
+  }
+  rotate(angle) {
+    const x = Math.cos(angle),
+      y = Math.sin(angle);
+    this.concat(new Matrix(x, y, -y, x));
+  }
+  invert() {
+    const { a, b, c, d, tx, ty } = this;
+    const det = a * d - b * c;
+    if (det === 0) return this.setTo(0, 0, 0, 0, -tx, -ty);
+    this.setTo(
+      d / det,
+      -b / det,
+      -c / det,
+      a / det,
+      (c * ty - d * tx) / det,
+      (b * tx - a * ty) / det,
+    );
+  }
+  createBox(sx, sy, rotation = 0, tx = 0, ty = 0) {
+    this.identity();
+    this.rotate(rotation);
+    this.scale(sx, sy);
+    this.translate(tx, ty);
+  }
+  createGradientBox(width, height, rotation = 0, tx = 0, ty = 0) {
+    this.createBox(
+      width / 1638.4,
+      height / 1638.4,
+      rotation,
+      tx + width / 2,
+      ty + height / 2,
+    );
+  }
+}
+function paintRamp(ctx, path, fill) {
+  const { a, b, c, d, tx, ty } = fill.matrix;
+  const matrix = new DOMMatrix([a, b, c, d, tx, ty]);
+  const local = new Path2D();
+  local.addPath(path, matrix.inverse());
+  ctx.save();
+  ctx.transform(a, b, c, d, tx, ty);
+  const radius = 819.2;
+  const ramp =
+    fill.type === GradientType.LINEAR
+      ? ctx.createLinearGradient(-radius, 0, radius, 0)
+      : ctx.createRadialGradient(fill.focus * radius, 0, 0, 0, 0, radius);
+  for (const [at, color] of fill.stops) ramp.addColorStop(at, color);
+  ctx.fillStyle = ramp;
+  ctx.fill(local, "evenodd");
+  ctx.restore();
+}
 export class Graphics {
   constructor() {
     this.clear();
@@ -18,6 +113,39 @@ export class Graphics {
   }
   beginFill(color, alpha = 1) {
     this.fill = rgba(color, alpha);
+    this.active = null;
+  }
+  beginGradientFill(
+    type,
+    colors,
+    alphas,
+    ratios,
+    matrix = null,
+    spread = "pad",
+    interpolation = "rgb",
+    focus = 0,
+  ) {
+    if (
+      !Object.values(GradientType).includes(type) ||
+      spread !== "pad" ||
+      interpolation !== "rgb"
+    )
+      throw Error("Unsupported gradient mode");
+    if (
+      !colors.length ||
+      colors.length !== alphas.length ||
+      colors.length !== ratios.length
+    )
+      throw Error("Invalid gradient stops");
+    this.fill = {
+      type,
+      focus: Math.max(-1, Math.min(1, focus)),
+      matrix: matrix?.clone() ?? new Matrix(),
+      stops: colors.map((color, i) => [
+        ratios[i] / 255,
+        rgba(color, alphas[i]),
+      ]),
+    };
     this.active = null;
   }
   endFill() {
@@ -76,7 +204,8 @@ export class Graphics {
   }
   _paint(ctx) {
     for (const { path, fill, stroke } of this.paths) {
-      if (fill) {
+      if (fill?.matrix) paintRamp(ctx, path, fill);
+      else if (fill) {
         ctx.fillStyle = fill;
         ctx.fill(path, "evenodd");
       }
@@ -757,6 +886,8 @@ function linkDocument(link, timers) {
           "flash.display.Sprite",
           "flash.display.Stage",
           "flash.display.Graphics",
+          "flash.geom.Matrix",
+          "flash.display.GradientType",
           "flash.geom.Point",
           "flash.utils.getTimer",
           "flash.utils.Timer",
@@ -791,8 +922,9 @@ function linkDocument(link, timers) {
         Timer: timerClass(timers),
         getTimer: () => Math.floor(performance.now() - start),
       },
-      geom: { Point },
+      geom: { Point, Matrix },
       display: {
+        GradientType,
         MovieClip,
         Graphics,
         BlendMode,

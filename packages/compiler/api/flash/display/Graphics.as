@@ -1,5 +1,7 @@
 package flash.display {
+    import flash.geom.Matrix;
     public class Graphics {
+        public function beginGradientFill(type:String,colors:Array,alphas:Array,ratios:Array,matrix:Matrix=null,spreadMethod:String="pad",interpolationMethod:String="rgb",focalPointRatio:Number=0):void {throw "native";}
         public function clear():void {throw "native";}
         public function beginFill(color:uint,alpha:Number=1):void {throw "native";}
         public function endFill():void {throw "native";}
