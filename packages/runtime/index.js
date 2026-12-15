@@ -93,16 +93,43 @@ export function draw(ctx, [kind, x, y, a, b, color]) {
     ctx.fillText(b, x, y);
   } else throw Error("Unsupported artwork " + kind);
 }
+export function pose(p, f) {
+  const { track, show, keys } = p;
+  const value = {
+    x: p.x ?? 0,
+    y: p.y ?? 0,
+    visible: !show || (f >= show[0] && f <= show[1]),
+  };
+  if (track) {
+    const [key, a, b, start, end, ease] = track;
+    const t = Math.max(0, Math.min(1, (f - a) / (b - a)));
+    value[key] = start + (end - start) * (ease === "quad" ? t * t : t);
+  }
+  if (keys) {
+    const frames = Object.keys(keys).map(Number);
+    const a = frames.findLast((k) => k <= f);
+    const b = frames.find((k) => k > f);
+    if (a) {
+      const from = keys[a];
+      Object.assign(value, from);
+      if (from.tween && b && keys[b].visible) {
+        for (const k of ["x", "y"])
+          value[k] = from[k] + ((keys[b][k] - from[k]) * (f - a)) / (b - a);
+      }
+    }
+  }
+  return value;
+}
 function applyFrame(clip) {
   for (const child of clip.children) {
-    const { track, show } = child.placement;
-    const f = clip.currentFrame;
-    child.visible = !show || (f >= show[0] && f <= show[1]);
-    if (track) {
-      const [key, a, b, start, end, ease] = track;
-      const t = Math.max(0, Math.min(1, (f - a) / (b - a)));
-      child[key] = start + (end - start) * (ease === "quad" ? t * t : t);
+    const p = child.placement;
+    const v = pose(p, clip.currentFrame);
+    child.visible = v.visible;
+    if (p.keys) {
+      child.x = v.x;
+      child.y = v.y;
     }
+    if (p.track) child[p.track[0]] = v[p.track[0]];
   }
 }
 export async function createPlayer({ container, project, autoplay = false }) {

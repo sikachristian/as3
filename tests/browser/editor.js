@@ -1,0 +1,203 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { instrument } from "../collect.js";
+import { pathToFileURL } from "node:url";
+export async function editor(origin, map) {
+  const browser = await chromium.launch(
+    process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: "chrome" },
+  );
+  const page = await browser.newPage({
+    viewport: { width: 1366, height: 860 },
+  });
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.log(e.message);
+  });
+  const click = (id) => page.click("#" + id);
+  const set = async (target, v) => {
+    await target.fill(String(v));
+    await target.press("Tab");
+  };
+  const prop = (label, v) => set(page.getByLabel(label, { exact: true }), v);
+  const edit = async (text) => {
+    await click("actions");
+    await page.fill("#script", text);
+    await click("apply");
+  };
+  const frame = (n) => set(page.locator("#frame"), n);
+  const draw = async (tool, x, y, w, h) => {
+    await page.click('[data-tool="' + tool + '"]');
+    const b = await page.locator("#surface").boundingBox();
+    const point = (a, c) =>
+      page.mouse.move(b.x + (a * b.width) / 800, b.y + (c * b.height) / 440);
+    await point(x, y);
+    await page.mouse.down();
+    await point(x + w, y + h);
+    await page.mouse.up();
+  };
+  const download = async (id) => {
+    const event = page.waitForEvent("download", { timeout: 20000 });
+    await click(id);
+    return await event;
+  };
+  const upload = async (data) =>
+    page.setInputFiles("#file", {
+      name: "test.as3studio",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+  try {
+    await page.route("**/editor.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument("apps/desktop/editor.js", "apps/desktop/editor.js"),
+      }),
+    );
+    await page.route("**/player.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument(
+          "packages/runtime/index.js",
+          "packages/runtime/index.js",
+        ),
+      }),
+    );
+    await page.goto(origin);
+    await page.screenshot({ path: "coverage/home.png" });
+    await click("station");
+    await page.click('[title="east · 1"]');
+    await click("projects");
+    await click("restore");
+    await click("projects");
+    await click("open");
+    page.once("dialog", (d) => d.accept());
+    await upload({ scene: { version: 2, symbols: {} } });
+    await click("blank");
+    await set(page.locator("#name"), "Motion");
+    await prop("Width", 810);
+    await prop("Width", 800);
+    await prop("Height", 450);
+    await prop("Height", 440);
+    await prop("FPS", 25);
+    await prop("Frames", 49);
+    const color = async (label, value) =>
+      page.getByLabel(label, { exact: true }).evaluate((el, v) => {
+        el.value = v;
+        el.dispatchEvent(new Event("change"));
+      }, value);
+    await color("Background", "#fffefa");
+    await click("empty");
+    await page.keyboard.press("a");
+    await draw("select", 55, 55, 0, 0);
+    await draw("rect", 40, 48, 144, 80);
+    await prop("Instance", "1invalid");
+    await prop("Instance", "panel");
+    await prop("Width", 160);
+    await prop("Height", 88);
+    await color("Fill", "#ed8833");
+    await draw("select", 72, 72, 32, 32);
+    await page.keyboard.press("F8");
+    await page.getByText("Duplicate", { exact: true }).click();
+    await page.getByText("Delete", { exact: true }).click();
+    await page.locator("#library button").first().click();
+    await click("undo");
+    await click("redo");
+    await click("undo");
+    await page.click('[title="panel · 1"]');
+    await page.keyboard.press("F6");
+    await click("tween");
+    await frame(21);
+    await click("key");
+    await prop("X", 400);
+    await prop("Y", 180);
+    await frame(11);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "236",
+    );
+    await click("onion");
+    await click("grid");
+    await click("snap");
+    await frame(25);
+    await page.keyboard.press("F7");
+    await frame(33);
+    await click("key");
+    await edit("stop();");
+    await set(page.locator("#label"), "outro");
+    await set(page.locator("#label"), "ending");
+    await frame(2);
+    await draw("circle", 560, 280, 50, 50);
+    await frame(1);
+    await edit("stop();");
+    await set(page.locator("#label"), "start");
+    await set(page.locator("#label"), "");
+    await set(page.locator("#label"), "begin");
+    await draw("rect", 650, 310, 65, 80);
+    await page.click(".track:first-child button:first-child");
+    await page.keyboard.press("F5");
+    await click("play");
+    await page.waitForTimeout(160);
+    await click("play");
+    await frame(1);
+    await draw("circle", 240, 16, 80, 80);
+    await prop("Width", 88);
+    await draw("output", 400, 40, 220, 50);
+    await prop("Text", "Hello");
+    await prop("Type size", 26);
+    await color("Text color", "#212121");
+    await draw("input", 400, 120, 220, 48);
+    await draw("button", 400, 200, 150, 50);
+    await prop("Caption", "Start");
+    await prop("Instance", "startButton");
+    await edit("missingAPI();");
+    await click("test");
+    await page
+      .getByText("Build failed", { exact: true })
+      .waitFor({ timeout: 15000 });
+    assert.match(await page.innerText("#error"), /frame1.as/);
+    await page.click("#movie [data-close]");
+    await edit("");
+    await edit(
+      "import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {gotoAndPlay(2);}",
+    );
+    await click("actions");
+    await page.selectOption("#source", "main");
+    await click("apply");
+    await click("actions");
+    await page.selectOption("#source", "action");
+    await page.click("#code [data-close]");
+    const saved = await download("save");
+    await click("projects");
+    await page.setInputFiles("#file", await saved.path());
+    await page.waitForSelector("#work:visible");
+    assert.equal(await page.inputValue("#name"), "Motion");
+    await click("test");
+    const preview = page.frameLocator("iframe");
+    await preview.getByText("Start").click({ timeout: 15000 });
+    await page.click("#movie [data-close]");
+    await click("projects");
+    await click("form");
+    await page.screenshot({ path: "coverage/studio.png" });
+    const published = await download("publish");
+    await published.saveAs("coverage/Welcome.html");
+    const offline = await browser.newPage();
+    await offline.context().setOffline(true);
+    await offline.goto(pathToFileURL("coverage/Welcome.html").href);
+    await offline.getByRole("textbox").fill("Sky", { timeout: 4000 });
+    await offline.getByText("Continue").click();
+    await offline.getByText("Welcome, Sky").waitFor({ timeout: 4000 });
+    await offline.context().setOffline(false);
+    await page.waitForTimeout(1100);
+    assert.deepEqual(errors, []);
+    map.merge(await page.evaluate(() => window.__coverage__));
+  } catch (e) {
+    await page.screenshot({ path: "coverage/failure.png" });
+    throw e;
+  } finally {
+    await browser.close();
+  }
+}

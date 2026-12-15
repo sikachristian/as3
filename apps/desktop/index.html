@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>AS3 Studio</title>
+    <link rel="stylesheet" href="/studio.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="mark" viewBox="0 0 32 32">
+          <path
+            d="M2 25 13 4h7L9 25zm11 0 8-15 9 15h-7l-2-4-2 4z"
+            fill="currentColor"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <section id="home">
+      <div class="chooser">
+        <article>
+          <div class="brand">
+            <svg><use href="#mark" /></svg> AS3 Studio
+          </div>
+          <div class="overline">WORKSPACE</div>
+          <button id="blank" class="primary">＋　New project</button
+          ><button id="open">↗　Open project…</button>
+          <button id="restore" hidden>↺　Resume autosave</button>
+          <small>LOCAL EDITION　 /　 0.1</small>
+        </article>
+        <section class="templates">
+          <div class="overline">START FROM AN EXAMPLE</div>
+          <button id="station">
+            <svg viewBox="0 0 450 130">
+              <rect width="450" height="130" fill="#183342" />
+              <path stroke="#99b6b3" stroke-width="4" d="M0 110h450" />
+              <g fill="#ffba56">
+                <path d="M0 47H209A29 29 0 0 1 209 105H0Z" />
+                <path
+                  stroke="#183342"
+                  stroke-width="19"
+                  stroke-dasharray="46 7"
+                  d="M0 59H224"
+                />
+              </g>
+              <circle cx="366" cy="58" r="37" fill="#e3ece4" />
+              <path
+                d="M366 28V58L388 67"
+                stroke="#183342"
+                stroke-width="4"
+                fill="none"
+              />
+              <path d="M366 58 345 42" stroke="#df5040" stroke-width="3" /></svg
+            ><b>Northbound</b><span>Timeline animation　 ·　 24 fps</span>
+          </button>
+          <button id="form">
+            <svg viewBox="0 0 450 130">
+              <rect width="450" height="130" fill="#151f32" />
+              <g transform="translate(360 13)">
+                <circle r="143" fill="#293758" />
+                <circle r="99" fill="#425482" />
+                <circle r="57" fill="#92efcc" />
+              </g>
+              <rect
+                x="34"
+                y="37"
+                width="144"
+                height="24"
+                rx="3"
+                fill="#e3ece4"
+              />
+              <rect
+                x="34"
+                y="72"
+                width="83"
+                height="24"
+                rx="3"
+                fill="#92efcc"
+              />
+              <path
+                stroke="#152438"
+                fill="none"
+                stroke-width="2"
+                d="M65 84h19m-7-6 7 6-7 6"
+              /></svg
+            ><b>Welcome form</b><span>Interactive app　 ·　 2 screens</span>
+          </button>
+        </section>
+      </div>
+    </section>
+    <input type="file" id="file" accept=".json,.as3studio" hidden />
+    <div id="work" hidden>
+      <header>
+        <button id="projects" title="Projects">
+          <svg><use href="#mark" /></svg></button
+        ><input id="name" aria-label="Project name" /><button id="save">
+          Save</button
+        ><button id="undo">Undo</button><button id="redo">Redo</button
+        ><button id="kit" hidden>Import Figma</button
+        ><input type="file" id="kitFile" accept=".json" hidden />
+        <div class="space"></div>
+        <button id="actions">ƒx　Actions</button
+        ><button id="test">▷　Test Movie</button
+        ><button id="publish" class="primary">Publish ↗</button>
+      </header>
+      <nav>
+        <button data-tool="select" title="Select (V)">
+          <svg viewBox="0 0 24 24">
+            <path d="M5 3 19 14 12 14 8 20Z" fill="currentColor" />
+          </svg>
+        </button>
+        <button data-tool="rect" title="Rectangle">□</button
+        ><button data-tool="circle" title="Circle">○</button
+        ><button data-tool="output" title="Text">T</button
+        ><button data-tool="input" title="Input field">I₋</button
+        ><button data-tool="button" title="Button">▣</button>
+        <hr />
+        <input type="color" id="paint" value="#60d8c9" title="New shape fill" />
+      </nav>
+      <section class="desk">
+        <div class="bar">
+          <b>Scene 1</b>
+          <div class="space"></div>
+          <label><input id="snap" type="checkbox" checked /> Snap 8</label
+          ><label><input id="grid" type="checkbox" checked /> Grid</label
+          ><button id="onion">Onion skin</button>
+        </div>
+        <div id="mat">
+          <div id="surface">
+            <div id="art"></div>
+            <div id="guide"></div>
+            <div id="selection"></div>
+          </div>
+        </div>
+        <footer id="note" role="status"></footer>
+      </section>
+      <aside>
+        <div class="bar"><b>Properties</b></div>
+        <div id="properties"></div>
+        <div class="bar">
+          <b>Library</b>
+          <div class="space"></div>
+          <button id="convert">Symbol F8</button>
+        </div>
+        <div id="library"></div>
+      </aside>
+      <section class="timeline">
+        <div class="bar">
+          <b>Timeline</b><button id="play">▶ Play</button
+          ><input id="frame" type="number" min="1" aria-label="Frame" /><span
+            id="duration"
+          ></span
+          ><button id="extend">Frame F5</button><button id="key">Key F6</button
+          ><button id="empty">Blank F7</button><button id="tween">Tween</button
+          ><label>Label <input id="label" size="11" /></label>
+        </div>
+        <div id="rows"></div>
+      </section>
+    </div>
+    <dialog id="code">
+      <div class="bar">
+        <b>Actions · AS3</b
+        ><select id="source">
+          <option value="action">Current frame</option>
+          <option value="main">Main.as</option>
+        </select>
+        <div class="space"></div>
+        <button id="apply" class="primary">Apply</button
+        ><button data-close>Cancel</button>
+      </div>
+      <textarea
+        id="script"
+        spellcheck="false"
+        aria-label="ActionScript"
+      ></textarea>
+    </dialog>
+    <dialog id="movie">
+      <div class="bar">
+        <b id="result"></b>
+        <div class="space"></div>
+        <button data-close>Close</button>
+      </div>
+      <pre id="error"></pre>
+      <iframe title="Test Movie" sandbox="allow-scripts"></iframe>
+    </dialog>
+    <script type="module" src="/editor.js"></script>
+  </body>
+</html>

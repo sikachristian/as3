@@ -9,6 +9,16 @@ fs.mkdirSync("coverage");
 await import("./collect.js");
 const { exercise } = await import("./browser/station.js");
 const { validateScene } = await import("../packages/scene/validate.js");
+const { pose } = await import("../packages/runtime/index.js");
+assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
+assert.equal(
+  pose(
+    { keys: { 1: { x: 12, tween: true }, 10: { x: 30, visible: false } } },
+    6,
+  ).x,
+  12,
+);
+assert.equal(pose({ keys: { 1: { x: 12, tween: true } } }, 7).x, 12);
 const scene = JSON.parse(fs.readFileSync("examples/station/project.json"));
 for (const change of [
   (c) => (c.symbol = "station"),

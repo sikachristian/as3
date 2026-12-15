@@ -1,0 +1,622 @@
+import { createPlayer, pose } from "./player.js";
+const $ = (id) => document.getElementById(id);
+const [station, form] = await (await fetch("/examples")).json();
+const clone = structuredClone;
+let doc,
+  scene,
+  root,
+  items,
+  selected,
+  frame,
+  tool,
+  drag,
+  timer,
+  players = [],
+  past = [],
+  future = [];
+const note = (message) => ($("note").textContent = message);
+const symbol = (p) => scene.symbols[p.symbol];
+const current = () => items[selected];
+const snapshot = () => clone({ doc, selected, frame });
+function checkpoint() {
+  past.push(snapshot());
+  past = past.slice(-100);
+  future = [];
+}
+function bind() {
+  scene = doc.scene;
+  root = scene.symbols[scene.root];
+  items = root.children;
+}
+function history(from, to) {
+  to.push(snapshot());
+  ({ doc, selected, frame } = from.pop());
+  bind();
+  refresh();
+}
+$("undo").onclick = () => history(past, future);
+$("redo").onclick = () => history(future, past);
+function choose(t) {
+  tool = t;
+  document
+    .querySelectorAll("[data-tool]")
+    .forEach((el) => el.classList.toggle("active", el.dataset.tool === t));
+  $("surface").style.cursor = t === "select" ? "default" : "crosshair";
+}
+document
+  .querySelectorAll("[data-tool]")
+  .forEach((el) => (el.onclick = () => choose(el.dataset.tool)));
+function openProject(data) {
+  doc = clone(data);
+  bind();
+  selected = -1;
+  frame = 1;
+  past = [];
+  future = [];
+  $("home").hidden = true;
+  $("work").hidden = false;
+  choose("select");
+  refresh();
+  note(
+    "Select a layer or drag on the stage to draw. Click a library item to place it.",
+  );
+}
+$("station").onclick = () => openProject(station);
+$("form").onclick = () => openProject(form);
+$("blank").onclick = () =>
+  openProject({
+    name: "Untitled",
+    main: form.main,
+    actions: {},
+    scene: {
+      version: 1,
+      width: 800,
+      height: 440,
+      fps: 24,
+      root: "scene",
+      symbols: {
+        scene: {
+          frames: 48,
+          children: [],
+          scripts: {},
+          labels: {},
+          art: [["rect", 0, 0, 800, 440, "#ffffff"]],
+        },
+      },
+    },
+  });
+const storage = "studio.v1";
+$("restore").hidden = !localStorage.getItem(storage);
+$("restore").onclick = () =>
+  openProject(JSON.parse(localStorage.getItem(storage)));
+$("projects").onclick = () => {
+  stop();
+  $("work").hidden = true;
+  $("home").hidden = false;
+  $("restore").hidden = false;
+};
+$("open").onclick = () => $("file").click();
+$("file").onchange = async (e) => {
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    const r = data.scene.symbols[data.scene.root];
+    if (
+      data.scene.version !== 1 ||
+      !Array.isArray(r.children) ||
+      !data.main ||
+      !data.actions
+    )
+      throw Error("Incompatible project");
+    openProject(data);
+  } catch (err) {
+    alert(err.message);
+  }
+  e.target.value = "";
+};
+function download(content, extension) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([content]));
+  link.download = doc.name + extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$("save").onclick = () => download(JSON.stringify(doc, null, 2), ".as3studio");
+$("name").onchange = (e) => {
+  checkpoint();
+  doc.name = e.target.value;
+  refresh();
+};
+function bounds(p) {
+  const v = pose(p, frame),
+    d = symbol(p);
+  const w = d.w ?? scene.width * 0.22,
+    h = d.h ?? scene.height * 0.15;
+  return { ...v, w, h, x: v.x + (d.left ?? 0), y: v.y + (d.top ?? 0) };
+}
+function highlight(b) {
+  $("selection").hidden = !b?.visible;
+  if (b)
+    Object.assign($("selection").style, {
+      left: (100 * b.x) / scene.width + "%",
+      top: (100 * b.y) / scene.height + "%",
+      width: (100 * b.w) / scene.width + "%",
+      height: (100 * b.h) / scene.height + "%",
+    });
+}
+function layout() {
+  const scale = Math.min(
+    ($("mat").clientWidth - 54) / scene.width,
+    ($("mat").clientHeight - 54) / scene.height,
+  );
+  Object.assign($("surface").style, {
+    width: scene.width * scale + "px",
+    height: scene.height * scale + "px",
+  });
+  $("guide").style.backgroundSize = scale * 8 + "px " + scale * 8 + "px";
+}
+new ResizeObserver(() => {
+  if (!$("work").hidden) layout();
+}).observe($("mat"));
+$("grid").onchange = () => ($("guide").hidden = !$("grid").checked);
+$("onion").onclick = () => {
+  $("onion").classList.toggle("active");
+  paint();
+};
+function paint() {
+  layout();
+  for (const p of players) p.destroy();
+  players = [];
+  const frames =
+    $("onion").classList.contains("active") && frame > 1
+      ? [frame - 1, frame]
+      : [frame];
+  for (const f of frames) {
+    const copy = clone(scene);
+    const def = copy.symbols[copy.root];
+    delete def.scripts;
+    for (const p of def.children)
+      p.start = (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
+    createPlayer({
+      container: $("art"),
+      project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+    }).then((player) => {
+      player.root.gotoAndStop(f);
+      players.push(player);
+    });
+  }
+  highlight(current() && bounds(current()));
+}
+function button(parent, text, click, active = false) {
+  const el = document.createElement("button");
+  el.textContent = text;
+  el.onclick = click;
+  el.classList.toggle("active", active);
+  parent.append(el);
+  return el;
+}
+function field(title, value, change, type = "text") {
+  const label = document.createElement("label"),
+    input = document.createElement("input");
+  label.textContent = title;
+  input.type = type;
+  input.value = value;
+  label.classList.toggle("wide", type === "text");
+  input.onchange = () => {
+    checkpoint();
+    change(type === "number" ? Number(input.value) : input.value);
+    refresh();
+  };
+  label.append(input);
+  $("properties").append(label);
+}
+const numeric = (obj, key, title) =>
+  field(
+    title,
+    obj[key],
+    (v) =>
+      (root.art[0][key === "width" ? 3 : 4] = obj[key] =
+        Math.max(1, Math.min(8192, Math.round(v)))),
+    "number",
+  );
+function updateArt(d) {
+  if (d.kind === "rect") d.art = [["rect", 0, 0, d.w, d.h, d.fill]];
+  if (d.kind === "circle")
+    d.art = [["circle", d.w / 2, d.w / 2, d.w / 2, d.fill]];
+}
+function move(p, x, y) {
+  if (p.keys) {
+    p.keys[frame] = { ...p.keys[frame], x, y, visible: true };
+  } else {
+    p.x = x;
+    p.y = y;
+  }
+}
+function inspect() {
+  const box = $("properties");
+  box.replaceChildren();
+  const p = current();
+  $("convert").disabled = !p;
+  if (!p) {
+    numeric(scene, "width", "Width");
+    numeric(scene, "height", "Height");
+    field(
+      "FPS",
+      scene.fps,
+      (v) => (scene.fps = Math.min(120, Math.max(1, Math.round(v)))),
+      "number",
+    );
+    field(
+      "Frames",
+      root.frames,
+      (v) => (root.frames = Math.max(frame, Math.min(2000, Math.round(v)))),
+      "number",
+    );
+    field(
+      "Background",
+      root.art[0][5],
+      (v) => {
+        root.art[0] = ["rect", 0, 0, scene.width, scene.height, v];
+      },
+      "color",
+    );
+    return;
+  }
+  const d = symbol(p),
+    v = pose(p, frame);
+  field("Instance", p.name, (n) => {
+    if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
+      return note("Use a unique AS3 identifier.");
+    p.name = n;
+  });
+  field("X", v.x, (x) => move(p, x, v.y), "number");
+  field("Y", v.y, (y) => move(p, v.x, y), "number");
+  if (d.w) {
+    field(
+      "Width",
+      d.w,
+      (w) => {
+        d.w = Math.max(1, w);
+        if (d.kind === "circle") d.h = d.w;
+        updateArt(d);
+      },
+      "number",
+    );
+    if (d.kind !== "circle")
+      field(
+        "Height",
+        d.h,
+        (h) => {
+          d.h = Math.max(1, h);
+          updateArt(d);
+        },
+        "number",
+      );
+  }
+  if (d.field) field("Text", d.text, (t) => (d.text = t));
+  if (d.button) field("Caption", d.button, (t) => (d.button = t));
+  if (d.field || d.button) {
+    field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
+    field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");
+  }
+  if (d.fill)
+    field(
+      "Fill",
+      d.fill,
+      (c) => {
+        d.fill = c;
+        updateArt(d);
+      },
+      "color",
+    );
+  button(box, "Duplicate", () => place(p.symbol));
+  button(box, "Delete", () => {
+    checkpoint();
+    items.splice(selected, 1);
+    selected = -1;
+    refresh();
+  });
+}
+function place(id) {
+  checkpoint();
+  const name = "item" + crypto.randomUUID().slice(0, 6);
+  items.push({ name, symbol: id, x: 32, y: 32 });
+  selected = items.length - 1;
+  refresh();
+}
+function timeline() {
+  const rows = $("rows"),
+    sx = rows.scrollLeft,
+    sy = rows.scrollTop;
+  rows.replaceChildren();
+  for (let i = -1; i < items.length; i++) {
+    const row = document.createElement("div");
+    row.className = "track";
+    rows.append(row);
+    const p = items[i];
+    button(
+      row,
+      i < 0 ? "Scene 1" : p.name,
+      () => {
+        selected = i;
+        refresh();
+      },
+      selected === i,
+    );
+    for (let f = 1; f <= root.frames; f++) {
+      const mark =
+        i < 0
+          ? doc.actions[f]
+            ? "ƒ"
+            : f === 1 || f % 5 === 0
+              ? f
+              : ""
+          : p.keys?.[f]
+            ? "◆"
+            : f === 1
+              ? "●"
+              : "";
+      const cell = button(
+        row,
+        mark,
+        () => {
+          stop();
+          selected = i;
+          frame = f;
+          refresh();
+        },
+        frame === f,
+      );
+      cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
+      if (p) {
+        const v = pose(p, f);
+        if (!v.visible) cell.classList.add("blank");
+        if (v.tween || p.track) cell.classList.add("motion");
+      }
+    }
+  }
+  rows.scrollLeft = sx;
+  rows.scrollTop = sy;
+}
+function refresh() {
+  $("name").value = doc.name;
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
+  $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
+  $("frame").max = root.frames;
+  $("frame").value = frame;
+  $("label").value =
+    Object.keys(root.labels).find((n) => root.labels[n] === frame) ?? "";
+  $("library").replaceChildren();
+  for (const id of Object.keys(scene.symbols))
+    if (id !== scene.root) {
+      const item = button($("library"), scene.symbols[id].title ?? id, () =>
+        place(id),
+      );
+      item.title = "Place a linked instance";
+    }
+  inspect();
+  timeline();
+  paint();
+  localStorage.setItem(storage, JSON.stringify(doc));
+}
+$("frame").onchange = (e) => {
+  frame = Math.max(1, Math.min(root.frames, Math.round(+e.target.value)));
+  refresh();
+};
+$("label").onchange = (e) => {
+  checkpoint();
+  for (const name in root.labels)
+    if (root.labels[name] === frame) delete root.labels[name];
+  if (e.target.value) root.labels[e.target.value] = frame;
+  refresh();
+};
+function insert(mode) {
+  checkpoint();
+  if (mode === "extend") {
+    root.frames++;
+    for (const p of items)
+      if (p.keys) {
+        for (const f of Object.keys(p.keys).reverse())
+          if (+f > frame) {
+            p.keys[+f + 1] = p.keys[f];
+            delete p.keys[f];
+          }
+      }
+    for (const f of Object.keys(doc.actions).reverse())
+      if (+f > frame) {
+        doc.actions[+f + 1] = doc.actions[f];
+        delete doc.actions[f];
+      }
+    for (const n in root.labels) if (root.labels[n] > frame) root.labels[n]++;
+    frame++;
+  } else if (current()) {
+    const p = current(),
+      v = pose(p, frame);
+    if (mode === "convert") {
+      const id = "symbol" + crypto.randomUUID().slice(0, 6);
+      scene.symbols[id] = clone(symbol(p));
+      p.symbol = id;
+    } else {
+      p.keys ??= { 1: pose(p, 1) };
+      delete p.track;
+      p.keys[frame] = {
+        x: v.x,
+        y: v.y,
+        visible: mode !== "empty",
+        tween: mode === "tween",
+      };
+    }
+  }
+  refresh();
+}
+for (const id of ["extend", "key", "empty", "convert", "tween"])
+  $(id).onclick = () => insert(id);
+document.onkeydown = (e) => {
+  if (
+    $("work").hidden ||
+    document.querySelector("dialog[open]") ||
+    e.target.matches("input,textarea")
+  )
+    return;
+  const mode = { F5: "extend", F6: "key", F7: "empty", F8: "convert" }[e.key];
+  if (mode) {
+    e.preventDefault();
+    insert(mode);
+  }
+};
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  $("play").textContent = "▶ Play";
+}
+$("play").onclick = () => {
+  if (timer) {
+    stop();
+    refresh();
+    return;
+  }
+  $("play").textContent = "Ⅱ Pause";
+  timer = setInterval(() => {
+    frame = (frame % root.frames) + 1;
+    $("frame").value = frame;
+    paint();
+    document.querySelectorAll(".track").forEach((row) => {
+      row.querySelector("button+button.active")?.classList.remove("active");
+      row.children[frame].classList.add("active");
+    });
+  }, 1000 / scene.fps);
+};
+function point(e) {
+  const rect = $("surface").getBoundingClientRect(),
+    unit = $("snap").checked ? 8 : 1;
+  return {
+    x:
+      Math.round(((e.clientX - rect.left) * scene.width) / rect.width / unit) *
+      unit,
+    y:
+      Math.round(((e.clientY - rect.top) * scene.height) / rect.height / unit) *
+      unit,
+  };
+}
+$("surface").onpointerdown = (e) => {
+  stop();
+  const { x, y } = point(e);
+  if (tool === "select") {
+    selected = items.findLastIndex((p) => {
+      const b = bounds(p);
+      return (
+        b.visible && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+      );
+    });
+    refresh();
+    if (selected < 0) return;
+  }
+  $("surface").setPointerCapture(e.pointerId);
+  drag = { x, y };
+  if (tool === "select") drag.origin = pose(current(), frame);
+};
+function boxAt(e) {
+  const { x, y } = point(e);
+  const w = Math.max(8, Math.abs(x - drag.x)),
+    h = tool === "circle" ? w : Math.max(8, Math.abs(y - drag.y));
+  return {
+    x: Math.min(x, drag.x),
+    y: Math.min(y, drag.y),
+    w,
+    h,
+    visible: true,
+  };
+}
+$("surface").onpointermove = (e) => {
+  if (!drag) return;
+  if (tool === "select") {
+    const pos = point(e),
+      b = bounds(current());
+    highlight({ ...b, x: b.x + pos.x - drag.x, y: b.y + pos.y - drag.y });
+  } else highlight(boxAt(e));
+};
+$("surface").onpointerup = (e) => {
+  if (!drag) return;
+  checkpoint();
+  if (tool === "select") {
+    const { x, y } = point(e);
+    move(current(), drag.origin.x + x - drag.x, drag.origin.y + y - drag.y);
+  } else {
+    const { x, y, w, h } = boxAt(e),
+      id = tool + crypto.randomUUID().slice(0, 6);
+    const d = { kind: tool, w, h, frames: 1, fill: $("paint").value };
+    if (tool === "button") d.button = "Button";
+    if (tool === "output" || tool === "input") {
+      d.field = tool;
+      d.text = tool === "output" ? "Text" : "";
+      d.ink = "#16212c";
+      d.fill = "#ffffff";
+    }
+    updateArt(d);
+    scene.symbols[id] = d;
+    const p = { name: id, symbol: id, x, y };
+    if (frame > 1)
+      p.keys = {
+        1: { x, y, visible: false },
+        [frame]: { x, y, visible: true },
+      };
+    items.push(p);
+    selected = items.length - 1;
+    choose("select");
+  }
+  drag = null;
+  refresh();
+};
+function loadSource() {
+  $("script").value =
+    $("source").value === "main" ? doc.main : (doc.actions[frame] ?? "");
+}
+$("actions").onclick = () => {
+  stop();
+  $("source").options[0].text = "Frame " + frame;
+  loadSource();
+  $("code").showModal();
+};
+$("source").onchange = loadSource;
+$("apply").onclick = () => {
+  checkpoint();
+  if ($("source").value === "main") doc.main = $("script").value;
+  else if ($("script").value.trim()) doc.actions[frame] = $("script").value;
+  else delete doc.actions[frame];
+  $("code").close();
+  refresh();
+};
+document
+  .querySelectorAll("[data-close]")
+  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+const iframe = document.querySelector("iframe");
+$("movie").onclose = () => iframe.removeAttribute("srcdoc");
+async function compile(publish) {
+  stop();
+  $("error").textContent = "";
+  iframe.hidden = true;
+  $("result").textContent = "Compiling ActionScript…";
+  $("movie").showModal();
+  const response = await fetch("/compile", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(doc),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    $("result").textContent = "Build failed";
+    $("error").textContent = body;
+    return;
+  }
+  if (publish) {
+    download(body, ".html");
+    $("movie").close();
+    note("Standalone HTML exported.");
+    return;
+  }
+  $("result").textContent = "Test Movie";
+  iframe.hidden = false;
+  iframe.srcdoc = body;
+}
+$("test").onclick = () => compile(false);
+$("publish").onclick = () => compile(true);

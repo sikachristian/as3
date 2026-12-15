@@ -23,6 +23,7 @@ export async function checkStudio(map) {
     );
     const response = await post(form);
     assert.match(await response.text(), /data:text\/javascript;base64,/);
+    await (await import("./editor.js")).editor(origin, map);
   } finally {
     server.close();
   }
