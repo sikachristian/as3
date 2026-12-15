@@ -213,6 +213,44 @@ export async function nested(map) {
         redAt(102) > 30
       )
         throw Error("gradient transform");
+      const { draw } = await import("./player.js");
+      surface.clearRect(0, 0, 200, 80);
+      draw(surface, [
+        "stroke",
+        0,
+        0,
+        [
+          [10, 20],
+          [190, 20],
+        ],
+        20,
+        "red",
+        0,
+        "pressure",
+        [
+          [0.1, 0],
+          [1, 0],
+        ],
+      ]);
+      draw(surface, [
+        "stroke",
+        0,
+        0,
+        [
+          [30, 60],
+          [30, 60],
+        ],
+        16,
+        "blue",
+        0,
+        "brush",
+      ]);
+      if (
+        redAt(0) !== 0 ||
+        surface.getImageData(15, 26, 1, 1).data[3] ||
+        !surface.getImageData(180, 26, 1, 1).data[3]
+      )
+        throw Error("pressure stroke");
       const origin = new Point();
       const clip = new MovieClip();
       clip.graphics.beginFill(0);

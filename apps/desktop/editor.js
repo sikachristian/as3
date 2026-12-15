@@ -400,6 +400,9 @@ function updateArt(d) {
         d.points.map(([x, y]) => [x * d.w, y * d.h]),
         d.stroke,
         d.fill,
+        0,
+        d.profile,
+        d.samples,
       ],
     ];
   if (d.kind === "circle")
@@ -896,6 +899,19 @@ function inspect() {
         "number",
       );
   }
+  if (d.points) {
+    const choices = { "": "Uniform", taper: "Taper", brush: "Thin ends" };
+    if (d.samples)
+      Object.assign(choices, {
+        pressure: "Pen pressure",
+        tilt: "Pressure and tilt",
+      });
+    options("Width profile", d.profile ?? "", choices, (v) => {
+      d.profile = v;
+      delete d.pattern;
+      updateArt(d);
+    });
+  }
   if (d.points)
     field(
       "Stroke width",
@@ -1022,7 +1038,7 @@ function inspect() {
           "color",
         );
     }
-    if (d.points || d.outline)
+    if ((d.points && !d.profile) || d.outline)
       options(
         "Line style",
         d.pattern ?? "",
@@ -1580,6 +1596,8 @@ $("surface").onpointerdown = (e) => {
   drag = { x, y };
   if (tool === "pencil" || tool === "line") {
     drag.points = [[x, y]];
+    if (tool === "pencil" && e.pointerType === "pen")
+      drag.samples = [penSample(e)];
     $("sketch").setAttribute(
       "viewBox",
       [-offset("width"), -offset("height"), scene.width, scene.height].join(
@@ -1592,10 +1610,14 @@ $("surface").onpointerdown = (e) => {
   }
   if (tool === "select") drag.origin = pose(current(), frame);
 };
+function penSample(e) {
+  return [e.pressure, Math.min(1, Math.hypot(e.tiltX, e.tiltY) / 90)];
+}
 function extendStroke(e) {
   const { x, y } = point(e);
   if (tool === "line") drag.points.length = 1;
   drag.points.push([x, y]);
+  if (drag.samples) drag.samples.push(penSample(e));
 }
 function boxAt(e) {
   if (drag.points) {
@@ -1654,6 +1676,10 @@ $("surface").onpointerup = (e) => {
     const d = { kind: tool, w, h, frames: 1, fill: $("paint").value };
     if (drag.points) {
       d.stroke = 4;
+      if (drag.samples) {
+        d.profile = "pressure";
+        d.samples = drag.samples;
+      }
       d.points = drag.points.map(([a, b]) => [(a - x) / w, (b - y) / h]);
     }
     if (tool === "button") d.button = "Button";

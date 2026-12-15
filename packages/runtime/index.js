@@ -1088,8 +1088,63 @@ function linkDocument(link, timers) {
   });
 }
 
-export function draw(ctx, [kind, x, y, a, b, color, radius = 0], paint) {
+function inkStroke(ctx, points, width, profile, samples) {
+  let distance = 0;
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i],
+      prev = points[i - 1];
+    distance += Math.hypot(x - prev[0], y - prev[1]);
+    lengths.push(distance);
+  }
+  function radius(i, t) {
+    if (profile === "taper") return (width * (1 - 0.95 * t)) / 2;
+    if (profile === "brush")
+      return (width * (0.05 + 0.95 * Math.sin(t * Math.PI))) / 2;
+    const [strength, tilt] = samples[i];
+    return (
+      (width * Math.max(0.05, strength) * (profile === "tilt" ? 1 + tilt : 1)) /
+      2
+    );
+  }
+  ctx.beginPath();
+  for (let i = 1; i < points.length; i++) {
+    const [x, y] = points[i - 1],
+      [u, v] = points[i];
+    const length = lengths[i] - lengths[i - 1];
+    const count = Math.min(512, Math.max(1, Math.ceil(length / 3)));
+    for (let j = 0; j <= count; j++) {
+      const f = j / count,
+        t = (lengths[i - 1] + length * f) / (distance || 1);
+      const size = radius(i - 1, t) * (1 - f) + radius(i, t) * f;
+      const a = x + f * (u - x),
+        b = y + f * (v - y);
+      ctx.moveTo(a + size, b);
+      ctx.arc(a, b, size, 0, 2 * Math.PI);
+      if (j) {
+        const a0 = a - (u - x) / count,
+          b0 = b - (v - y) / count;
+        const angle = Math.atan2(v - y, u - x);
+        const dx = Math.sin(angle) * size,
+          dy = -Math.cos(angle) * size;
+        ctx.moveTo(a0 + dx, b0 + dy);
+        ctx.lineTo(a + dx, b + dy);
+        ctx.lineTo(a - dx, b - dy);
+        ctx.lineTo(a0 - dx, b0 - dy);
+        ctx.closePath();
+      }
+    }
+  }
+  ctx.fill();
+}
+export function draw(
+  ctx,
+  [kind, x, y, a, b, color, radius = 0, profile, samples],
+  paint,
+) {
   ctx.fillStyle = paint ?? color;
+  if (kind === "stroke" && profile)
+    return inkStroke(ctx, a, b, profile, samples);
   if (kind === "stroke") {
     ctx.beginPath();
     ctx.lineWidth = b;

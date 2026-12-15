@@ -337,7 +337,35 @@ export async function editor(origin, map) {
         .evaluate((b) => b.classList.contains("active")),
     );
     await page.keyboard.press("v");
+    await page.click('[data-tool="pencil"]');
+    const penBox = await page.locator("#surface").boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    for (const [type, x, force] of [
+      ["mousePressed", 80, 0.1],
+      ["mouseMoved", 125, 0.7],
+      ["mouseMoved", 160, 1],
+      ["mouseReleased", 160, 0],
+    ])
+      await cdp.send("Input.dispatchMouseEvent", {
+        type,
+        pointerType: "pen",
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        x: penBox.x + x,
+        y: penBox.y + 15,
+        force,
+        tiltX: 45,
+        tiltY: 20,
+      });
+    await cdp.detach();
+    const profile = page.getByLabel("Width profile");
+    assert.equal(await profile.inputValue(), "pressure");
+    await profile.selectOption("tilt");
+    await prop("Stroke width", 12);
     await draw("pencil", 460, 200, 100, 48);
+    await profile.selectOption("taper");
+    await profile.selectOption("brush");
+    await profile.selectOption("");
     await prop("Stroke width", 8);
     await page.getByLabel("Line style").selectOption("dot");
     await page.getByLabel("Paint style").selectOption("radial");

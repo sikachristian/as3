@@ -102,3 +102,7 @@ Open **Reach** from Animation Labs and choose Test Movie. Drag the gold wrist to
 Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. The graph shows progress over time. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
 
 In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call startDrag(). Pass true to align its registration point with the pointer, or false to retain the grab offset. An optional flash.geom.Rectangle constrains position in parent coordinates. Listen for MouseEvent.MOUSE_UP on the stage and call stopDrag(). Pointer tracking is limited to the player.
+
+### Variable-width strokes
+
+Draw with Pencil using a stylus to record pressure and tilt samples. After release, choose Pressure and tilt to widen the brush as the pen leans. Width profile also offers Taper and Thin ends for mouse-drawn paths. Switch to Uniform for dashed or dotted lines. The live sketch is a centerline. The finished profile appears on release.
