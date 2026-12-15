@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { MovieClip } from "../packages/runtime/index.js";
+import { MovieClip, Event, MouseEvent } from "../packages/runtime/index.js";
 export function movieclip() {
   const parent = new MovieClip(),
     a = new MovieClip(),
@@ -28,6 +28,48 @@ export function movieclip() {
   a.addChild(b);
   assert.equal(parent.numChildren, 2);
   assert(parent.contains(b));
+  const seen = [];
+  const handler = (e) => {
+    assert.equal(e.target, b);
+    seen.push([e.currentTarget.name, e.eventPhase]);
+    e.preventDefault();
+  };
+  parent.addEventListener("tap", handler, true);
+  assert(b.willTrigger("tap"));
+  assert(!b.hasEventListener("tap"));
+  assert(!b.willTrigger("other"));
+  a.addEventListener("tap", handler, true);
+  b.addEventListener("tap", handler);
+  b.addEventListener("tap", handler);
+  b.addEventListener("tap", () => seen.push("first"), false, 2);
+  parent.addEventListener("tap", handler);
+  a.addEventListener("tap", handler);
+  const tap = new Event("tap", true, true);
+  assert.equal(b.dispatchEvent(tap), false);
+  assert(tap.isDefaultPrevented());
+  assert.deepEqual(seen, [
+    ["", 1],
+    ["first", 1],
+    "first",
+    ["second", 2],
+    ["first", 3],
+    ["", 3],
+  ]);
+  seen.length = 0;
+  parent.removeEventListener("tap", handler, true);
+  a.addEventListener("tap", (e) => e.stopPropagation(), true);
+  assert(!b.dispatchEvent(tap));
+  assert.deepEqual(seen, [["first", 1]]);
+  const click = new MouseEvent("click");
+  b.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  });
+  b.addEventListener("click", () => assert.fail());
+  assert(b.dispatchEvent(click));
+  assert(b.dispatchEvent(click));
+  assert(b.dispatchEvent(new Event("local")));
+
   assert.equal(b.parent, a);
   assert.equal(b.root, parent);
   assert.throws(() => b.addChild(parent), /cycle/);

@@ -220,10 +220,7 @@ export async function exercise(coverage) {
           scene.symbols.station.children[0].name = "stop";
           await fails(() => make({ scene }), /Reserved/);
           await fails(() => r.gotoAndPlay("bad"), /Unknown frame/);
-          await fails(
-            () => r.addEventListener("missing", () => {}),
-            /Unsupported event/,
-          );
+          if (r.hasEventListener("missing")) throw Error("unexpected listener");
           r.removeEventListener("click", () => {});
           const handler = () => {
             throw Error("removed listener");

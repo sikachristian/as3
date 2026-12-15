@@ -1,4 +1,5 @@
 package flash.display {
+    import flash.events.Event;
     public class MovieClip {
         public var x:Number;
         public var y:Number;
@@ -37,7 +38,10 @@ package flash.display {
         public function play():void { throw "native"; }
         public function gotoAndPlay(frame:Object):void { throw "native"; }
         public function gotoAndStop(frame:Object):void { throw "native"; }
-        public function addEventListener(type:String, listener:Function):void { throw "native"; }
-        public function removeEventListener(type:String, listener:Function):void { throw "native"; }
+        public function dispatchEvent(event:Event):Boolean { throw "native"; }
+        public function hasEventListener(type:String):Boolean { throw "native"; }
+        public function willTrigger(type:String):Boolean { throw "native"; }
+        public function addEventListener(type:String, listener:Function, useCapture:Boolean=false, priority:int=0):void { throw "native"; }
+        public function removeEventListener(type:String, listener:Function, useCapture:Boolean=false):void { throw "native"; }
     }
 }

@@ -1,4 +1,37 @@
+export declare class Event {
+  static readonly ENTER_FRAME: string;
+  static readonly EXIT_FRAME: string;
+  constructor(type: string, bubbles?: boolean, cancelable?: boolean);
+  readonly type: string;
+  readonly bubbles: boolean;
+  readonly cancelable: boolean;
+  readonly target: Clip | undefined;
+  readonly currentTarget: Clip | undefined;
+  readonly eventPhase: number | undefined;
+  clone(): Event;
+  stopPropagation(): void;
+  stopImmediatePropagation(): void;
+  preventDefault(): void;
+  isDefaultPrevented(): boolean;
+}
+export declare class MouseEvent extends Event {
+  static readonly CLICK: string;
+}
 export interface Clip {
+  addEventListener(
+    type: string,
+    fn: (event: Event) => void,
+    capture?: boolean,
+    priority?: number,
+  ): void;
+  removeEventListener(
+    type: string,
+    fn: (event: Event) => void,
+    capture?: boolean,
+  ): void;
+  hasEventListener(type: string): boolean;
+  willTrigger(type: string): boolean;
+  dispatchEvent(event: Event): boolean;
   readonly parent: Clip | null;
   readonly root: Clip;
   readonly numChildren: number;
@@ -51,4 +84,4 @@ export function createPlayer(options: {
   project: { scene: object; link: Function };
   autoplay?: boolean;
 }): Promise<Player>;
-export declare const MovieClip: {new(): Clip};
+export declare const MovieClip: { new (): Clip };

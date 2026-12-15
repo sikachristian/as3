@@ -136,18 +136,62 @@ Object.assign(MovieClip.prototype, {
     if (this.currentFrame > 1) this.enter(this.currentFrame - 1);
   },
 });
-MovieClip.prototype.addEventListener = function (type, fn) {
-  if (!["click", "enterFrame"].includes(type))
-    throw Error("Unsupported event " + type);
-  if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-  this.listeners.get(type).add(fn);
+MovieClip.prototype.addEventListener = function (
+  type,
+  fn,
+  capture = false,
+  priority = 0,
+) {
+  if (!this.listeners.has(type)) this.listeners.set(type, []);
+  const list = this.listeners.get(type);
+  if (!list.some((e) => e.fn === fn && e.capture === capture)) {
+    list.push({ fn, capture, priority });
+    list.sort((a, b) => b.priority - a.priority);
+  }
 };
-MovieClip.prototype.removeEventListener = function (type, fn) {
-  this.listeners.get(type)?.delete(fn);
+MovieClip.prototype.removeEventListener = function (type, fn, capture = false) {
+  const list = this.listeners.get(type);
+  if (list)
+    this.listeners.set(
+      type,
+      list.filter((e) => e.fn !== fn || e.capture !== capture),
+    );
 };
-MovieClip.prototype.dispatch = function (event) {
-  const list = this.listeners.get(event.type);
-  if (list) for (const fn of [...list]) if (list.has(fn)) fn(event);
+MovieClip.prototype.hasEventListener = function (type) {
+  return !!this.listeners.get(type)?.length;
+};
+MovieClip.prototype.willTrigger = function (type) {
+  for (let n = this; n; n = n.parent) if (n.hasEventListener(type)) return true;
+  return false;
+};
+MovieClip.prototype.dispatch = MovieClip.prototype.dispatchEvent = function (
+  event,
+) {
+  if (event.target) event = event.clone();
+  event.target = this;
+  const path = [];
+  if (event.bubbles) for (let n = this.parent; n; n = n.parent) path.push(n);
+  function fire(node, phase) {
+    const list = node.listeners.get(event.type);
+    if (!list) return;
+    event.currentTarget = node;
+    event.eventPhase = phase;
+    for (const listener of [...list]) {
+      if (
+        listener.capture === (phase === 1) &&
+        node.listeners.get(event.type).includes(listener)
+      )
+        listener.fn.call(node, event);
+      if (event.immediate) break;
+    }
+  }
+  for (let i = path.length - 1; i >= 0 && !event.stopped; i--) fire(path[i], 1);
+  if (!event.stopped) fire(this, 2);
+  for (const node of path) {
+    if (event.stopped) break;
+    fire(node, 3);
+  }
+  return !event.defaultPrevented;
 };
 MovieClip.prototype.stop = function () {
   this.playing = false;
@@ -163,14 +207,37 @@ MovieClip.prototype.gotoAndStop = function (frame) {
   this.stop();
   this.enter(frame);
 };
-function Event(type) {
-  this.type = type;
+export class Event {
+  static ENTER_FRAME = "enterFrame";
+  static EXIT_FRAME = "exitFrame";
+  constructor(type, bubbles = false, cancelable = false) {
+    this.type = type;
+    this.bubbles = bubbles;
+    this.cancelable = cancelable;
+    this.defaultPrevented = false;
+  }
+  clone() {
+    return new this.constructor(this.type, this.bubbles, this.cancelable);
+  }
+  stopPropagation() {
+    this.stopped = true;
+  }
+  stopImmediatePropagation() {
+    this.stopped = this.immediate = true;
+  }
+  preventDefault() {
+    if (this.cancelable) this.defaultPrevented = true;
+  }
+  isDefaultPrevented() {
+    return this.defaultPrevented;
+  }
 }
-Event.ENTER_FRAME = "enterFrame";
-class MouseEvent extends Event {
+export class MouseEvent extends Event {
   static CLICK = "click";
+  constructor(type, bubbles = true, cancelable = false) {
+    super(type, bubbles, cancelable);
+  }
 }
-
 function linkDocument(link) {
   const bound = new WeakMap();
   const Language = {
@@ -481,6 +548,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
     for (const c of active)
       if (c.isPlaying && c.root === root)
         c.enter((c.currentFrame % c.totalFrames) + 1);
+    for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }
   function loop(now) {
     elapsed += now - last;
