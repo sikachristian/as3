@@ -1697,6 +1697,62 @@ dialog .closeWindow,
     background: #585858;
   }
 }
+
+/* Rulers use the stage viewport. Scrolling moves the zero and guides only. */
+.desk { position:relative; }
+#rulerOverlay {
+  grid-area: 2 / 1 / 3 / 2;
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  overflow: hidden;
+  touch-action: none;
+}
+#rulerOverlay canvas {
+  position: absolute;
+  background: var(--panel);
+  touch-action: none;
+  pointer-events: auto;
+}
+#topRuler { top: 0; left: 20px; cursor: ns-resize; }
+#leftRuler { left: 0; top: 20px; cursor: ew-resize; }
+#rulerUnit {
+  position: absolute;
+  background: var(--panel);
+  text-align: center;
+  width: 20px;
+  line-height: 20px;
+  font-size: 10px;
+  color: var(--fg);
+}
+#rulerLines > div {
+  position: absolute;
+  top: -3px;
+  height: 7px;
+  background: linear-gradient(var(--guide-color), var(--guide-color)) no-repeat center / 100% 1px;
+}
+#work:has([data-tool="select"].active) #rulerLines:not(.locked) > div {
+  pointer-events: auto;
+  touch-action: none;
+}
+#rulerLines [data-axis="x"] { cursor: ew-resize; }
+#rulerLines [data-axis="y"] { cursor: ns-resize; }
+#rulerOverlay.dragging #rulerLines > div:last-child {
+  --guide-color: #ffb65f;
+}
+.guideOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.guideOptions label { display: flex; gap: 6px; align-items: center; }
+#rulerForm .guideOptions :is(select, input:not([type="checkbox"])) { width: 50%; margin-left:auto; }
+#rulerForm .dialogActions { flex-wrap: wrap; }
+#mat:has(+ #rulerOverlay #topRuler:not([hidden])) { padding: 20px; }
+#rulerForm small { font: inherit; font-size: 12px; line-height: 1.45; color: var(--muted); }
+#rulerForm .guideOptions select[name="accuracy"] { width: 42%; }
+
 /* Canvas commands and timeline playhead */
 #mat {
   overflow: auto;

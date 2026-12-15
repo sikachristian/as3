@@ -140,7 +140,7 @@
         <button id="ask">✦ AS3 Assistant</button
         ><button id="actions">ƒx　Actions</button
         ><button id="test">▷　Test Movie</button
-        ><button id="exportMp4" title="Export MP4 · Right-click for frame range and QuickTime">Export MP4</button
+        ><button id="exportMp4" title="Export MP4 · Right-click for range, QuickTime or WAV">Export MP4</button
         ><button id="publish" class="primary">Publish ↗</button>
       </header>
       <nav aria-label="Stage tools">
@@ -192,8 +192,9 @@
           <div id="crumbs"></div>
           <div class="space"></div>
           <label><input id="bones" type="checkbox" checked /> Pose</label>
-          <label><input id="snap" type="checkbox" checked /> Snap 8</label
+          <label><input id="snap" type="checkbox" checked /> Snap <span id="snapSize">8</span></label
           ><label><input id="grid" type="checkbox" checked /> Grid</label
+          ><button id="rulerOptions" title="Rulers, guides and grid settings">Rulers</button
           ><button id="onion">Onion skin</button
           ><select id="onionSize" aria-label="Onion range">
             <option value="1">±1</option>
@@ -242,6 +243,12 @@
               </svg>
             </div>
           </div>
+        </div>
+        <div id="rulerOverlay">
+          <div id="rulerLines"></div>
+          <canvas id="topRuler" aria-label="Horizontal ruler" hidden></canvas>
+          <canvas id="leftRuler" aria-label="Vertical ruler" hidden></canvas>
+          <span id="rulerUnit" hidden></span>
         </div>
         <footer>
           <span id="selectionInfo"></span><span id="note" role="status"></span
@@ -480,6 +487,36 @@
         </div>
       </form>
     </dialog>
+    <dialog id="rulerDialog" class="taskWindow" aria-label="Rulers and guides">
+      <form method="dialog" id="rulerForm">
+        <div class="bar"><b>Rulers and guides</b><button type="button" data-close class="closeWindow" aria-label="Close rulers"></button></div>
+        <div class="guideOptions">
+          <label><input name="rulers" type="checkbox" /> Show rulers</label>
+          <label>Ruler units<select name="units">
+            <option value="px">Pixels</option><option value="in">Inches</option>
+            <option value="cm">Centimeters</option><option value="mm">Millimeters</option>
+            <option value="pt">Points</option><option value="pc">Picas</option>
+          </select></label>
+          <label><input name="grid" type="checkbox" /> Show grid</label>
+          <label><input name="snap" type="checkbox" /> Snap to grid</label>
+          <label>Grid X (px)<input name="gridX" type="number" min="1" max="4096" required /></label>
+          <label>Grid Y (px)<input name="gridY" type="number" min="1" max="4096" required /></label>
+          <label><input name="visible" type="checkbox" /> Show guides</label>
+          <label><input name="lock" type="checkbox" /> Lock guides</label>
+          <label><input name="magnet" type="checkbox" /> Snap to guides</label>
+          <label>Guide color<input type="color" name="color" /></label>
+          <label>Snap accuracy<select name="accuracy">
+            <option value="2">2 px</option><option value="5">5 px</option><option value="10">10 px</option>
+          </select></label>
+        </div>
+        <small>Drag from a ruler to place a guide. With Select, drag it back to a ruler to remove it. Guides snap to a visible grid when snapping is enabled.</small>
+        <div class="dialogActions">
+          <button type="button" id="clearRulers">Clear guides</button>
+          <button type="button" data-close>Cancel</button>
+          <button class="primary" id="applyRulers">Apply</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="rangeDialog" class="taskWindow" aria-label="Transform frames">
       <form id="rangeTransform">
         <div class="bar"><b>Transform frames</b><button type="button" data-close aria-label="Close">×</button></div>
@@ -707,13 +744,14 @@
         <button id="saveMarkers" class="primary">Apply markers</button>
       </div>
     </dialog>
-    <dialog id="movieOptions" class="taskWindow" aria-label="Video export options">
+    <dialog id="movieOptions" class="taskWindow" aria-label="Video and audio export options">
       <form id="movieForm">
-        <div class="bar"><b>Video export</b><button type="button" data-close aria-label="Close">×</button></div>
+        <div class="bar"><b>Video and audio export</b><button type="button" data-close aria-label="Close">×</button></div>
         <label>Format
           <select id="movieFormat">
             <option value="mp4">MP4 · H.264</option>
             <option value="mov">QuickTime · PNG with alpha</option>
+            <option value="wav">WAV · Stereo PCM</option>
           </select>
         </label>
         <label>Export from frame <input id="movieFirst" type="number" min="1" required /></label>

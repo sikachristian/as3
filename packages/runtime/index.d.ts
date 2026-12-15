@@ -465,6 +465,7 @@ export interface Keyframe extends Partial<Transform>, JointPose, Shears {
   split?: boolean;
   visible?: boolean;
   tween?: boolean;
+  rove?: boolean;
   ease?: Easing;
   curves?: Partial<Record<Channel, Easing | "">>;
   bendX?: number;
@@ -504,10 +505,15 @@ export interface Placement extends Partial<Transform>, JointPose, Shears {
   motionGuide?: string;
   orientPath?: boolean;
   reversePath?: boolean;
+  followWidth?: boolean;
+  followColor?: boolean;
+  guideWidths?: [number, number][];
+  guideColors?: [number, number, number, number, number][];
   player?: { skin: "light" | "dark" | "hidden"; start: "once" | "paused" | "loop" };
   videoTrim?: [number, number];
   videoCues?: { frame: number; name: string; parameters: Record<string, unknown> }[];
   rovingPath?: boolean;
+  rovingSpans?: { first: number; last: number; path: [number, number, number][] }[];
   motionPath?: [number, number, number][];
   hidden?: boolean;
   locked?: boolean;

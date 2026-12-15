@@ -2914,6 +2914,15 @@ export function easeAt(mode, t) {
 }
 // Link the entire keyed span to an arc-length table baked by the editor.
 // No guide artwork has to be published with the movie.
+function guideSample(table, t) {
+  // Equal offsets make hard stops. Use the last color at the boundary.
+  let i = 0;
+  while (i + 1 < table.length && table[i + 1][0] <= t) i++;
+  const [start, ...values] = table[i];
+  if (!table[i + 1] || t <= start) return values;
+  const [end, ...next] = table[i + 1];
+  return values.map((v, j) => v + (next[j] - v) * ((t - start) / (end - start)));
+}
 function guidePose(v, p, frames, f) {
   if (frames.length < 2 || f < frames[0]) return;
   const first = frames[0],
@@ -2923,8 +2932,18 @@ function guidePose(v, p, frames, f) {
     Math.min(1, (f - first) / (end - first)),
   );
   const path = p.motionPath;
-  const distance =
-    Math.max(0, Math.min(1, p.reversePath ? 1 - t : t)) * path.at(-1)[2];
+  const progress = Math.max(0, Math.min(1, p.reversePath ? 1 - t : t));
+  const distance = progress * path.at(-1)[2];
+  if (p.guideWidths) {
+    const [scale] = guideSample(p.guideWidths, progress);
+    v.scaleX *= scale;
+    v.scaleY *= scale;
+  }
+  if (p.guideColors) {
+    const [r, g, b, opacity] = guideSample(p.guideColors, progress);
+    v.colorEffect = { mode: "advanced", values: [0, 0, 0, 100, r, g, b, 0] };
+    v.alpha *= opacity;
+  }
   let lo = 1,
     hi = path.length - 1;
   while (lo < hi) {
@@ -3113,7 +3132,12 @@ export function pose(p, f) {
           value.shape = tweenShape(from, keys[b].shape, u);
       }
     }
-    if (p.motionPath) guidePose(value, p, frames, f);
+    const span = p.rovingSpans?.find(({ first, last }) => first <= f && f <= last);
+    if (span) {
+      guidePose(value, {
+        motionPath: span.path, rovingPath: true, orientPath: p.orientPath,
+      }, [span.first, span.last], f);
+    } else if (p.motionPath) guidePose(value, p, frames, f);
     else if (p.orientPath && a) {
       // Sample the same eased property curves as playback. At the endpoint
       // use the incoming tangent so the held final frame keeps its heading.
@@ -4413,16 +4437,128 @@ export async function createPlayer({
         .join(" ") || "none"
     );
   }
+  function relief(fx) {
+    return ["bevel", "gradientBevel", "gradientGlow"].includes(fx.type);
+  }
+  function displacement(fx, scale) {
+    const angle = (fx.angle * Math.PI) / 180;
+    return [
+      Math.round(fx.distance * scale * Math.cos(angle)),
+      Math.round(fx.distance * scale * Math.sin(angle)),
+    ];
+  }
   function effectStyle(fx, scale) {
     if (fx.type === "color")
       return `brightness(${fx.brightness}%) contrast(${fx.contrast}%) saturate(${fx.saturation}%) hue-rotate(${fx.hue}deg)`;
     const radius = fx.radius * scale + "px";
     if (fx.type === "blur") return "blur(" + radius + ")";
+    // Live DOM form controls retain native interaction. Approximate their
+    // relief with CSS shadows, using the actual ramp colors.
+    if (relief(fx)) {
+      const [x, y] = displacement(fx, scale);
+      const shadow = (s, sign) =>
+        `drop-shadow(${x * sign}px ${y * sign}px ${radius} ${s.color}${Math.round(
+          s.alpha * 255,
+        )
+          .toString(16)
+          .padStart(2, "0")})`;
+      if (fx.type === "gradientGlow") return shadow(fx.gradientStops[1], 1);
+      return (
+        shadow(fx.gradientStops[0], 1) +
+        " " +
+        shadow(fx.gradientStops.at(-1), -1)
+      );
+    }
     const offset =
       fx.type === "glow"
         ? "0px 0px"
         : fx.x * scale + "px " + fx.y * scale + "px";
     return `drop-shadow(${offset} ${radius} ${fx.color})`;
+  }
+  function pass(src, out, lines, length, stride, step, size, channels) {
+    const divisor = 2 * size + 1;
+    for (let line = 0; line < lines; line++)
+      for (let c = 0; c < channels; c++) {
+        const base = line * stride + c;
+        let sum = 0;
+        for (let i = 0; i <= Math.min(size, length - 1); i++)
+          sum += src[base + i * step];
+        for (let i = 0; i < length; i++) {
+          out[base + i * step] = sum / divisor;
+          if (i >= size) sum -= src[base + (i - size) * step];
+          if (i + size + 1 < length) sum += src[base + (i + size + 1) * step];
+        }
+      }
+  }
+  // A signed difference between opposing samples of the softened alpha
+  // mask gives the two bevel faces. A glow uses the one-sided silhouette.
+  function shadeRelief(fx, d, w, h, radius) {
+    const mask = new Uint8ClampedArray(w * h);
+    const temp = new Uint8ClampedArray(mask.length);
+    for (let i = 0; i < mask.length; i++) mask[i] = d[4 * i + 3];
+    const size = Math.round(radius);
+    for (let k = 0; k < Math.min(3, Number(fx.quality)); k++) {
+      pass(mask, temp, h, w, w, 1, size, 1);
+      pass(temp, mask, w, h, 1, w, size, 1);
+    }
+    const [dx, dy] = displacement(fx, devicePixelRatio);
+    const sample = (x, y) =>
+      x >= 0 && y >= 0 && x < w && y < h ? mask[y * w + x] : 0;
+    const ramp = new OffscreenCanvas(511, 1).getContext("2d");
+    const paint = ramp.createLinearGradient(0.5, 0, 510.5, 0);
+    for (const stop of fx.gradientStops)
+      paint.addColorStop(
+        stop.offset,
+        stop.color +
+          Math.round(stop.alpha * 255)
+            .toString(16)
+            .padStart(2, "0"),
+      );
+    ramp.fillStyle = paint;
+    ramp.fillRect(0, 0, 511, 1);
+    const colors = ramp.getImageData(0, 0, 511, 1).data;
+    const glow = fx.type === "gradientGlow";
+    const intensity = fx.strength / 100;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = 4 * (y * w + x);
+        const a = d[i + 3] / 255;
+        const inside = a > 0;
+        if (
+          (inside && fx.region === "outer") ||
+          (!inside && fx.region === "inner")
+        ) {
+          if (fx.knockout) d[i + 3] = 0;
+          continue;
+        }
+        const back = sample(x - dx, y - dy);
+        const value = glow
+          ? inside
+            ? 255 - back
+            : back
+          : sample(x + dx, y + dy) - back;
+        const amount = Math.abs(value) / 255;
+        const stop =
+          4 *
+          (glow
+            ? 2 * value
+            : fx.type === "bevel"
+              ? value > 0
+                ? 510
+                : 0
+              : 255 + value);
+        const alpha = Math.min(
+          1,
+          (intensity * amount * colors[stop + 3]) / 255,
+        );
+        const layer = inside ? alpha * a : alpha;
+        const base = fx.knockout ? 0 : a * (1 - alpha);
+        const total = base + layer;
+        if (total)
+          for (let c = 0; c < 3; c++)
+            d[i + c] = (base * d[i + c] + layer * colors[stop + c]) / total;
+        d[i + 3] = total * 255;
+      }
   }
   // WebKit can accept an expando named filter without filtering the canvas.
   // Compose the isolated layer before applying its blend mode to the parent.
@@ -4449,7 +4585,8 @@ export async function createPlayer({
       }
       const pixels = context.getImageData(0, 0, w, h),
         d = pixels.data;
-      if (fx.type === "color") {
+      if (relief(fx)) shadeRelief(fx, d, w, h, radius);
+      else if (fx.type === "color") {
         const brightness = fx.brightness / 100,
           contrast = fx.contrast / 100,
           sat = fx.saturation / 100,
@@ -4479,29 +4616,13 @@ export async function createPlayer({
       } else {
         // Three separable box passes approximate a Gaussian. Premultiply to
         // keep transparent pixels from darkening colored edges.
-        const size = Math.round(radius),
-          divisor = 2 * size + 1;
+        const size = Math.round(radius);
         const temp = new Uint8ClampedArray(d.length);
         for (let i = 0; i < d.length; i += 4)
           for (let c = 0; c < 3; c++) d[i + c] *= d[i + 3] / 255;
-        function pass(src, out, lines, length, stride, step) {
-          for (let line = 0; line < lines; line++)
-            for (let c = 0; c < 4; c++) {
-              const base = line * stride + c;
-              let sum = 0;
-              for (let i = 0; i <= Math.min(size, length - 1); i++)
-                sum += src[base + i * step];
-              for (let i = 0; i < length; i++) {
-                out[base + i * step] = sum / divisor;
-                if (i >= size) sum -= src[base + (i - size) * step];
-                if (i + size + 1 < length)
-                  sum += src[base + (i + size + 1) * step];
-              }
-            }
-        }
         for (let k = 0; k < 3; k++) {
-          pass(d, temp, h, w, w * 4, 4);
-          pass(temp, d, w, h, 4, w * 4);
+          pass(d, temp, h, w, w * 4, 4, size, 4);
+          pass(temp, d, w, h, 4, w * 4, size, 4);
         }
         for (let i = 0; i < d.length; i += 4)
           if (d[i + 3]) for (let c = 0; c < 3; c++) d[i + c] *= 255 / d[i + 3];
@@ -4549,7 +4670,7 @@ export async function createPlayer({
         target.putImageData(pixels,0,0);
       }
       if (fx) {
-        if ("filter" in output)
+        if ("filter" in output && ![fx].flat().some(relief))
           output.filter = filterChain(fx, devicePixelRatio);
         else softwareFilters(target, fx);
       }

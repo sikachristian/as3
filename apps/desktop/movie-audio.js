@@ -1,6 +1,7 @@
 import { connectCue, cueTracks, publishedCues } from "./player.js";
 
 const rate = 44100;
+const pcmLimit = 128 * 1024 * 1024;
 
 // Each independently placed MovieClip advances on every global tick, even
 // when its parent wraps. A synchronized Graphic can contain such a clip,
@@ -134,7 +135,7 @@ export async function mixTimeline(
   exporting = false,
 ) {
   const length = Math.round((count * rate) / scene.fps);
-  if (length * 4 > 128 * 1024 * 1024)
+  if (length * 4 > pcmLimit)
     throw Error("MP4 audio exceeds the 128 MiB PCM limit.");
   const list = voices(scene, skip + count, exporting);
   if (!list.length) return null;
@@ -192,4 +193,30 @@ export async function movieAudio(
     }
   }
   return audible ? pcm : new Uint8Array();
+}
+
+// WAV is a standalone audio file, so preserve the duration even for a
+// completely silent range. Video exports may omit a silent track instead.
+export async function timelineWav(scene, first, count) {
+  const length = Math.round((count * rate) / scene.fps) * 4;
+  if (length > pcmLimit)
+    throw Error("Reduce the WAV range to fit the 128 MiB PCM limit.");
+  const pcm = await movieAudio(scene, first, count);
+  const header = new DataView(new ArrayBuffer(44));
+  header.setUint32(0, 0x52494646); // RIFF
+  header.setUint32(4, length + 36, true);
+  header.setUint32(8, 0x57415645); // WAVE
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true); // integer PCM
+  header.setUint16(22, 2, true);
+  header.setUint32(24, rate, true);
+  header.setUint32(28, rate * 4, true);
+  header.setUint16(32, 4, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(36, 0x64617461); // data
+  header.setUint32(40, length, true);
+  return new Blob([header, pcm.length ? pcm : new Uint8Array(length)], {
+    type: "audio/wav",
+  });
 }

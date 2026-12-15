@@ -346,7 +346,7 @@ const groups = [
   ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
   ["Playback", /playback|pick frame|first frame|poses|video in|video out|reset video trim|source range/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
-  ["Export", /SVG|PNG|Sprite sheet|CreateJS|WebM|MP4|Video export|SWF|XFL|FLA|publish hidden/i],
+  ["Export", /SVG|PNG|Sprite sheet|CreateJS|WebM|MP4|Export WAV|Video export|SWF|XFL|FLA|publish hidden/i],
   [
     "Accessibility",
     /^(Screen reader|Accessible name|Description|Keyboard focus|Tab children|Tab index)$/,

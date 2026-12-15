@@ -113,6 +113,7 @@ The player supports nested timelines, named children, library class instances, t
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | [MP4](apps/desktop/README.md#mp4-video) | H.264 video with optional AAC stereo sound from the main timeline and nested MovieClips. Requires local FFmpeg. |
 | QuickTime MOV | Lossless PNG frames with alpha and optional stereo PCM. Right-click Export MP4 for range and duration controls. |
+| WAV | Export the timeline or a frame range as 16-bit stereo PCM at 44.1 kHz. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |

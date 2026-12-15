@@ -175,7 +175,7 @@ Open **Reach** from Animation Labs and choose Test Movie. Drag the gold wrist to
 
 ### Motion paths
 
-Choose **Edit motion path** on a tweened layer to drag its endpoints and bends directly on the stage. Shift-drag to move the entire path. Use **Always show motion paths** to compare layers. **Copy stroke as motion path** takes an open stroke from the stage. Choose the target tween and use **Paste motion path**. Orient the instance to the tangent, reverse the path or restore its keyed positions. **Rove motion keys** redistributes travel over the entire path by arc length. Individual keyframes cannot be marked as roving independently.
+Choose **Edit motion path** on a tweened layer to drag its endpoints and bends directly on the stage. Shift-drag to move the entire path. Use **Always show motion paths** to compare layers. **Copy stroke as motion path** takes an open stroke from the stage. Choose the target tween and use **Paste motion path**. Orient the instance to the tangent, reverse the path or restore its keyed positions. **Rove motion keys** redistributes travel over the entire path by arc length. For individual waypoints, use **Rove position key** between two tweened spans.
 
 ### Motion curves
 
@@ -510,3 +510,21 @@ Select a child rig, choose **Branch parent**, then choose a shoulder, elbow, wri
 Select an instance and press **Q** for Free transform. Drag a handle to scale, rotate or skew, or move the transform point to change the pivot. Use the Transform inspector for exact values. Use the dedicated motion path and bone controls for guided and rigged layers.
 
 For a static closed shape with a solid fill, **Distort** moves the four corners. **Envelope** adds eight curve handles. Escape cancels a drag. **Reset envelope** restores the source contour. Studio saves the controls and renders the result as sampled vector outlines. Open paths, gradients, bitmap fills, traced artwork, erased shapes and compound styles are excluded.
+
+## Rulers and alignment guides
+
+Choose **Rulers** beside Grid. Pick a unit and set horizontal and vertical grid spacing separately. Drag out from either ruler and use Select to move a guide. Drag it back onto a ruler to remove it. **Clear guides** affects the active timeline. Document settings control visibility, locking, guide color, snapping and a tolerance of 2, 5 or 10 screen pixels. A nearby guide takes priority over the grid. Numeric inspector fields stay in pixels. Freehand strokes and some transforms bypass point snapping.
+
+## Motion guides and roving
+
+Draw a stroke, mark its layer as a guide and select it under **Motion guide** on the animated layer. **Follow guide width** multiplies both scale axes by the stroke's custom width relative to its base width. **Follow guide color** tints the instance with the solid color or the gradient stops along the path. Stop opacity multiplies the instance opacity. Reverse path reverses both effects. Remove the guide assignment to return to keyed values.
+
+On a position key between two tweened spans, toggle **Rove position key**. Consecutive roving keys keep their positions as waypoints while travel is spread by distance between the surrounding fixed keys. The frame numbers of rotation, scale and opacity edits stay fixed. Pasted motion paths and linked guides take precedence.
+
+## Bevel and gradient effects
+
+Choose **Bevel**, **Gradient glow** or **Gradient bevel** in the filter list. Adjust direction, distance, softness, strength, quality and region. Knockout hides the source. The Canvas renderer uses the artwork's alpha mask. HTML form controls use approximate shadows. SVG export omits these filters.
+
+## Export timeline sound
+
+Choose **Export WAV…** in Export or open Video export options. Choose a first frame and frame count to save a 44.1 kHz, 16-bit stereo PCM file. Independent MovieClips continue across main timeline loops. A silent range produces silence of the requested length. The mix excludes scripts and interactive button sounds. The maximum is 2,000 frames and 128 MiB of PCM data.

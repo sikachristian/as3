@@ -136,9 +136,15 @@ export async function checkBoneTool(page, upload, click, download) {
   await click("undo");
   assert.deepEqual(children(await save()), children(original));
   await click("redo");
-  await gesture([166, 78], side);
-  await gesture(bend, wrist, "cancel");
-  await gesture(bend, wrist);
+  // Hit the already attached artwork, safely outside the joint stroke
+  // even when the platform rounds mouse positions to whole CSS pixels.
+  await gesture([157, 78], side);
+  assert.match(await page.innerText("#note"), /Start on unlocked/);
+  const elbow = await coord("arm bend");
+  await gesture(elbow, wrist, "cancel");
+  assert.equal(await field("arm wrist").count(), 0);
+  await gesture(elbow, wrist);
+  assert.equal(await field("arm wrist").count(), 1, await page.innerText("#note"));
   near(await coord("arm wrist"), wrist);
   assert.equal(children(await save())[0].ik.hand, "hand");
   await click("undo");

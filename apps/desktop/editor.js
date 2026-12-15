@@ -1,6 +1,6 @@
 import { gallery, requestArchive, thumbnail } from "./gallery.js";
 import { svgFrame } from "./svg-export.js";
-import { movieAudio, mixTimeline, streamVoices, decodeCue, playCue } from "./movie-audio.js";
+import { movieAudio, timelineWav, mixTimeline, streamVoices, decodeCue, playCue } from "./movie-audio.js";
 import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   paintPath,
@@ -466,6 +466,7 @@ function canvasScene(exporting = false, preview = false) {
     : clone(source);
   for (const data of Object.values(copy.symbols)) {
     delete data.scripts;
+    delete data.rulerGuides;
     if (exporting && data.cues) data.cues = publishedCues(data);
     if (data.videoSource && !data.video.length)
       data.art = [["rect", 0, 0, data.w, data.h, "#983f46"]];
@@ -541,18 +542,18 @@ function quickMovie() {
 }
 function movieSummary() {
   const count = $("movieCount").valueAsNumber;
+  const audio = $("movieFormat").value === "wav";
+  $("movieSound").parentElement.hidden = audio;
+  $("movieRender").textContent = audio ? "Export WAV" : "Export video";
+  const format = audio
+    ? "Stereo · 44.1 kHz · 16-bit PCM"
+    : scene.width + " × " + scene.height;
   $("movieSummary").textContent =
-    scene.width +
-    " × " +
-    scene.height +
-    " · " +
-    scene.fps +
-    " fps · " +
-    (count / scene.fps).toFixed(2) +
-    " s";
+    format + " · " + scene.fps + " fps · " + (count / scene.fps).toFixed(2) + " s";
 }
-function chooseMovie() {
+function chooseMovie(format) {
   $("movieForm").reset();
+  if (format === "wav") $("movieFormat").value = "wav";
   const length = scene.symbols[scene.root].frames;
   $("movieFirst").max = length;
   const [first, last] =
@@ -566,17 +567,28 @@ $("exportMp4").oncontextmenu = (e) => {
   e.preventDefault();
   chooseMovie();
 };
+$("movieFormat").onchange = movieSummary;
 $("movieCount").oninput = movieSummary;
 $("movieForm").onsubmit = (event) => {
   event.preventDefault();
   $("movieOptions").close();
-  exportMovie(
-    $("movieFirst").valueAsNumber,
-    $("movieCount").valueAsNumber,
-    $("movieSound").checked,
-    $("movieFormat").value === "mov",
-  );
+  const first = $("movieFirst").valueAsNumber;
+  const count = $("movieCount").valueAsNumber;
+  const format = $("movieFormat").value;
+  if (format === "wav") return exportWav(first, count);
+  exportMovie(first, count, $("movieSound").checked, format === "mov");
 };
+async function exportWav(first, count) {
+  const name = doc.name;
+  try {
+    note("Mixing WAV audio…");
+    const audio = await timelineWav(scene, first, count);
+    download(audio, ".wav", name);
+    note("WAV exported · " + count + " frames · stereo 44.1 kHz.");
+  } catch (error) {
+    note("WAV export failed. " + error.message);
+  }
+}
 async function exportMovie(first, count, sound, alpha) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
@@ -1145,6 +1157,7 @@ async function exportSvg() {
 function download(content, extension, name = doc.name) {
   const link = document.createElement("a");
   const type = extension === ".html" ? "text/html;charset=utf-8"
+    : extension === ".wav" ? "audio/wav"
     : extension === ".svg" ? "image/svg+xml;charset=utf-8" : "application/octet-stream";
   link.href = URL.createObjectURL(new Blob([content], { type }));
   link.download = name + extension;
@@ -2055,6 +2068,12 @@ function motionControls(box, p, d) {
       active,
     );
   }
+  const index = times.indexOf(frame);
+  if (!p.motionPath && index > 0 && index < times.length - 1 &&
+      p.keys[times[index - 1]].tween && p.keys[frame].tween) {
+    const key = p.keys[frame];
+    command("Rove position key", () => (key.rove = !key.rove), key.rove);
+  }
   command("Paste motion path", () => {
     p.motionPath = clone(motionClipboard);
     p.rovingPath = true;
@@ -2242,6 +2261,7 @@ function drawMotion(svg) {
 let gradientOwner;
 const activeStops = new WeakMap();
 function gradientControls(box, p, d) {
+  const prefix = p ? "" : "Effect ";
   const stops = d.gradientStops ?? [
     { offset: 0, color: d.fill, alpha: 1 },
     { offset: 1, color: d.endColor ?? "#ffffff", alpha: 1 },
@@ -2253,7 +2273,7 @@ function gradientControls(box, p, d) {
     activeStops.set(d, Math.max(0, stops.indexOf(stop)));
     d.fill = stops[0].color;
     d.endColor = stops.at(-1).color;
-    updateArt(d);
+    if (p) updateArt(d);
   }
   function add(offset) {
     if (stops.length >= 15) return;
@@ -2269,7 +2289,7 @@ function gradientControls(box, p, d) {
   }
   const ramp = document.createElement("div");
   ramp.className = "wide gradientRamp";
-  ramp.setAttribute("aria-label", "Gradient stops");
+  ramp.setAttribute("aria-label", prefix + "Gradient stops");
   box.append(ramp);
   const preview = () =>
     (ramp.style.backgroundImage =
@@ -2305,7 +2325,7 @@ function gradientControls(box, p, d) {
       },
       i === index,
     );
-    pin.setAttribute("aria-label", "Gradient stop " + (i + 1));
+    pin.setAttribute("aria-label", prefix + "Gradient stop " + (i + 1));
     pin.style.left = stop.offset * 100 + "%";
     pin.style.backgroundColor = stop.color;
     pin.onpointerdown = (e) => {
@@ -2336,7 +2356,7 @@ function gradientControls(box, p, d) {
     };
   }
   field(
-    "Stop color",
+    prefix + "Stop color",
     target.color,
     (v) => {
       target.color = v;
@@ -2345,7 +2365,7 @@ function gradientControls(box, p, d) {
     "color",
   );
   field(
-    "Stop alpha %",
+    prefix + "Stop alpha %",
     target.alpha * 100,
     (v) => {
       target.alpha = curveLimit(v / 100);
@@ -2354,7 +2374,7 @@ function gradientControls(box, p, d) {
     "number",
   );
   field(
-    "Stop position %",
+    prefix + "Stop position %",
     Number((target.offset * 100).toFixed(3)),
     (v) => {
       target.offset = curveLimit(v / 100);
@@ -2362,7 +2382,7 @@ function gradientControls(box, p, d) {
     },
     "number",
   );
-  button(box, "Add stop", () => {
+  button(box, prefix + "Add stop", () => {
     let left = 0,
       right = 0;
     for (let i = 1; i < stops.length; i++)
@@ -2372,11 +2392,12 @@ function gradientControls(box, p, d) {
       }
     add((left + right) / 2);
   }).disabled = stops.length >= 15;
-  button(box, "Remove stop", () => {
+  button(box, prefix + "Remove stop", () => {
     checkpoint();
     remove(target);
     refresh();
   }).disabled = stops.length <= 2;
+  if (!p) return;
   const info = gradientGeometry(d);
   const metric = (key, title) =>
     field(
@@ -4108,6 +4129,7 @@ function highlight(b) {
       width: (100 * b.w) / scene.width + "%",
       height: (100 * b.h) / scene.height + "%",
     });
+  paintRulers();
 }
 let zoom = null;
 function adjustZoom(ratio) {
@@ -4148,12 +4170,239 @@ function layout() {
   $("overlays").classList.toggle("inPlace", !!contexts[path.length - 1]);
   $("stageSize").textContent = scene.width + " × " + scene.height;
   $("zoomFit").textContent = Math.round(scale * 100) + "%";
-  $("guide").style.backgroundSize = scale * 8 + "px " + scale * 8 + "px";
+  gridSettings(scale);
 }
 new ResizeObserver(() => {
   if (!$("work").hidden) layout();
 }).observe($("mat"));
-$("grid").onchange = () => ($("guide").hidden = !$("grid").checked);
+const guideDefaults = {
+  rulers: false,
+  units: "px",
+  snap: true,
+  grid: false,
+  gridX: 8,
+  gridY: 8,
+  visible: true,
+  lock: false,
+  magnet: true,
+  accuracy: "5",
+  color: "#16b981",
+};
+const rulerForm = $("rulerForm"),
+  plane = $("rulerOverlay"),
+  lines = $("rulerLines");
+const preferences = () => doc.rulers ?? guideDefaults;
+function setPreferences(patch) {
+  checkpoint();
+  doc.rulers = { ...preferences(), ...patch };
+  refresh();
+}
+for (const id of ["grid", "snap"])
+  $(id).onchange = () => setPreferences({ [id]: $(id).checked });
+$("rulerOptions").onclick = () => {
+  for (const key in guideDefaults) {
+    const el = rulerForm.elements[key];
+    if (el.type === "checkbox") el.checked = preferences()[key];
+    else el.value = preferences()[key];
+  }
+  $("rulerDialog").showModal();
+};
+rulerForm.onsubmit = (e) => {
+  e.preventDefault();
+  const settings = {};
+  for (const key in guideDefaults) {
+    const el = rulerForm.elements[key];
+    settings[key] =
+      el.type === "checkbox"
+        ? el.checked
+        : el.type === "number"
+          ? el.valueAsNumber
+          : el.value;
+  }
+  $("rulerDialog").close();
+  setPreferences(settings);
+};
+$("clearRulers").onclick = () => {
+  $("rulerDialog").close();
+  checkpoint();
+  for (const data of path.length === 1 ? Object.values(scene.symbols) : [root])
+    delete data.rulerGuides;
+  refresh();
+};
+function gridSettings(scale) {
+  const p = preferences();
+  $("grid").checked = p.grid;
+  $("snap").checked = p.snap;
+  $("snapSize").textContent =
+    p.gridX === p.gridY ? p.gridX : p.gridX + "×" + p.gridY;
+  $("guide").hidden = !p.grid;
+  $("guide").style.backgroundSize =
+    scale * p.gridX + "px " + scale * p.gridY + "px";
+  $("rulerOptions").classList.toggle("active", p.rulers);
+  for (const id of ["rulerUnit", "topRuler", "leftRuler"])
+    $(id).hidden = !p.rulers;
+  $("rulerUnit").textContent = p.units;
+  lines.classList.toggle("locked", p.lock);
+  lines.style.setProperty("--guide-color", p.color);
+  renderGuides();
+}
+// Display physical units using the authoring convention of 72 pixels per inch.
+function paintRulers() {
+  const p = preferences();
+  if (!p.rulers) return;
+  const stage = $("surface").getBoundingClientRect();
+  const bounds = plane.getBoundingClientRect();
+  const selection = $("selection").getBoundingClientRect();
+  const origin = contextMatrix().transformPoint({
+    x: offset("width"),
+    y: offset("height"),
+  });
+  const zoom = stage.width / scene.width;
+  const unit = { px: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pt: 1, pc: 12 }[
+    p.units
+  ];
+  // Decimal divisions keep tick marks at useful fractions of each unit.
+  const nominal = 48 / (unit * zoom);
+  const decade = 10 ** Math.floor(Math.log10(nominal));
+  const step = decade * [1, 2, 5, 10].find((n) => n * decade >= nominal);
+  const spacing = step * unit * zoom;
+  for (const vertical of [false, true]) {
+    const axis = vertical ? "y" : "x",
+      size = vertical ? "height" : "width";
+    const canvas = $(vertical ? "leftRuler" : "topRuler");
+    const start = stage[axis] - bounds[axis] + origin[axis] * zoom - 20;
+    const length = Math.max(1, Math.floor(bounds[size] - 20));
+    canvas.width = vertical ? 20 : length;
+    canvas.height = vertical ? length : 20;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = getComputedStyle($("rulerUnit")).color;
+    if (vertical) {
+      ctx.translate(20, 0);
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.font = "10px system-ui";
+    const first = Math.floor(-start / spacing);
+    for (let n = 0; n < length / spacing + 2; n++) {
+      const x = Math.round(start + (first + n) * spacing);
+      ctx.fillText(String(+((first + n) * step).toFixed(3)), x + 3, 11);
+      for (let m = 0; m < 10; m++) {
+        const h = m === 0 ? 11 : m === 5 ? 7 : 4;
+        ctx.fillRect(Math.round(x + (m * spacing) / 10), 20 - h, 1, h);
+      }
+    }
+    ctx.fillStyle = "#0baee0";
+    ctx.fillRect(selection[axis] - bounds[axis] - 20, 17, selection[size], 3);
+  }
+}
+function projectGuide(el, axis, value) {
+  const m = contextMatrix();
+  const stage = $("surface").getBoundingClientRect(),
+    box = plane.getBoundingClientRect();
+  const scale = stage.width / scene.width,
+    vertical = axis === "x";
+  const { x, y } = m.transformPoint({
+    x: offset("width") + (vertical ? value : 0),
+    y: offset("height") + (vertical ? 0 : value),
+  });
+  const angle = vertical ? Math.atan2(m.d, m.c) : Math.atan2(m.b, m.a);
+  const cx = stage.x - box.x + x * scale,
+    cy = stage.y - box.y + y * scale;
+  const r = Math.hypot(box.width, box.height) + Math.hypot(cx, cy);
+  el.style.width = r * 2 + "px";
+  el.style.transform =
+    "translate(" + (cx - r) + "px," + cy + "px) rotate(" + angle + "rad)";
+  el.setAttribute(
+    "aria-label",
+    (vertical ? "Vertical" : "Horizontal") + " guide at " + value + " px",
+  );
+}
+let guideDrag;
+function renderGuides() {
+  paintRulers();
+  guideDrag = null;
+  plane.classList.remove("dragging");
+  lines.replaceChildren();
+  if (preferences().visible)
+    for (const g of root.rulerGuides ?? []) {
+      const el = document.createElement("div");
+      el.dataset.axis = g.axis;
+      lines.append(el);
+      projectGuide(el, g.axis, g.value);
+      el.onpointerdown = (e) => startGuide(e, g.axis, g);
+    }
+}
+$("mat").addEventListener("scroll", renderGuides);
+$("topRuler").onpointerdown = (e) => startGuide(e, "y");
+$("leftRuler").onpointerdown = (e) => startGuide(e, "x");
+function startGuide(e, axis, original) {
+  const p = preferences();
+  if (p.lock || !p.visible || e.button !== 0) return;
+  stop();
+  const el = document.createElement("div");
+  lines.append(el);
+  plane.classList.add("dragging");
+  plane.setPointerCapture(e.pointerId);
+  guideDrag = { axis, original, el };
+  previewGuide(e);
+}
+function previewGuide(e) {
+  const { axis, el } = guideDrag;
+  const p = preferences();
+  const value = point(e, false)[axis];
+  const step = axis === "x" ? p.gridX : p.gridY;
+  guideDrag.value = p.grid && p.snap ? Math.round(value / step) * step : value;
+  projectGuide(el, axis, guideDrag.value);
+}
+plane.onpointermove = (e) => {
+  if (guideDrag) previewGuide(e);
+};
+plane.onpointercancel = renderGuides;
+plane.onpointerup = (e) => {
+  if (!guideDrag) return;
+  previewGuide(e);
+  const { axis, original, value } = guideDrag;
+  const box = plane.getBoundingClientRect();
+  if (
+    e.clientX < box.left ||
+    e.clientY < box.top ||
+    e.clientX >= box.right ||
+    e.clientY >= box.bottom
+  )
+    return renderGuides();
+  const remove =
+    preferences().rulers &&
+    (e.clientX < box.left + 20 || e.clientY < box.top + 20);
+  renderGuides();
+  if ((remove && !original) || (!remove && value === original?.value)) return;
+  checkpoint();
+  root.rulerGuides ??= [];
+  if (remove) root.rulerGuides.splice(root.rulerGuides.indexOf(original), 1);
+  else if (original) original.value = value;
+  else root.rulerGuides.push({ axis, value });
+  refresh();
+};
+// Compare perpendicular distance in screen pixels, including in-place symbol
+// scale and skew. A nearby guide wins even when the grid is also enabled.
+function snappedCoordinate(axis, raw, origin, scale, m) {
+  const p = preferences();
+  if (p.magnet && root.rulerGuides) {
+    const tangent = axis === "x" ? Math.hypot(m.c, m.d) : Math.hypot(m.a, m.b);
+    const normal = (scale * Math.abs(m.a * m.d - m.b * m.c)) / tangent;
+    let best = Number(p.accuracy),
+      result;
+    for (const g of root.rulerGuides) {
+      const distance = Math.abs(raw - origin - g.value) * normal;
+      if (g.axis === axis && distance <= best) {
+        best = distance;
+        result = g.value;
+      }
+    }
+    if (result !== undefined) return result;
+  }
+  const step = p.snap ? (axis === "x" ? p.gridX : p.gridY) : 1;
+  return Math.round(raw / step) * step - origin;
+}
+
 let onionAnchor = 1,
   customRange;
 let scrubEnabled = false;
@@ -6071,6 +6320,25 @@ function placeMotion(p, data, event, last) {
   root.frames = Math.max(root.frames, last);
   replaceFrames(p, frame, next ? next - 1 : root.frames, keys);
 }
+const reliefTypes = new Set(["bevel", "gradientGlow", "gradientBevel"]);
+function validRelief(fx) {
+  const stops = fx.gradientStops;
+  return (
+    ["inner", "outer", "full"].includes(fx.region) &&
+    ["1", "2", "3"].includes(fx.quality) &&
+    [fx.angle, fx.distance, fx.strength].every(Number.isFinite) &&
+    Array.isArray(stops) &&
+    stops.length >= 2 &&
+    stops.length <= 15 &&
+    stops.every(
+      (s) =>
+        /^#[0-9a-f]{6}$/i.test(s.color) &&
+        [s.alpha, s.offset].every(
+          (v) => Number.isFinite(v) && v >= 0 && v <= 1,
+        ),
+    )
+  );
+}
 function validFilters(items) {
   return (
     Array.isArray(items) &&
@@ -6078,6 +6346,7 @@ function validFilters(items) {
     items.every(
       (item) =>
         Object.hasOwn(filterNames, item.type) &&
+        (!reliefTypes.has(item.type) || validRelief(item)) &&
         /^#[0-9a-f]{6}$/i.test(item.color) &&
         [
           "x",
@@ -6096,11 +6365,35 @@ let filterClipboard = [];
 const filterNames = {
   shadow: "Drop shadow",
   glow: "Glow",
+  bevel: "Bevel",
+  gradientGlow: "Gradient glow",
+  gradientBevel: "Gradient bevel",
   blur: "Blur",
   color: "Adjust color",
 };
 function newFilter(type) {
+  const glow = type === "gradientGlow";
+  const stops = [
+    { offset: 0, alpha: 1, color: "#000000" },
+    { offset: 1, alpha: 1, color: "#ffffff" },
+  ];
+  if (type === "gradientBevel")
+    stops.splice(1, 0, { offset: 0.5, alpha: 0, color: "#808080" });
   return {
+    ...(reliefTypes.has(type) && {
+      angle: 45,
+      distance: glow ? 0 : 4,
+      strength: 100,
+      quality: "2",
+      region: glow ? "outer" : "inner",
+      gradientStops: glow
+        ? [
+            { offset: 0, alpha: 0, color: "#ff2200" },
+            { offset: 0.5, alpha: 1, color: "#ffbb00" },
+            { offset: 1, alpha: 1, color: "#ffffcc" },
+          ]
+        : stops,
+    }),
     type,
     x: 6,
     y: 6,
@@ -6269,7 +6562,46 @@ function filters(box, p) {
       param("hue", "Hue", -360, 360);
     } else {
       param("radius", "Softness", 0, 100);
-      if (fx.type !== "blur")
+      if (reliefTypes.has(fx.type)) {
+        options(
+          "Effect region",
+          fx.region,
+          { inner: "Inner", outer: "Outer", full: "Full" },
+          (value) => (fx.region = value),
+        );
+        options(
+          "Effect quality",
+          fx.quality,
+          { 1: "Low", 2: "Medium", 3: "High" },
+          (value) => (fx.quality = value),
+        );
+        param("angle", "Effect angle °", -360, 360);
+        param("distance", "Effect distance", -255, 255);
+        param("strength", "Effect strength %", 0, 1000);
+        command(
+          fx.knockout ? "Restore effect source" : "Knockout effect",
+          () => {
+            fx.knockout = !fx.knockout;
+          },
+        );
+        if (fx.type === "bevel") {
+          for (const [i, title] of ["shadow", "highlight"].entries()) {
+            const stop = fx.gradientStops[i];
+            field(
+              "Effect " + title,
+              stop.color,
+              (v) => (stop.color = v),
+              "color",
+            );
+            field(
+              "Effect " + title + " %",
+              stop.alpha * 100,
+              (v) => (stop.alpha = curveLimit(v / 100)),
+              "number",
+            );
+          }
+        } else gradientControls(box, null, fx);
+      } else if (fx.type !== "blur")
         field("Effect color", fx.color, (c) => (fx.color = c), "color");
       if (fx.type === "shadow") {
         param("x", "Offset X", -1000, 1000);
@@ -7265,6 +7597,7 @@ function inspect() {
       button(box, "FLA beta", () => saveLegacy(".fla")).id = "flaExport";
       button(box, "Export MP4", quickMovie).id = "mp4Export";
       button(box, "Video export options…", chooseMovie).id = "movieSettings";
+      button(box, "Export WAV…", () => chooseMovie("wav")).id = "wavExport";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
       options(
         "Publish hidden layers",
@@ -7734,6 +8067,8 @@ function inspect() {
         for (const [key, label] of [
           ["orientPath", "Orient to path"],
           ["reversePath", "Reverse path"],
+          ["followWidth", "Follow guide width"],
+          ["followColor", "Follow guide color"],
         ])
           button(
             box,
@@ -9691,9 +10026,32 @@ function pathDistances(points) {
   points.forEach(append);
   return path;
 }
+// Bake only position between fixed keys, leaving other channels on their
+// original clock. Rebuild after edits without resampling a previous bake.
+function refreshRoving(p) {
+  delete p.rovingSpans;
+  if (!p.keys || p.motionPath || p.motionGuide) return;
+  const times = Object.keys(p.keys).map(Number);
+  let start = 0;
+  const spans = [];
+  for (let i = 1; i < times.length; i++) {
+    const key = p.keys[times[i]];
+    if (key.rove && i < times.length - 1 && key.tween && p.keys[times[i - 1]].tween)
+      continue;
+    if (i > start + 1) {
+      const path = motionTable(p, times.slice(start, i + 1));
+      if (path.length > 1) spans.push({ first: times[start], last: times[i], path });
+    }
+    start = i;
+  }
+  if (spans.length) p.rovingSpans = spans;
+}
 function updateGuides() {
   const tables = new Map();
   for (const p of items) {
+    refreshRoving(p);
+    delete p.guideWidths;
+    delete p.guideColors;
     if (!p.motionGuide) continue;
     const source = items.find(
       (layer) =>
@@ -9706,6 +10064,18 @@ function updateGuides() {
     }
     if (!tables.has(source))
       tables.set(source, guideTable(source, symbol(source)));
+    const d = symbol(source);
+    if (p.followWidth && d.profile === "custom") p.guideWidths = d.widthPoints;
+    if (p.followColor && d.fill) {
+      const stops = d.gradientStops ?? [
+        { offset: 0, color: d.fill },
+        { offset: 1, color: d.gradient ? d.endColor ?? "#ffffff" : d.fill },
+      ];
+      p.guideColors = stops.map(({ offset, color, alpha = 1 }) => {
+        const rgb = parseInt(color.slice(1), 16);
+        return [offset, rgb >> 16, (rgb >> 8) & 255, rgb & 255, alpha];
+      });
+    }
     const path = tables.get(source);
     if (path.length > 1) p.motionPath = path;
     else delete p.motionPath;
@@ -10941,6 +11311,11 @@ document.onkeydown = (e) => {
     e.target.matches("input,textarea")
   )
     return;
+  if (guideDrag && e.key === "Escape") return renderGuides();
+  if ((e.ctrlKey || e.metaKey) && e.key === "'") {
+    e.preventDefault();
+    return $("grid").click();
+  }
   if (tool === "bone" && e.key === "Escape") return choose("select");
   if (selectionGesture && e.key==="Escape") return choose("select");
   if (selectionGesture?.polygon && e.key==="Enter") {
@@ -11154,16 +11529,21 @@ function playTimeline(once) {
 }
 function point(e, snap = true) {
   const rect = $("surface").getBoundingClientRect(),
-    unit = snap && $("snap").checked ? 8 : 1;
-  const local = contextMatrix()
+    m = contextMatrix();
+  const local = m
     .inverse()
     .transformPoint({
       x: ((e.clientX - rect.left) * scene.width) / rect.width,
       y: ((e.clientY - rect.top) * scene.height) / rect.height,
     });
+  if (!snap) return {
+    x: Math.round(local.x) - offset("width"),
+    y: Math.round(local.y) - offset("height"),
+  };
+  const scale = rect.width / scene.width;
   return {
-    x: Math.round(local.x / unit) * unit - offset("width"),
-    y: Math.round(local.y / unit) * unit - offset("height"),
+    x: snappedCoordinate("x",local.x,offset("width"),scale,m),
+    y: snappedCoordinate("y",local.y,offset("height"),scale,m),
   };
 }
 // Context clicks must not start dragging, drawing or scrubbing.
