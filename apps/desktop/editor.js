@@ -367,6 +367,7 @@ function timeline() {
         },
         frame === f,
       );
+      if (i < 0 && root.cues?.[f]) cell.textContent += "♪";
       cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
       if (p) {
         const v = pose(p, f);
@@ -380,6 +381,7 @@ function timeline() {
 }
 function refresh() {
   $("name").value = doc.name;
+  $("cue").value = root.cues?.[frame] ?? 0;
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
@@ -413,23 +415,32 @@ $("label").onchange = (e) => {
   if (e.target.value) root.labels[e.target.value] = frame;
   refresh();
 };
+$("cue").onchange = (e) => {
+  checkpoint();
+  root.cues ??= {};
+  if (+e.target.value) root.cues[frame] = +e.target.value;
+  else delete root.cues[frame];
+  note("Sound plays after the first click in Test Movie or the published app.");
+  refresh();
+};
+function shiftAfter(data) {
+  for (const f of Object.keys(data).reverse())
+    if (+f > frame) {
+      data[+f + 1] = data[f];
+      delete data[f];
+    }
+}
 function insert(mode) {
   checkpoint();
   if (mode === "extend") {
     root.frames++;
-    for (const p of items)
-      if (p.keys) {
-        for (const f of Object.keys(p.keys).reverse())
-          if (+f > frame) {
-            p.keys[+f + 1] = p.keys[f];
-            delete p.keys[f];
-          }
-      }
-    for (const f of Object.keys(doc.actions).reverse())
-      if (+f > frame) {
-        doc.actions[+f + 1] = doc.actions[f];
-        delete doc.actions[f];
-      }
+    for (const p of items) {
+      if (p.keys) shiftAfter(p.keys);
+      if (p.show) p.show = p.show.map((f) => (f > frame ? f + 1 : f));
+      if (p.track) for (const i of [1, 2]) if (p.track[i] > frame) p.track[i]++;
+    }
+    shiftAfter(doc.actions);
+    if (root.cues) shiftAfter(root.cues);
     for (const n in root.labels) if (root.labels[n] > frame) root.labels[n]++;
     frame++;
   } else if (current()) {

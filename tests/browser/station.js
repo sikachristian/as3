@@ -38,6 +38,14 @@ export async function exercise(coverage) {
         }
         return route.continue();
       });
+      await page.addInitScript(() => {
+        window.tones = [];
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (...args) {
+          window.tones.push(this.frequency.value);
+          return start.apply(this, args);
+        };
+      });
       await page.goto(origin + "/embed/" + file);
       assert.deepEqual(errors, []);
       const module = file === "bundled.html" ? "./bundle.js" : "./app.js";
@@ -84,6 +92,11 @@ export async function exercise(coverage) {
       await page.waitForFunction(() => p.root.train.x > 48);
       assert((await state())[0] >= 25);
       await page.evaluate(() => p.pause());
+      assert.deepEqual(await page.evaluate(() => window.tones), [660]);
+      await page.evaluate(() => {
+        p.setMuted(true);
+        p.setMuted(false);
+      });
       const frozen = await state();
       await page.waitForTimeout(100);
       assert.deepEqual(await state(), frozen);
@@ -173,6 +186,7 @@ export async function exercise(coverage) {
           p.pause();
           p.root.departButton.button.onclick();
           if (p.root.currentFrame !== 1) throw Error("paused input");
+          other.setMuted(true);
           other.play();
           window.other = other;
         });
@@ -185,6 +199,7 @@ export async function exercise(coverage) {
           if (other.root.ticks <= n) throw Error("player isolation");
           other.destroy();
           try {
+            other.setMuted(true);
             other.play();
           } catch (e) {
             if (/Destroyed/.test(e.message)) return;

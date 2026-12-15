@@ -93,7 +93,9 @@ for (const root of ["dist", "build", ".tools/royale"]) {
 await (await import("./browser/studio.js")).checkStudio(map);
 await exercise(map);
 map.merge(globalThis.__coverage__);
-for (const f of fs.readdirSync("coverage").filter((n) => /^[0-9]+\.json$/.test(n)))
+for (const f of fs
+  .readdirSync("coverage")
+  .filter((n) => /^[0-9]+\.json$/.test(n)))
   map.merge(JSON.parse(fs.readFileSync("coverage/" + f)));
 fs.writeFileSync("coverage/results.json", JSON.stringify(map));
 for (const dir of ["apps", "packages"]) {

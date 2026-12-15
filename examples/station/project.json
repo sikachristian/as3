@@ -3,7 +3,7 @@
   "root":"station",
   "symbols":{
     "station":{
-      "frames":288, "labels":{"departure":25},
+      "frames":288, "labels":{"departure":25},"cues":{"25":660},
       "scripts":{"1":"start.as","288":"end.as"},
       "art":[
         ["rect",0,0,800,360,"#122633"],

@@ -72,6 +72,14 @@ export async function editor(origin, map) {
         body: instrument("apps/desktop/figma.js", "apps/desktop/figma.js"),
       }),
     );
+    await page.addInitScript(() => {
+      window.tones = 0;
+      const original = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (...args) {
+        window.tones++;
+        return original.apply(this, args);
+      };
+    });
     await page.goto(origin);
     await page.screenshot({ path: "coverage/home.png" });
     await click("blank");
@@ -107,7 +115,19 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("station");
+    await frame(25);
+    assert.equal(await page.evaluate(() => window.tones), 0);
+    await frame(1);
     await page.click('[title="east · 1"]');
+    await click("extend");
+    assert.equal(
+      await page.locator(".track:first-child button").nth(26).innerText(),
+      "♪",
+    );
+    await click("undo");
+    await frame(27);
+    await click("extend");
+    await click("undo");
     await click("projects");
     await click("restore");
     await click("projects");
@@ -161,6 +181,8 @@ export async function editor(origin, map) {
     await click("grid");
     await click("snap");
     await frame(25);
+    await page.selectOption("#cue", "440");
+    await page.selectOption("#cue", "0");
     await page.keyboard.press("F7");
     await frame(33);
     await click("key");
@@ -219,6 +241,9 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("form");
+    await click("extend");
+    assert.equal(await page.inputValue("#frame"), "2");
+    await click("undo");
     await page.screenshot({ path: "coverage/studio.png" });
     const published = await download("publish");
     await published.saveAs("coverage/Welcome.html");

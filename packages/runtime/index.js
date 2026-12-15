@@ -157,6 +157,35 @@ export async function createPlayer({ container, project, autoplay = false }) {
     last,
     elapsed = 0,
     depth = 0;
+  let sound,
+    volume,
+    muted = false;
+  function setMuted(value) {
+    muted = value;
+    if (volume) volume.gain.value = muted ? 0 : 1;
+  }
+  function unlock() {
+    if (scene.symbols[scene.root].cues && !sound) {
+      sound = new AudioContext();
+      volume = sound.createGain();
+      volume.connect(sound.destination);
+      setMuted(muted);
+      sound.resume();
+    }
+  }
+  host.addEventListener("click", unlock, true);
+  function chime(hz) {
+    const tone = sound.createOscillator(),
+      gain = sound.createGain(),
+      t = sound.currentTime;
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    tone.connect(gain).connect(volume);
+    tone.start(t);
+    tone.stop(t + 0.56);
+  }
   function mount(clip, p) {
     clips.push(clip);
     const def = scene.symbols[p.symbol];
@@ -176,6 +205,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
       if (depth >= 64) throw Error("Recursive frame jump");
       clip.currentFrame = frame;
       applyFrame(clip);
+      if (sound && running && def.cues?.[frame]) chime(def.cues[frame]);
       if (def.scripts?.[frame]) {
         depth++;
         try {
@@ -292,10 +322,12 @@ export async function createPlayer({ container, project, autoplay = false }) {
   function play() {
     if (dead) throw Error("Destroyed player");
     running = true;
+    sound?.resume();
     schedule();
     paint();
   }
   function pause() {
+    sound?.suspend();
     running = false;
     schedule();
     paint();
@@ -310,11 +342,13 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip.listeners.clear();
       if (clip.button) clip.button.onclick = null;
     }
+    host.removeEventListener("click", unlock, true);
+    sound?.close();
     host.remove();
   }
   resize();
   container.append(host);
   document.addEventListener("visibilitychange", schedule);
   if (autoplay) play();
-  return { root, play, pause, resume: play, resize, destroy };
+  return { root, play, pause, resume: play, resize, setMuted, destroy };
 }
