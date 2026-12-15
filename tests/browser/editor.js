@@ -1,3 +1,4 @@
+import { compressedXfl } from "../xfl.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
@@ -67,6 +68,12 @@ export async function editor(origin, map) {
           "packages/runtime/index.js",
           "packages/runtime/index.js",
         ),
+      }),
+    );
+    await page.route("**/xfl.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument("apps/desktop/xfl.js", "apps/desktop/xfl.js"),
       }),
     );
     await page.route("**/swf.js", (r) =>
@@ -935,6 +942,76 @@ export async function editor(origin, map) {
       tile: { frames: 2, art: [["rect", 0, 0, 20, 20, "red"]] },
     };
     sprites.actions = {};
+    const vectorDoc = structuredClone(sprites);
+    const stage = vectorDoc.scene.symbols.app;
+    stage.art[0][5] = "#ffffff";
+    Object.assign(vectorDoc.scene.symbols.tile, {
+      kind: "rect",
+      w: 20,
+      h: 20,
+      fill: "#ff0000",
+      frames: 1,
+      art: [["rect", 0, 0, 20, 20, "#ff0000"]],
+    });
+    stage.children.push({
+      symbol: "tile",
+      name: "second",
+      x: 32,
+      y: 20,
+      show: [2, 2],
+      rotation: 30,
+      alpha: 0.5,
+    });
+    await upload(vectorDoc);
+    const xfl = await download("xflExport"),
+      fla = await download("flaExport");
+    await xfl.saveAs("coverage/Boxes.xfl");
+    await fla.saveAs("coverage/Boxes.fla");
+    await click("projects");
+    const chooseLegacy = (name, buffer) =>
+      page.setInputFiles("#file", {
+        name,
+        mimeType: "application/octet-stream",
+        buffer,
+      });
+    const rejected = page.waitForEvent("dialog");
+    const badArchive = chooseLegacy("bad.xfl", Buffer.alloc(8));
+    const warning = await rejected;
+    assert.match(warning.message(), /Unsupported XFL/);
+    await warning.accept();
+    await badArchive;
+    await chooseLegacy("Square.fla", compressedXfl());
+    await page.getByTitle("actor · 4", { exact: true }).click();
+    assert.equal(await page.getByLabel("X", { exact: true }).inputValue(), "0");
+    await click("projects");
+    for (const archive of [xfl, fla]) {
+      await chooseLegacy(
+        archive.suggestedFilename(),
+        await readFile(await archive.path()),
+      );
+      await page.waitForSelector("#work:visible");
+      assert.equal(await page.locator("#library button").count(), 1);
+      await page.getByTitle("box · 2", { exact: true }).click();
+      assert.equal(
+        await page.getByLabel("X", { exact: true }).inputValue(),
+        "40",
+      );
+      await prop("X", 42);
+      await page.getByTitle("second · 2", { exact: true }).click();
+      assert.equal(Number(await page.getByLabel("Opacity %").inputValue()), 50);
+      assert.ok(
+        Math.abs(
+          Number(
+            await page.getByLabel("Rotation", { exact: true }).inputValue(),
+          ) - 30,
+        ) < 0.1,
+      );
+      await click("projects");
+    }
+    await upload(sprites);
+    await click("xflExport");
+    await page.getByText(/Unsupported XFL/).waitFor();
+    await click("projects");
     const guides = structuredClone(sprites);
     guides.scene.symbols.cross = {
       frames: 1,

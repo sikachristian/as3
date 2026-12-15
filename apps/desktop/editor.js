@@ -121,6 +121,17 @@ $("blank").onclick = () =>
       },
     },
   });
+import { readXfl, writeXfl } from "./xfl.js";
+function saveLegacy(extension) {
+  try {
+    download(bundle(writeXfl(doc, pose, placementMatrix)), extension);
+    note(
+      "Experimental XFL archive. Rectangles and transforms only. Keep your Studio project.",
+    );
+  } catch (error) {
+    note(error.message);
+  }
+}
 import { bitmapMovie, swfImages } from "./swf.js";
 async function importMovie(file) {
   const { fps, images } = await swfImages(file);
@@ -191,6 +202,8 @@ $("file").onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = "";
     if (/\.swf$/i.test(file.name)) return await importMovie(file);
+    if (/\.(xfl|fla)$/i.test(file.name))
+      return await openProject(await readXfl(file, form.main));
     const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (
@@ -1137,6 +1150,8 @@ function inspect() {
       numeric(scene, "height", "Height");
       button(box, "PNG sequence + sheet", () => rasterize()).id = "sheet";
       button(box, "SWF bitmap frames", () => rasterize(true)).id = "swfExport";
+      button(box, "XFL beta", () => saveLegacy(".xfl")).id = "xflExport";
+      button(box, "FLA beta", () => saveLegacy(".fla")).id = "flaExport";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
       options(
         "Publish hidden layers",

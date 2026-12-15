@@ -102,6 +102,7 @@ export function studio(config) {
         "/studio.css": "apps/desktop/studio.css",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
+        "/xfl.js": "apps/desktop/xfl.js",
         "/swf.js": "apps/desktop/swf.js",
         "/figma.js": "apps/desktop/figma.js",
       };

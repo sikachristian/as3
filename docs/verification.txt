@@ -8,6 +8,7 @@ Typed library instances created, dragged and cleared offline
 Chrome 159.0.8154.59
 packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
 apps/figma/export.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/xfl.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/swf.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/figma.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/editor.js lines 100% statements 100% functions 100% branches 100%

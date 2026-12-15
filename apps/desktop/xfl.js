@@ -1,0 +1,330 @@
+// Experimental translation of a restricted vector timeline. Only write files
+// the reader can reconstruct. Never run ActionScript from imported archives.
+const ns = "http://ns.adobe.com/xfl/2008/";
+function supported(value) {
+  if (!value)
+    throw Error(
+      "Unsupported XFL. Use a single timeline of solid rectangular symbols without scripts, effects or media.",
+    );
+  return value;
+}
+function xml(root, attributes, content) {
+  const node = document.implementation.createDocument(ns, root).documentElement;
+  for (const [name, value] of Object.entries(attributes))
+    node.setAttribute(name, value);
+  node.innerHTML = content;
+  return new TextEncoder().encode(new XMLSerializer().serializeToString(node));
+}
+function frames(layer, content) {
+  return (
+    '<DOMLayer name="' + layer + '"><frames>' + content + "</frames></DOMLayer>"
+  );
+}
+function cell(index, content) {
+  return (
+    '<DOMFrame index="' +
+    index +
+    '" duration="1" keyMode="9728"><elements>' +
+    content +
+    "</elements></DOMFrame>"
+  );
+}
+function timeline(name, layers) {
+  return (
+    '<DOMTimeline name="' +
+    name +
+    '"><layers>' +
+    layers +
+    "</layers></DOMTimeline>"
+  );
+}
+const identifier = (s) => /^[a-zA-Z_]\w*$/.test(s) && !(s in Object.prototype);
+export function writeXfl(doc, pose, matrix) {
+  const { scene } = doc,
+    root = scene.symbols[scene.root],
+    files = [],
+    seen = new Map();
+  supported(
+    root.children.length &&
+      root.children.length * root.frames <= 12000 &&
+      !Object.keys(doc.actions).length,
+  );
+  let layers = "",
+    includes = "";
+  for (const p of root.children) {
+    const d = scene.symbols[p.symbol];
+    supported(
+      identifier(p.name) &&
+        d.kind === "rect" &&
+        !d.radius &&
+        !d.gradient &&
+        !d.outline &&
+        !p.effect &&
+        !p.mask &&
+        !p.ik &&
+        !p.guide &&
+        !p.hidden &&
+        /^#[\da-f]{6}$/i.test(d.fill),
+    );
+    if (!seen.has(d)) {
+      const name = "Artwork" + (seen.size + 1);
+      seen.set(d, name);
+      const w = Math.round(d.w * 20),
+        h = Math.round(d.h * 20);
+      const shape =
+        '<DOMShape><fills><FillStyle index="1"><SolidColor color="' +
+        d.fill +
+        '"/></FillStyle></fills><edges><Edge fillStyle1="1" edges="!0 0|' +
+        w +
+        " 0|" +
+        w +
+        " " +
+        h +
+        "|0 " +
+        h +
+        '|0 0"/></edges></DOMShape>';
+      files.push([
+        "LIBRARY/" + name + ".xml",
+        xml(
+          "DOMSymbolItem",
+          { name, symbolType: "movie clip" },
+          "<timeline>" +
+            timeline(name, frames("Art", cell(0, shape))) +
+            "</timeline>",
+        ),
+      ]);
+      includes += '<Include href="' + name + '.xml"/>';
+    }
+    let keys = "";
+    for (let index = 0; index < root.frames; index++) {
+      const v = pose(p, index + 1);
+      supported(!v.shape);
+      const m = matrix(v, p);
+      const instance =
+        '<DOMSymbolInstance name="' +
+        p.name +
+        '" libraryItemName="' +
+        seen.get(d) +
+        '"><matrix><Matrix a="' +
+        m.a +
+        '" b="' +
+        m.b +
+        '" c="' +
+        m.c +
+        '" d="' +
+        m.d +
+        '" tx="' +
+        m.e +
+        '" ty="' +
+        m.f +
+        '"/></matrix><color><Color alphaMultiplier="' +
+        v.alpha +
+        '"/></color></DOMSymbolInstance>';
+      keys += cell(index, v.visible ? instance : "");
+    }
+    layers = frames(p.name, keys) + layers;
+  }
+  files.push([
+    "DOMDocument.xml",
+    xml(
+      "DOMDocument",
+      {
+        width: scene.width,
+        height: scene.height,
+        frameRate: scene.fps,
+        backgroundColor: root.art[0][5],
+        xflVersion: "2.2",
+      },
+      "<symbols>" +
+        includes +
+        "</symbols><timelines>" +
+        timeline("Scene 1", layers) +
+        "</timelines>",
+    ),
+  ]);
+  return files;
+}
+// Read only XML members, in memory. Bound both compressed and inflated sizes.
+async function unpack(file) {
+  supported(file.size <= 16000000);
+  const buf = await file.arrayBuffer(),
+    view = new DataView(buf);
+  const word = (i) => view.getUint16(i, true),
+    long = (i) => view.getUint32(i, true);
+  const end = buf.byteLength - 22;
+  supported(end >= 0 && long(end) === 0x06054b50 && word(end + 10) <= 512);
+  const docs = new Map();
+  let offset = long(end + 16),
+    total = 0;
+  for (let n = 0; n < word(end + 10); n++) {
+    supported(long(offset) === 0x02014b50);
+    const local = long(offset + 42),
+      length = long(offset + 20),
+      size = long(offset + 24),
+      method = word(offset + 10);
+    const name = new TextDecoder().decode(
+      buf.slice(offset + 46, offset + 46 + word(offset + 28)),
+    );
+    offset += 46 + word(offset + 28) + word(offset + 30) + word(offset + 32);
+    supported(
+      long(local) === 0x04034b50 &&
+        [0, 8].includes(method) &&
+        (total += size) <= 8000000 &&
+        !docs.has(name),
+    );
+    const start = local + 30 + word(local + 26) + word(local + 28);
+    let stream = file.slice(start, start + length).stream();
+    if (method === 8)
+      stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
+    const bytes = new Uint8Array(size);
+    let i = 0;
+    for await (const chunk of stream) {
+      supported(i + chunk.length <= size);
+      bytes.set(chunk, i);
+      i += chunk.length;
+    }
+    const text = new TextDecoder().decode(bytes);
+    supported(i === size && !/<!DOCTYPE/i.test(text));
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    supported(
+      !doc.querySelector("parsererror,Actionscript,script,media") &&
+        doc.documentElement.namespaceURI === ns,
+    );
+    docs.set(name, doc);
+  }
+  return docs;
+}
+function num(el, name, fallback = 0) {
+  const value = Number(el.getAttribute(name) ?? fallback);
+  supported(Number.isFinite(value));
+  return value;
+}
+export async function readXfl(file, main) {
+  const docs = await unpack(file);
+  const doc = supported(docs.get("DOMDocument.xml")),
+    stage = doc.documentElement;
+  const width = num(stage, "width"),
+    height = num(stage, "height"),
+    fps = num(stage, "frameRate");
+  supported(
+    [width, height, fps].every(
+      (v) => Number.isInteger(v) && v > 0 && v <= 8192,
+    ) &&
+      fps <= 120 &&
+      doc.querySelectorAll("DOMTimeline").length === 1,
+  );
+  const root = {
+    frames: 1,
+    children: [],
+    labels: {},
+    scripts: {},
+    art: [
+      [
+        "rect",
+        0,
+        0,
+        width,
+        height,
+        stage.getAttribute("backgroundColor") ?? "#ffffff",
+      ],
+    ],
+  };
+  const symbols = { scene: root },
+    names = new Map();
+  for (const inc of doc.querySelectorAll("symbols > Include")) {
+    const sym = supported(docs.get("LIBRARY/" + inc.getAttribute("href")));
+    const edge = supported(sym.querySelector("Edge"));
+    const [_, x, y] = supported(
+      /^!0 0\|(\d+) 0\|\1 (\d+)\|0 \2\|0 0$/.exec(edge.getAttribute("edges")),
+    );
+    const fill = supported(sym.querySelector("SolidColor")).getAttribute(
+      "color",
+    );
+    supported(
+      sym.querySelectorAll("Edge").length === 1 &&
+        /^#[\da-f]{6}$/i.test(fill) &&
+        x > 0 &&
+        y > 0,
+    );
+    const w = x / 20,
+      h = y / 20,
+      title = sym.documentElement.getAttribute("name"),
+      id = "art" + (names.size + 1);
+    symbols[id] = {
+      kind: "rect",
+      title,
+      w,
+      h,
+      fill,
+      frames: 1,
+      art: [["rect", 0, 0, w, h, fill, 0]],
+    };
+    names.set(title, id);
+  }
+  const used = new Set();
+  for (const layer of Array.from(
+    doc.querySelectorAll("layers > DOMLayer"),
+  ).reverse()) {
+    const name = layer.getAttribute("name");
+    supported(identifier(name) && !used.has(name));
+    used.add(name);
+    const p = { name, keys: {} };
+    for (const frame of layer.querySelectorAll("frames > DOMFrame")) {
+      const index = num(frame, "index") + 1,
+        last = index + num(frame, "duration", 1) - 1;
+      supported(
+        Number.isInteger(index) &&
+          index > 0 &&
+          Number.isInteger(last) &&
+          last >= index &&
+          last <= 2000 &&
+          !frame.hasAttribute("tweenType"),
+      );
+      root.frames = Math.max(root.frames, last);
+      const elements = supported(frame.querySelector("elements"));
+      if (!elements.childElementCount) {
+        p.keys[index] = { visible: false };
+        continue;
+      }
+      const instance = supported(elements.querySelector("DOMSymbolInstance"));
+      const id = names.get(instance.getAttribute("libraryItemName"));
+      supported(
+        elements.childElementCount === 1 &&
+          id &&
+          (!p.symbol || p.symbol === id),
+      );
+      p.symbol = id;
+      const m = instance.querySelector("Matrix") ?? instance;
+      const a = num(m, "a", 1),
+        b = num(m, "b"),
+        c = num(m, "c"),
+        d = num(m, "d", 1);
+      const scaleX = Math.hypot(a, b);
+      supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
+      p.keys[index] = {
+        visible: true,
+        x: num(m, "tx"),
+        y: num(m, "ty"),
+        scaleX,
+        scaleY: (a * d - b * c) / scaleX,
+        rotation: (Math.atan2(b, a) * 180) / Math.PI,
+        alpha: num(
+          instance.querySelector("Color") ?? instance,
+          "alphaMultiplier",
+          1,
+        ),
+      };
+    }
+    supported(p.symbol);
+    root.children.push(p);
+  }
+  supported(
+    root.children.length * root.frames <= 12000 && root.children.length,
+  );
+  return {
+    name: file.name.slice(0, -4),
+    main,
+    actions: {},
+    scene: { version: 1, width, height, fps, root: "scene", symbols },
+  };
+}
