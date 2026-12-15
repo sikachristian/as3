@@ -155,7 +155,8 @@ async function openProject(data) {
   $("work").hidden = false;
   choose("select");
   refresh();
-  if (!missingVideo())
+  if (doc.importNotes?.length) note(doc.importNotes.join(" · "));
+  else if (!missingVideo())
     note(
       "Select a layer or drag on the stage to draw. Click a library item to place it.",
     );
@@ -2973,6 +2974,19 @@ function inspect() {
       p.description ?? "",
       (value) => (p.description = value.trim()),
     );
+    options(
+      "Keyboard focus",
+      p.tabEnabled === false ? "skip" : "auto",
+      { auto: "Automatic", skip: "Skip in tab order" },
+      (value) => (p.tabEnabled = value === "auto"),
+    );
+    if (d.children)
+      options(
+        "Tab children",
+        p.tabChildren === false ? "skip" : "include",
+        { include: "Include children", skip: "Skip children" },
+        (value) => (p.tabChildren = value === "include"),
+      );
     field(
       "Tab index",
       p.tabIndex ?? 0,
@@ -4537,7 +4551,7 @@ function refresh() {
     Object.keys(root.labels).find((n) => root.labels[n] === frame) ?? "";
   $("library").replaceChildren();
   for (const id of Object.keys(scene.symbols))
-    if (!recursive(id)) {
+    if (!scene.symbols[id].inlineArt && !recursive(id)) {
       const item = button($("library"), scene.symbols[id].title ?? id, () =>
         place(id),
       );

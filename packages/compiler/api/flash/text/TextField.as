@@ -1,6 +1,6 @@
 package flash.text {
-    import flash.display.DisplayObject;
-    public class TextField extends DisplayObject {
+    import flash.display.InteractiveObject;
+    public class TextField extends InteractiveObject {
         public var text:String;
         public function get length():int {throw "native";}
         public function get caretIndex():int {throw "native";}

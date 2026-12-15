@@ -118,6 +118,8 @@ export function studio(config) {
         "/studio.css": "apps/desktop/studio.css",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
+        "/xfl-text.js": "apps/desktop/xfl-text.js",
+        "/xfl-shape.js": "apps/desktop/xfl-shape.js",
         "/xfl.js": "apps/desktop/xfl.js",
         "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
         "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",

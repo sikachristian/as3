@@ -1,10 +1,12 @@
+import { readText } from "./xfl-text.js";
+import { readShape } from "./xfl-shape.js";
 // Experimental translation of a restricted vector timeline. Only write files
 // the reader can reconstruct. Never run ActionScript from imported archives.
 const ns = "http://ns.adobe.com/xfl/2008/";
 function supported(value) {
   if (!value)
     throw Error(
-      "Unsupported XFL. Use shared layers of solid rectangular symbols without scripts, effects or media.",
+      "Unsupported XFL. Import supports static nested vector symbols or shared rectangular layers. Export requires shared rectangular layers.",
     );
   return value;
 }
@@ -178,8 +180,13 @@ function parseMember(bytes) {
   const text = new TextDecoder().decode(bytes);
   supported(!/<!DOCTYPE/i.test(text));
   const doc = new DOMParser().parseFromString(text, "application/xml");
+  const excluded = doc.querySelector("media,filters > *");
+  if (excluded)
+    throw Error(
+      "Unsupported XFL. Cannot import " + excluded.localName + " elements.",
+    );
   supported(
-    !doc.querySelector("parsererror,Actionscript,script,media") &&
+    !doc.querySelector("parsererror") &&
       doc.documentElement.namespaceURI === ns,
   );
   return doc;
@@ -236,7 +243,10 @@ async function unpack(file) {
       i += chunk.length;
     }
     supported(i === size && checksum(bytes) === expected);
-    docs.set(name, parseMember(bytes));
+    // FLA ZIPs can contain directory entries, publish settings and fonts.
+    // Only project XML is input to the artwork importer.
+    if (name === "DOMDocument.xml" || /^LIBRARY\/.*\.xml$/i.test(name))
+      docs.set(name, parseMember(bytes));
   }
   return docs;
 }
@@ -251,8 +261,8 @@ export async function readXfl(file, main) {
 function project(docs, name, main) {
   const doc = supported(docs.get("DOMDocument.xml")),
     stage = doc.documentElement;
-  const width = num(stage, "width"),
-    height = num(stage, "height"),
+  const width = num(stage, "width", 550),
+    height = num(stage, "height", 400),
     fps = num(stage, "frameRate");
   supported(
     [width, height, fps].every(
@@ -261,6 +271,14 @@ function project(docs, name, main) {
       fps <= 120 &&
       doc.querySelectorAll("timelines > DOMTimeline").length > 0,
   );
+  const warnings = new Set();
+  for (const xml of docs.values()) {
+    if (xml.querySelector("Actionscript,script"))
+      warnings.add("ActionScript omitted");
+    if (xml.querySelector("DOMFontItem"))
+      warnings.add("Embedded fonts replaced with local fonts");
+  }
+  const importNotes = [...warnings];
   const root = {
     frames: 1,
     children: [],
@@ -280,12 +298,33 @@ function project(docs, name, main) {
   };
   const symbols = { scene: root },
     names = new Map();
+  const rectangle = /^!0 0\|(\d+) 0\|\1 (\d+)\|0 \2\|0 0$/;
+  if (
+    doc.querySelector("DOMShape") ||
+    [...docs.values()].some((xml) => {
+      const edges = xml.querySelectorAll("Edge");
+      return (
+        xml.querySelector(
+          "DOMDynamicText, DOMSymbolInstance[symbolType=graphic], DOMSymbolItem DOMSymbolInstance, LinearGradient, RadialGradient",
+        ) ||
+        edges.length > 1 ||
+        (edges.length === 1 && !rectangle.test(edges[0].getAttribute("edges")))
+      );
+    })
+  ) {
+    vectorArtwork(docs, doc, symbols);
+    return {
+      name,
+      main,
+      actions: {},
+      importNotes,
+      scene: { version: 1, width, height, fps, root: "scene", symbols },
+    };
+  }
   for (const inc of doc.querySelectorAll("symbols > Include")) {
     const sym = supported(docs.get("LIBRARY/" + inc.getAttribute("href")));
     const edge = supported(sym.querySelector("Edge"));
-    const [_, x, y] = supported(
-      /^!0 0\|(\d+) 0\|\1 (\d+)\|0 \2\|0 0$/.exec(edge.getAttribute("edges")),
-    );
+    const [_, x, y] = supported(rectangle.exec(edge.getAttribute("edges")));
     const fill = supported(sym.querySelector("SolidColor")).getAttribute(
       "color",
     );
@@ -396,6 +435,173 @@ function project(docs, name, main) {
     name,
     main,
     actions: {},
+    importNotes,
     scene: { version: 1, width, height, fps, root: "scene", symbols },
   };
+}
+
+// Vector timelines can contain nested instances and several shapes per
+// layer. Keep the original registration points, even outside the visible art.
+function vectorArtwork(docs, doc, symbols) {
+  const ids = new Map(),
+    timelines = new Map();
+  let serial = 0,
+    remaining = 2000000,
+    placements = 0;
+  function register(id, xml) {
+    const list = xml.querySelectorAll("DOMTimeline");
+    supported(list.length === 1);
+    timelines.set(id, list[0]);
+  }
+  register("scene", doc);
+  for (const inc of doc.querySelectorAll("symbols > Include")) {
+    const xml = supported(docs.get("LIBRARY/" + inc.getAttribute("href")));
+    const title = xml.documentElement.getAttribute("name");
+    supported(title && !ids.has(title));
+    const id = "art" + ++serial;
+    ids.set(title, id);
+    symbols[id] = {
+      title,
+      xflType: xml.documentElement.getAttribute("symbolType") ?? "movie clip",
+      frames: 1,
+      children: [],
+      art: [],
+    };
+    register(id, xml);
+  }
+  function vector(el) {
+    remaining -= Array.from(
+      el.querySelectorAll("Edge"),
+      (edge) => edge.getAttribute("edges").length,
+    ).reduce((a, b) => a + b, 0);
+    supported(remaining >= 0);
+    const art = readShape(el);
+    const left = Math.min(...art.map((op) => op[1])),
+      top = Math.min(...art.map((op) => op[2]));
+    const w = Math.max(...art.map((op) => op[1] + op[3])) - left,
+      h = Math.max(...art.map((op) => op[2] + op[4])) - top;
+    return { frames: 1, left, top, w, h, art };
+  }
+  for (const [id, timeline] of timelines) {
+    const def = symbols[id],
+      used = new Set();
+    for (const layer of [
+      ...timeline.querySelectorAll("layers > DOMLayer"),
+    ].reverse()) {
+      const frames = layer.querySelectorAll("frames > DOMFrame");
+      let end = 0;
+      for (const frame of frames) {
+        const index = num(frame, "index") + 1;
+        const last = index + num(frame, "duration", 1) - 1;
+        supported(
+          Number.isInteger(index) &&
+            index > end &&
+            Number.isInteger(last) &&
+            last >= index &&
+            last <= 2000,
+        );
+        if (frame.hasAttribute("tweenType"))
+          throw Error(
+            "Unsupported XFL tween. Bake the animation to keyframes before import.",
+          );
+        def.frames = Math.max(def.frames, last);
+        end = last;
+        const label = frame.getAttribute("name");
+        if (label) {
+          def.labels ??= Object.create(null);
+          supported(!Object.hasOwn(def.labels, label));
+          def.labels[label] = index;
+        }
+        for (const el of supported(frame.querySelector("elements")).children) {
+          supported(++placements <= 2000);
+          let name = el.getAttribute("name");
+          if (!name || !identifier(name) || used.has(name)) {
+            name = "instance" + placements;
+            while (used.has(name)) name += "_";
+          }
+          used.add(name);
+          const m = el.querySelector(":scope > matrix > Matrix") ?? el;
+          const a = num(m, "a", 1),
+            b = num(m, "b"),
+            c = num(m, "c"),
+            d = num(m, "d", 1),
+            scaleX = Math.hypot(a, b);
+          supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
+          const p = {
+            name,
+            x: num(m, "tx"),
+            y: num(m, "ty"),
+            scaleX,
+            scaleY: (a * d - b * c) / scaleX,
+            rotation: (Math.atan2(b, a) * 180) / Math.PI,
+            alpha: num(el.querySelector("Color") ?? el, "alphaMultiplier", 1),
+          };
+          if (el.localName === "DOMSymbolInstance") {
+            p.symbol = supported(ids.get(el.getAttribute("libraryItemName")));
+            if (el.getAttribute("symbolType") === "graphic") {
+              const loop = el.getAttribute("loop");
+              p.sync =
+                loop === "single frame"
+                  ? "single"
+                  : loop === "play once"
+                    ? "once"
+                    : "loop";
+              p.start = num(el, "firstFrame") + 1;
+            }
+          } else {
+            p.symbol = "part" + ++serial;
+            if (el.localName === "DOMShape") {
+              symbols[p.symbol] = vector(el);
+            } else {
+              supported(el.localName === "DOMDynamicText");
+              const { definition, placement } = readText(el);
+              symbols[p.symbol] = definition;
+              p.alpha *= placement.alpha;
+            }
+            symbols[p.symbol].inlineArt = true;
+            symbols[p.symbol].title = name;
+          }
+          p.show = [index, last];
+          def.children.push(p);
+        }
+      }
+    }
+  }
+  // Limit expanded tree size as well as archive size. Reject cyclic references.
+  let budget = 12000;
+  function bounds(id, depth) {
+    supported(depth < 32 && --budget >= 0);
+    const s = symbols[id];
+    if (!timelines.has(id)) return;
+    let l = Infinity,
+      t = Infinity,
+      r = -Infinity,
+      b = -Infinity;
+    for (const p of s.children) {
+      bounds(p.symbol, depth + 1);
+      supported((p.start ?? 1) <= symbols[p.symbol].frames);
+      const child = symbols[p.symbol],
+        angle = (p.rotation * Math.PI) / 180;
+      for (const dx of [0, child.w])
+        for (const dy of [0, child.h]) {
+          const u = ((child.left ?? 0) + dx) * p.scaleX,
+            v = ((child.top ?? 0) + dy) * p.scaleY;
+          const x = p.x + u * Math.cos(angle) - v * Math.sin(angle),
+            y = p.y + u * Math.sin(angle) + v * Math.cos(angle);
+          l = Math.min(l, x);
+          r = Math.max(r, x);
+          t = Math.min(t, y);
+          b = Math.max(b, y);
+        }
+    }
+    if (id !== "scene")
+      Object.assign(s, { left: l, top: t, w: r - l, h: b - t });
+    supported(s.children.length && Number.isFinite(r - l + b - t));
+  }
+  for (const id of timelines.keys()) bounds(id, 0);
+  for (const id of timelines.keys()) {
+    const def = symbols[id];
+    for (const p of def.children)
+      if (p.show[0] === 1 && p.show[1] === def.frames) delete p.show;
+  }
 }

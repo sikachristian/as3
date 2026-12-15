@@ -167,6 +167,12 @@ export declare class DisplayObject extends EventDispatcher {
   hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
   readonly mouseX: number;
   readonly mouseY: number;
+  accessibilityProperties: {
+    name: string;
+    description: string;
+    silent: boolean;
+    forceSimple: boolean;
+  } | null;
   doubleClickEnabled: boolean;
   blendMode: string;
   mask: DisplayObject | null;
@@ -185,9 +191,12 @@ export declare class DisplayObject extends EventDispatcher {
   visible: boolean;
 }
 export declare class InteractiveObject extends DisplayObject {
+  tabEnabled: boolean;
+  tabIndex: number;
   mouseEnabled: boolean;
 }
 export declare class DisplayObjectContainer extends InteractiveObject {
+  tabChildren: boolean;
   mouseChildren: boolean;
   getObjectsUnderPoint(point: Point): DisplayObject[];
   areInaccessibleObjectsUnderPoint(point: Point): boolean;
@@ -413,6 +422,8 @@ export interface Placement extends Partial<Transform>, JointPose {
   accessibleName?: string;
   description?: string;
   tabIndex?: number;
+  tabEnabled?: boolean;
+  tabChildren?: boolean;
   decorative?: boolean;
   hideChildren?: boolean;
   guide?: boolean;

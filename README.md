@@ -50,7 +50,7 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 | Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
 | Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
 | Video | Import a short silent clip as sampled frames, replace or relink its source and seek with the timeline. |
-| Accessibility | Set names, descriptions and tab order. Hide decorative objects from the published accessibility tree. |
+| Accessibility | Set names, descriptions, tab order and keyboard navigation inside containers. Hide decorative objects from the published accessibility tree. |
 | AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
 | Sound | Import short WAV or MP3 clips, inspect a waveform, trim, set gain and repeat count, and choose Event, Start, Stop or Stream cues. |
 | Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
@@ -96,7 +96,7 @@ function step(event:MouseEvent):void {
 }
 ```
 
-The player supports nested timelines, named children, library class instances, Graphics.drawPath with numeric vectors and both winding rules, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. It also supports typed error handling and a keyboard-operated ComboBox with a DataProvider. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
+The player supports nested timelines, named children, library class instances, typed vectors, Graphics.drawPath with both winding rules, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. It also supports typed error handling and a keyboard-operated ComboBox with a DataProvider. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
 
 ## Formats and limits
 
@@ -108,7 +108,7 @@ The player supports nested timelines, named children, library class instances, G
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
-| XFL / FLA beta | A small XML subset for named scenes with shared layers, frame labels, solid rectangles and sampled transforms. Studio can also open a supported XFL folder. Round trips through Adobe CS6 remain unverified. |
+| XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
 
 **Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
 

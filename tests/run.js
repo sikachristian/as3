@@ -213,6 +213,60 @@ if(packet[0]==212 && packet.readShort()==-300 && packet.readUTF()=="café"){
 }
 import flash.display.GraphicsPathCommand;
 import flash.display.GraphicsPathWinding;
+var words:Vector.<String>=new <String>["first",null];
+words.push("last");
+words.unshift("zero","one");
+var oldWords:Vector.<String>=words.splice(1,2,"two");
+trace("words",words.join("|"),oldWords.join("|"),words.pop(),words.shift(),words[1]==null);
+var flags:Vector.<Boolean>=new Vector.<Boolean>(1);
+flags[1]=true;
+var objects:Vector.<Object>=new Vector.<Object>();
+objects[0]=helper;
+var wild:Vector.<*>=new Vector.<*>();
+wild.push(42);
+trace("flags",flags[0],flags[1],objects[0]==helper,wild[0]);
+var fixed:Vector.<int>=new <int>[1,2,3];
+fixed.fixed=true;
+var errors:int=0;
+try {fixed.push(4);} catch(a:RangeError){errors++;}
+try {fixed.pop();} catch(b:RangeError){errors++;}
+try {fixed.shift();} catch(c:RangeError){errors++;}
+try {fixed.unshift(5);} catch(d:RangeError){errors++;}
+try {fixed.splice(0,1);} catch(f:RangeError){errors++;}
+try {trace(fixed[3]);} catch(g:RangeError){errors++;}
+try {trace(fixed[-1]);} catch(h:RangeError){errors++;}
+try {fixed[3]=3;} catch(j:RangeError){errors++;}
+trace("fixed",errors,fixed.join("|"),fixed.splice(1,1,7).join("|"),fixed.join("|"));
+fixed.fixed=false;
+var more:Vector.<int>=fixed.slice(1);
+var combo:Vector.<int>=fixed.concat(more);
+var matrix:Vector.<Vector.<int>>=new Vector.<Vector.<int>>();
+matrix.push(combo);
+trace("nested",matrix[0].join(","),more.reverse().join(","),combo.indexOf(7),combo.lastIndexOf(7));
+var points:Vector.<Point>=new Vector.<Point>(1);
+trace("initial",points[0]==null);
+points[0]=new Point(8,9);
+var people:Vector.<Named>=new Vector.<Named>();
+people.push(helper);
+var concrete:Vector.<Specific>=new Vector.<Specific>();
+concrete.push(new Specific("Sam"));
+trace("types",points[0].x,people[0].greet("Hi "),concrete[0].greet("Hi "));
+function incrementItem(v:int,i:int,all:Vector.<int>):int {return v+1;}
+function above(v:int,i:int,all:Vector.<int>):Boolean {return v>2;}
+var mapped:Vector.<int>=fixed.map(incrementItem);
+var kept:Vector.<int>=fixed.filter(above);
+trace("callbacks",mapped.join(","),kept.join(","),fixed.every(above),fixed.some(above));
+var badTypes:int=0;
+try {points.push(new Point(), helper);} catch(badPoint:TypeError){badTypes++;}
+try {fixed.concat(words);} catch(badVector:TypeError){badTypes++;}
+var same:Vector.<int>=Vector.<int>(mapped);
+trace("safe",badTypes,points.length,same==mapped,mapped.splice(1).join(","));
+var ranking:Vector.<int>=new <int>[11,2,3];
+function compareItem(a:int,b:int):Number {return a-b;}
+ranking.sort(compareItem);
+trace("numeric",ranking.join(","));
+var joined:Vector.<Named>=people.concat(concrete);
+trace("extended",joined.length,joined[1].greet("Hi "));
 var cmds:Vector.<int>=new <int>[GraphicsPathCommand.MOVE_TO,2,2,2];
 var coords:Vector.<Number>=new <Number>[0,0,30,0,30,30,0,30];
 coords[2]=31;

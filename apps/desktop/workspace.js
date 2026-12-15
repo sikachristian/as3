@@ -232,7 +232,10 @@ const groups = [
   ["Playback", /playback|pick frame|first frame|poses/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
   ["Export", /PNG|Sprite sheet|CreateJS|WebM|SWF|XFL|FLA|publish hidden/i],
-  ["Accessibility", /^(Screen reader|Accessible name|Description|Tab index)$/],
+  [
+    "Accessibility",
+    /^(Screen reader|Accessible name|Description|Keyboard focus|Tab children|Tab index)$/,
+  ],
   ["Layer", /.*/],
 ];
 let active, context;

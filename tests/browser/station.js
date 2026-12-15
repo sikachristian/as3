@@ -115,6 +115,7 @@ export async function exercise(coverage) {
       assert.equal((await state())[0], 1);
       if (measured) {
         await soundPlayer(page);
+        await (await import("./audio-cues.js")).checkCueButtons(page);
         await page.evaluate(async () => {
           const { createPlayer } = await import("./player.js");
           const { default: project } = await import("./project.js");
@@ -208,7 +209,7 @@ export async function exercise(coverage) {
           if (Vector !== language.synthVector("uint"))
             throw Error("vector identity");
           await fails(
-            () => language.synthVector("String"),
+            () => language.synthVector("UnknownClass"),
             /Unsupported vector/,
           );
           const vector = new Vector();

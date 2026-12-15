@@ -239,7 +239,11 @@ Open project accepts .swf files. For FWS or CWS files, Studio extracts DefineBit
 
 In Document Properties, XFL beta and FLA beta write the same ZIP-based XML package under either extension. Open project reads this small subset from stored or deflated archives. Try two linked solid rectangles, key their positions, then reopen the archive and move either instance. Layers use identifier-style names. Transform animation is sampled into one key per frame. Scene names and frame labels survive when all scenes use the same ordered layers and one symbol per layer. Use solid rectangular library artwork. The XML files use generated library names. Keep a Studio copy for unused assets and editor state. Keep the source file intact. CS6 interoperability is unverified.
 
-For an uncompressed XFL project, choose Open XFL folder and select the directory containing DOMDocument.xml and LIBRARY. The reader processes those XML documents locally. To inspect an exported archive as files, unzip the XFL beta download into a new folder. The same rectangle and shared-layer restrictions apply. Stored and compressed ZIP members are checked against their CRC-32 before XML parsing.
+For an uncompressed XFL project, choose Open XFL folder and select the directory containing DOMDocument.xml and LIBRARY. For a compressed project, open the ZIP-based FLA or XFL directly. Older binary FLA documents need conversion first. The importer checks ZIP member sizes and CRCs and keeps imported scripts out of executable frame actions.
+
+Nested artwork can include shared MovieClips, synchronized graphic instances, frame labels, dynamic text and frame-by-frame changes. Loop, play-once and single-frame graphic playback use the parent timeline. Filled line and quadratic contours, holes, alpha, gradient matrices and normal-scale solid or dashed strokes are supported in the vector reader. Unsupported features can include bitmap fills, special stroke scaling and unbaked tweens. Bake tweens to individual keys for transfer.
+
+The first text run supplies the field style. Embedded fonts use local substitutes, so line lengths and baselines may change. Save a Studio copy before editing. Export covers a smaller subset than import.
 
 ## Filter stacks
 

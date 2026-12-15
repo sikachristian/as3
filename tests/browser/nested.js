@@ -77,6 +77,19 @@ export async function nested(map) {
       messages.includes("dispatch Hello Ada 1 true true true false true"),
       "interface dispatch",
     );
+    for (const output of [
+      "words zero|two||last one|first last zero true",
+      "flags false true true 42",
+      "fixed 8 1|2|3 2 1|7|3",
+      "nested 1,7,3,7,3 3,7 1 3",
+      "initial true",
+      "types 8 Hi Ada 1 Hi Sam 1",
+      "callbacks 2,8,4 7,3 false true",
+      "safe 2 1 true 8,4",
+      "numeric 2,3,11",
+      "extended 2 Hi Sam 1",
+    ])
+      assert.ok(messages.includes(output), output);
     assert.ok(messages.includes("path true"), "AS3 vector drawing");
     assert.ok(
       messages.includes("packet 17"),
@@ -181,7 +194,15 @@ export async function nested(map) {
               inner: { frames: 1 },
             },
           },
-          link: ({ goog, libraryClass, flash }) => {
+          link: ({ goog, libraryClass, flash, org }) => {
+            const casts = org.apache.royale.utils.Language;
+            if (
+              casts._int(9.9) !== 9 ||
+              casts._uint(-1) !== 4294967295 ||
+              casts.string(null) !== null ||
+              casts.string(42) !== "42"
+            )
+              throw Error("Royale casts");
             api = flash;
             goog.provide("Card");
             goog.require("Card");

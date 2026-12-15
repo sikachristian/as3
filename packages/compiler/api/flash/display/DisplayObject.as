@@ -1,10 +1,12 @@
 package flash.display {
     import flash.events.EventDispatcher;
+    import flash.accessibility.AccessibilityProperties;
     import flash.geom.Point;
     public class DisplayObject extends EventDispatcher {
         public function globalToLocal(p:Point):Point {throw "native";}
         public function localToGlobal(p:Point):Point {throw "native";}
         public function hitTestPoint(x:Number,y:Number,shapeFlag:Boolean=false):Boolean {throw "native";}
+        public var accessibilityProperties:AccessibilityProperties;
         public var mask:DisplayObject;
         public var blendMode:String;
         public function get mouseX():Number {throw "native";}

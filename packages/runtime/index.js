@@ -285,7 +285,14 @@ export const BlendMode = Object.freeze({
   OVERLAY: "overlay",
   HARDLIGHT: "hardlight",
 });
+class AccessibilityProperties {
+  name = "";
+  description = "";
+  silent = false;
+  forceSimple = false;
+}
 export function DisplayObject() {
+  this.accessibilityProperties = null;
   this.doubleClickEnabled = false;
   this.blendMode = BlendMode.NORMAL;
   this.graphics = new Graphics();
@@ -309,10 +316,13 @@ export function EventDispatcher() {
 }
 export function InteractiveObject() {
   DisplayObject.call(this);
+  this.tabEnabled = true;
+  this.tabIndex = -1;
   this.mouseEnabled = true;
 }
 export function DisplayObjectContainer() {
   InteractiveObject.call(this);
+  this.tabChildren = true;
   this.mouseChildren = true;
 }
 export function Sprite() {
@@ -490,7 +500,7 @@ export class Rectangle {
     );
   }
 }
-function moveDrag(root) {
+function moveDrag(root, outside = false) {
   const drag = root._drag;
   if (!drag) return;
   const { clip, dx, dy, bounds } = drag;
@@ -498,7 +508,9 @@ function moveDrag(root) {
     root._drag = null;
     return;
   }
-  clip._dropTarget = objectsUnder(root, root._pointer, clip).at(-1) ?? null;
+  clip._dropTarget = outside
+    ? null
+    : (objectsUnder(root, root._pointer, clip).at(-1) ?? null);
   const point = clip.parent.globalToLocal(root._pointer);
   clip.x = point.x + dx;
   clip.y = point.y + dy;
@@ -808,12 +820,12 @@ MovieClip.prototype.play = function () {
 MovieClip.prototype.gotoAndPlay = function (frame, name) {
   const f = destination(this, frame, name);
   this.play();
-  this.enter(f);
+  this.enter(f, true);
 };
 MovieClip.prototype.gotoAndStop = function (frame, name) {
   const f = destination(this, frame, name);
   this.stop();
-  this.enter(f);
+  this.enter(f, true);
 };
 export class Event {
   static ADDED = "added";
@@ -1070,11 +1082,12 @@ function maskPath(mask, wire = false) {
   if (mask._shown === false) return path;
   if (mask._shape) path.addPath(shapePath(mask));
   else
-    for (const [kind, x, y, a, b, , radius = 0] of mask.def.art ?? []) {
+    for (const [kind, x, y, a, b, , radius = 0, , pen] of mask.def.art ?? []) {
       if (wire && kind === "stroke") {
         path.moveTo(...a[0]);
         for (const pt of a) path.lineTo(...pt);
       }
+      if (kind === "vector" && (!pen || wire)) path.addPath(new Path2D(radius));
       if (kind === "paint") path.addPath(paintPath(a));
       if (kind === "rect") path.roundRect(x, y, a, b, radius);
       if (kind === "circle") {
@@ -2195,30 +2208,57 @@ function linkDocument(
   );
   const bound = new WeakMap();
   // Royale emits synthVector for typed literals and CHECK_INDEX for writes.
+  // Keep each type local to this movie, including project-defined classes.
   const vectors = new Map();
+  const vectorBases = new Map();
+  const vectorTypes = new Map(Object.entries({ Array, Function, Error }));
   const checkIndex = Symbol("checkIndex");
+  const numericKey = (key) =>
+    typeof key === "string" && String(Number(key)) === key;
+  const primitives = new Map([
+    ["int", [0, (v) => v | 0]],
+    ["uint", [0, (v) => v >>> 0]],
+    ["Number", [0, Number]],
+    ["Boolean", [false, Boolean]],
+    ["String", [null, (v) => (v == null ? null : String(v))]],
+    ["Object", [null, (v) => v]],
+    ["*", [null, (v) => v]],
+  ]);
   function synthVector(type) {
     if (vectors.has(type)) return vectors.get(type);
-    const cast = new Map([
-      ["int", (v) => v | 0],
-      ["uint", (v) => v >>> 0],
-      ["Number", Number],
-    ]).get(type);
-    if (!cast) throw new TypeError("Unsupported vector type " + type);
-    class NumericVector extends Array {
+    let [initial, cast] = primitives.get(type) ?? [null];
+    let base;
+    if (!cast) {
+      const nested = /^Vector\.<(.+)>$/.exec(type);
+      const Type = nested ? synthVector(nested[1]) : vectorTypes.get(type);
+      if (!Type) throw new TypeError("Unsupported vector type " + type);
+      base = Type;
+      cast = (value) => Language.as(value, Type, true);
+    }
+    class TypedVector extends Array {
+      static get [Symbol.species]() {
+        return Array;
+      }
       constructor(length = 0, fixed = false) {
-        super(length >>> 0);
-        this.fill(0);
-        this.fixed = fixed;
+        super(length);
+        this.fill(initial);
+        Object.defineProperty(this, "fixed", {
+          value: !!fixed,
+          writable: true,
+        });
         return new Proxy(this, {
+          get(target, key, receiver) {
+            if (numericKey(key)) target[checkIndex](Number(key), true);
+            return Reflect.get(target, key, receiver);
+          },
           set(target, key, value) {
             if (key === "length") {
               if (target.fixed && value !== target.length)
                 throw new RangeError("Fixed vector");
               const previous = target.length;
               target.length = value;
-              if (value > previous) target.fill(0, previous);
-            } else if (typeof key === "string" && String(key >>> 0) === key) {
+              if (value > previous) target.fill(initial, previous);
+            } else if (numericKey(key)) {
               target[checkIndex](Number(key));
               target[key] = cast(value);
             } else target[key] = value;
@@ -2226,26 +2266,82 @@ function linkDocument(
           },
         });
       }
-      [checkIndex](index) {
+      [checkIndex](index, reading = false) {
         if (
           !Number.isInteger(index) ||
           index < 0 ||
           index > this.length ||
-          (this.fixed && index === this.length)
+          ((reading || this.fixed) && index === this.length)
         )
           throw new RangeError("Vector index out of bounds");
         return index;
       }
+      // Native Array methods can delete or move elements before attempting
+      // to write length. Check fixed vectors before any destructive action.
+      checkResize() {
+        if (this.fixed) throw new RangeError("Fixed vector");
+      }
+      pop() {
+        this.checkResize();
+        return super.pop();
+      }
+      shift() {
+        this.checkResize();
+        return super.shift();
+      }
+      push(...values) {
+        this.checkResize();
+        return super.push(...values.map(cast));
+      }
+      unshift(...values) {
+        this.checkResize();
+        this.splice(0, 0, ...values);
+        return this.length;
+      }
+      splice(start, count = 0xffffffff, ...values) {
+        const next = Array.from(this);
+        const removed = next.splice(start, count, ...values.map(cast));
+        this.length = next.length;
+        for (let i = 0; i < next.length; i++) this[i] = next[i];
+        return TypedVector.coerce(removed);
+      }
+      slice(...args) {
+        return TypedVector.coerce(super.slice(...args));
+      }
+      concat(...values) {
+        if (
+          !values.every((v) => {
+            if (v instanceof TypedVector) return true;
+            const subtype = vectorBases.get(v?.constructor);
+            return base && subtype && Language.is(subtype.prototype, base);
+          })
+        )
+          throw new TypeError("Incompatible vector");
+        return TypedVector.coerce(super.concat(...values));
+      }
+      map(...args) {
+        return TypedVector.coerce(super.map(...args));
+      }
+      filter(...args) {
+        return TypedVector.coerce(super.filter(...args));
+      }
       static coerce(values) {
-        const result = new NumericVector(values.length);
+        if (values instanceof TypedVector) return values;
+        const result = new TypedVector(values.length);
         for (let i = 0; i < values.length; i++) result[i] = values[i];
         return result;
       }
     }
-    vectors.set(type, NumericVector);
-    return NumericVector;
+    if (base) vectorBases.set(TypedVector, base);
+    vectors.set(type, TypedVector);
+    return TypedVector;
   }
   const Language = {
+    _int: (value) => value | 0,
+    _uint: (value) => value >>> 0,
+    string(value) {
+      return value == null ? null : String(value);
+    },
     synthVector,
     CHECK_INDEX: checkIndex,
     is(value, Type) {
@@ -2289,6 +2385,10 @@ function linkDocument(
     },
   };
   const goog = {
+    vectorTypes(types) {
+      for (const [name, Type] of Object.entries(types))
+        vectorTypes.set(name, Type);
+    },
     projectTypes(names) {
       for (const name of names) linked.add(name);
     },
@@ -2305,6 +2405,7 @@ function linkDocument(
         !linked.has(name) &&
         !/^StudioSymbol\d+$/.test(name) &&
         ![
+          "flash.accessibility.AccessibilityProperties",
           "fl.controls.ComboBox",
           "fl.data.DataProvider",
           "flash.events.FocusEvent",
@@ -2370,7 +2471,7 @@ function linkDocument(
     },
   };
   const start = performance.now();
-  return link({
+  const bindings = {
     Error: asError(Error, "Error"),
     RangeError: asError(RangeError, "RangeError"),
     TypeError: asError(TypeError, "TypeError"),
@@ -2384,6 +2485,7 @@ function linkDocument(
     goog,
     fl: { controls: { ComboBox }, data: { DataProvider } },
     flash: {
+      accessibility: { AccessibilityProperties },
       media,
       sensors: simulation.sensors,
       ui: simulation.ui,
@@ -2433,7 +2535,12 @@ function linkDocument(
       },
     },
     org: { apache: { royale: { utils: { Language } } } },
-  });
+  };
+  for (const [group, members] of Object.entries(bindings.flash))
+    for (const [name, Type] of Object.entries(members))
+      if (typeof Type === "function")
+        vectorTypes.set("flash." + group + "." + name, Type);
+  return link(bindings);
 }
 
 function inkStroke(ctx, points, width, profile, samples) {
@@ -2494,12 +2601,44 @@ export function paintPath(polys) {
   }
   return path;
 }
+// SWF gradients span ±16384 twips. Draw in gradient space so affine
+// transformations preserve the focal point, elliptical axes and skew.
+function drawVector(ctx, svg, gradient, pen) {
+  const path = new Path2D(svg);
+  if (pen) {
+    ctx.save();
+    ctx.lineWidth = pen.weight;
+    ctx.lineCap = pen.cap;
+    ctx.lineJoin = pen.join;
+    ctx.miterLimit = pen.miter;
+    ctx.setLineDash(pen.dash);
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.stroke(path);
+    ctx.restore();
+    return;
+  }
+  if (!gradient) return ctx.fill(path);
+  const { matrix, stops, radial, focal } = gradient;
+  const extent = 16384 / 20;
+  const brush = radial
+    ? ctx.createRadialGradient(focal * extent, 0, 0, 0, 0, extent)
+    : ctx.createLinearGradient(-extent, 0, extent, 0);
+  for (const [offset, color] of stops) brush.addColorStop(offset, color);
+  const local = new Path2D();
+  local.addPath(path, new DOMMatrix(matrix).inverse());
+  ctx.save();
+  ctx.transform(...matrix);
+  ctx.fillStyle = brush;
+  ctx.fill(local);
+  ctx.restore();
+}
 export function draw(
   ctx,
   [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic],
   paint,
 ) {
   ctx.fillStyle = paint ?? color;
+  if (kind === "vector") return drawVector(ctx, radius, profile, samples);
   if (kind === "stroke" && profile)
     return inkStroke(ctx, a, b, profile, samples);
   if (kind === "stroke") {
@@ -2968,6 +3107,66 @@ export function extendingWidth(def, text) {
     );
   return Math.ceil(Math.max(8, width + padding + 2));
 }
+// Classic bitmap text is rasterized at stage resolution, then transformed
+// with nearest-neighbor sampling. Keep the live string on the field.
+function classicText(ctx, clip, bitmap) {
+  const d = clip.def;
+  const font = d.font ?? "system-ui",
+    decl = d.weight + " " + d.size + "px ";
+  ctx.font = decl + font;
+  ctx.fillStyle = d.ink;
+  ctx.textAlign = d.align;
+  ctx.fontKerning = d.kerning === false ? "none" : "auto";
+  if (bitmap && font.startsWith('"')) {
+    // Distinguish a missing local face from a glyph-compatible installed
+    // face by changing only the final generic family.
+    const probe = "Wi08.";
+    const width = ctx.measureText(probe).width;
+    ctx.font = decl + font.replace(/, sans-serif$/, ", monospace");
+    if (ctx.measureText(probe).width !== width) {
+      // Match the nominal sans-serif cap height in whole pixels, using
+      // common small-screen typefaces where available.
+      ctx.font = decl + "sans-serif";
+      const target = Math.round(ctx.measureText("H").actualBoundingBoxAscent);
+      const fallback = "Geneva, Tahoma, sans-serif";
+      ctx.font = decl + fallback;
+      const cap = ctx.measureText("H").actualBoundingBoxAscent;
+      const size = Math.max(1, Math.round((d.size * target) / cap));
+      ctx.font = d.weight + " " + size + "px " + fallback;
+    } else ctx.font = decl + font;
+  }
+  ctx.letterSpacing = (d.spacing ?? 0) + "px";
+  const x =
+    ctx.textAlign === "center" ? d.w / 2 : ctx.textAlign === "right" ? d.w : 0;
+  const lines = clip.text.split("\n");
+  ctx.textBaseline = bitmap ? "alphabetic" : "middle";
+  const cap = bitmap ? ctx.measureText("H").actualBoundingBoxAscent : 0;
+  lines.forEach((line, i) => {
+    const y = ((i + 0.5) * d.h) / lines.length;
+    ctx.fillText(line, x, bitmap ? Math.floor(y + cap / 2) : y, d.w);
+  });
+}
+function drawClassicText(ctx, clip) {
+  const d = clip.def,
+    w = Math.ceil(d.w),
+    h = Math.ceil(d.h);
+  if (!d.bitmapText || w * h > 1048576) return classicText(ctx, clip, false);
+  if (clip._bitmapLabel?.text !== clip.text) {
+    const canvas = new OffscreenCanvas(w, h);
+    const g = canvas.getContext("2d");
+    classicText(g, clip, true);
+    const image = g.getImageData(0, 0, w, h);
+    for (let i = 3; i < image.data.length; i += 4)
+      image.data[i] = image.data[i] >= 128 ? 255 : 0;
+    g.putImageData(image, 0, 0);
+    // Restore exact ink after unpremultiplying the original mask.
+    g.globalCompositeOperation = "source-in";
+    g.fillRect(0, 0, w, h);
+    clip._bitmapLabel = { text: clip.text, canvas };
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(clip._bitmapLabel.canvas, 0, 0);
+}
 export function decodeBitmap(encoded) {
   return createImageBitmap(
     new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]),
@@ -3030,7 +3229,14 @@ export async function createPlayer({
   function expose(clip, p, def) {
     const state = def.stateButton && p.symbol !== scene.root;
     let node = clip.button;
-    if (!node && (state || p.accessibleName || p.description || p.tabIndex)) {
+    if (
+      !node &&
+      (state ||
+        def.canvasText ||
+        p.accessibleName ||
+        p.description ||
+        p.tabIndex)
+    ) {
       node = document.createElement(state ? "button" : "span");
       node.style.cssText =
         "position:absolute;pointer-events:none;border:0;background:transparent;padding:0;outline-offset:2px";
@@ -3039,6 +3245,10 @@ export async function createPlayer({
           keyPress = null;
           paint();
         };
+      } else if (def.canvasText) {
+        node.setAttribute("role", "status");
+        node.style.color = "transparent";
+        node.style.overflow = "hidden";
       } else node.setAttribute("role", "img");
       node.setAttribute("aria-label", p.accessibleName || p.name);
       peers.set(clip, node);
@@ -3049,29 +3259,55 @@ export async function createPlayer({
     if (p.description) node.setAttribute("aria-description", p.description);
     controls.set(node, clip);
   }
+  function accessAttribute(node, key, value) {
+    if (value) {
+      if (node.getAttribute(key) !== value) node.setAttribute(key, value);
+    } else if (node.hasAttribute(key)) node.removeAttribute(key);
+  }
   function updateAccess(clip, shown, context) {
     const peer = peers.get(clip);
     const node = peer || clip.button;
     if (!node) return;
     const p = clip.placement;
-    let excluded = p.decorative;
+    const props = clip.accessibilityProperties;
+    // Native fields expose their current value independently from their name.
+    // Mirror canvas text only on change to avoid repeated announcements.
+    if (clip.def.canvasText && node.textContent !== clip.text)
+      node.textContent = clip.text;
+    const fallback =
+      clip instanceof ComboBox
+        ? clip.name || "ComboBox"
+        : p.accessibleName || clip.def.label || (!clip.def.button && p.name);
+    accessAttribute(node, "aria-label", props?.name || fallback);
+    accessAttribute(
+      node,
+      "aria-description",
+      props?.description || p.description,
+    );
+    let excluded = p.decorative || props?.silent;
+    let skip = !clip.tabEnabled || clip.def.field === "output";
     for (let parent = clip.parent; parent; parent = parent.parent) {
       const ancestor = parent.placement;
+      if (!parent.tabChildren) skip = true;
       if (
         ancestor.decorative ||
         ancestor.hideChildren ||
+        parent.accessibilityProperties?.silent ||
+        parent.accessibilityProperties?.forceSimple ||
         parent.def.stateButton
       )
         excluded = true;
     }
-    const tabIndex = excluded
-      ? -1
-      : p.tabIndex ||
-        (node.tagName === "BUTTON" ||
-        node.tagName === "SELECT" ||
-        clip.def.field === "input"
-          ? 0
-          : -1);
+    const tabIndex =
+      excluded || skip
+        ? -1
+        : clip.tabIndex > 0
+          ? clip.tabIndex
+          : node.tagName === "BUTTON" ||
+              node.tagName === "SELECT" ||
+              clip.def.field === "input"
+            ? 0
+            : -1;
     if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
     if (excluded) node.setAttribute("aria-hidden", "true");
     else node.removeAttribute("aria-hidden");
@@ -3215,6 +3451,9 @@ export async function createPlayer({
     const def = scene.symbols[p.symbol];
     Object.assign(clip, {
       placement: p,
+      tabEnabled: p.tabEnabled ?? clip.tabEnabled,
+      tabIndex: p.tabIndex ?? clip.tabIndex,
+      tabChildren: p.tabChildren ?? clip.tabChildren,
       blendMode: p.blendMode ?? BlendMode.NORMAL,
       def,
       visible: true,
@@ -3227,13 +3466,19 @@ export async function createPlayer({
       scaleY: p.scaleY ?? 1,
       rotation: p.rotation ?? 0,
     });
-    if (Object.values(def.cues ?? {}).some((cue) => cue.mode === "stream"))
-      streaming.push({ clip, times: Object.keys(def.cues).map(Number) });
-    clip.enter = (target) => {
+    let stream;
+    if (Object.values(def.cues ?? {}).some((cue) => cue.mode === "stream")) {
+      stream = { clip, times: Object.keys(def.cues).map(Number) };
+      streaming.push(stream);
+    }
+    clip.enter = (target, seek = false) => {
       const frame = target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
         throw Error("Unknown frame " + target);
       if (depth >= 64) throw Error("Recursive frame jump");
+      // Even a one-frame explicit seek must reposition audio. Only natural
+      // playback advances can use the drift tolerance in syncStream.
+      if (seek && stream) stream.from = null;
       clip._frame = frame;
       if (clip._video) clip.bitmap = clip._video[frame - 1];
       applyFrame(clip);
@@ -3427,7 +3672,9 @@ export async function createPlayer({
       ((e.clientY - rect.top) * scene.height) / rect.height,
     );
     root._pointer = stage;
-    if (e.type === "mousemove") moveDrag(root);
+    // Resolve the final pointer before RELEASE_OUTSIDE listeners can
+    // call stopDrag() and retain the previous target.
+    if (e.type === "mousemove" || e.type === "mouseup") moveDrag(root, outside);
     const target =
       outside || e.type === "mouseleave"
         ? null
@@ -3498,10 +3745,11 @@ export async function createPlayer({
       );
     paint();
   }
-  function releaseOffStage(e) {
+  function pointerOffStage(e) {
     if (pressed && !host.contains(e.target)) pointer(e, true);
   }
-  document.addEventListener("mouseup", releaseOffStage, true);
+  document.addEventListener("mousemove", pointerOffStage, true);
+  document.addEventListener("mouseup", pointerOffStage, true);
   const pointerEvents = [
     "onclick",
     "onmousemove",
@@ -3689,7 +3937,6 @@ export async function createPlayer({
     if (clip instanceof ComboBox && !lists.has(clip)) {
       lists.add(clip);
       host.append(clip.button);
-      clip.button.setAttribute("aria-label", clip.name || "ComboBox");
       controls.set(clip.button, clip);
       for (const name of pointerEvents) clip.button[name] = pointer;
     }
@@ -3714,6 +3961,7 @@ export async function createPlayer({
         (clip.def.font ?? "system-ui");
       if (clip.def.field) {
         style.textAlign = clip.def.align ?? "start";
+        style.fontKerning = clip.def.kerning === false ? "none" : "auto";
         style.justifyContent = style.textAlign;
         style.letterSpacing =
           (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
@@ -3765,23 +4013,7 @@ export async function createPlayer({
     if (rigid) artwork(ctx, clip);
     // Imported text paints at its actual display-list depth. Native
     // inputs and buttons retain their interactive HTML elements.
-    if (rigid && clip.def.canvasText) {
-      const d = clip.def;
-      ctx.fillStyle = d.ink;
-      ctx.font = d.weight + " " + d.size + "px " + (d.font ?? "system-ui");
-      ctx.textBaseline = "middle";
-      ctx.textAlign = d.align;
-      const x =
-        ctx.textAlign === "center"
-          ? d.w / 2
-          : ctx.textAlign === "right"
-            ? d.w
-            : 0;
-      const lines = clip.text.split("\n");
-      lines.forEach((line, i) =>
-        ctx.fillText(line, x, ((i + 0.5) * d.h) / lines.length, d.w),
-      );
-    }
+    if (rigid && clip.def.canvasText) drawClassicText(ctx, clip);
     if (shown && !clip._wire) clip.graphics._paint(ctx);
     solveBones(clip.children);
     for (const child of clip.children) render(child, shown, ctx);
@@ -3870,7 +4102,8 @@ export async function createPlayer({
     running = false;
     cancelAnimationFrame(request);
     document.removeEventListener("visibilitychange", schedule);
-    document.removeEventListener("mouseup", releaseOffStage, true);
+    document.removeEventListener("mousemove", pointerOffStage, true);
+    document.removeEventListener("mouseup", pointerOffStage, true);
     for (const clip of clips) {
       clip.listeners.clear();
     }

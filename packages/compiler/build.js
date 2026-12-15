@@ -35,7 +35,7 @@ for (const id of Object.keys(scene.symbols))
 fs.rmSync("build", { recursive: true, force: true });
 fs.mkdirSync("build/src", { recursive: true });
 fs.cpSync("packages/compiler/api", "build/src", { recursive: true });
-for (const name of "Object Class String Number Boolean Function int uint Array".split(
+for (const name of "Object Class String Number Boolean Function int uint".split(
   " ",
 ))
   write("build/src/" + name + ".as", "package {public class " + name + " {}}");
@@ -239,6 +239,7 @@ const { code, suffix } = debug
 for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   assert(
     [
+      "flash.accessibility.AccessibilityProperties",
       "fl.controls.ComboBox",
       "fl.data.DataProvider",
       "flash.events.FocusEvent",
@@ -296,7 +297,16 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   );
 for (const [, member] of code.matchAll(/Language\.(\w+)/g))
   assert(
-    ["closure", "is", "as", "synthVector", "CHECK_INDEX"].includes(member),
+    [
+      "closure",
+      "is",
+      "as",
+      "string",
+      "_int",
+      "_uint",
+      "synthVector",
+      "CHECK_INDEX",
+    ].includes(member),
     "Unsupported Royale helper " + member,
   );
 fs.mkdirSync("build/site");
@@ -322,7 +332,9 @@ write(
           name + "=libraryClass(" + JSON.stringify(id) + "," + name + ");",
       )
       .join("") +
-    "return Main;}};\n" +
+    "goog.vectorTypes({" +
+    classes.join(",") +
+    "});return Main;}};\n" +
     suffix,
 );
 const npm = (...args) => execFileSync("npm", args, { encoding: "utf8" }).trim();

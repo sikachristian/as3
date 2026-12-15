@@ -13,6 +13,45 @@ export function compressedXfl() {
       `<DOMSymbolItem ${ns} name="Square"><timeline><DOMTimeline><layers><DOMLayer><frames><DOMFrame index="0"><elements><DOMShape><fills><FillStyle index="1"><SolidColor color="#113355"/></FillStyle></fills><edges><Edge fillStyle1="1" edges="!0 0|400 0|400 400|0 400|0 0"/></edges></DOMShape></elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timeline></DOMSymbolItem>`,
     ],
   ];
+  return pack(records);
+}
+
+// Synthetic CS6-style archive with 20 shared symbols and one stage.
+// The stage omits the default height. Publish settings are not XFL.
+export function nestedXfl() {
+  const ns = 'xmlns="http://ns.adobe.com/xfl/2008/"';
+  const timeline = (content) =>
+    `<DOMTimeline><layers><DOMLayer name="Layer 1"><frames><DOMFrame index="0"><elements>${content}</elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline>`;
+  const ids = Array.from({ length: 20 }, (_, i) => i);
+  const links = ids.map((i) => `<Include href="Icon ${i}.xml"/>`).join("");
+  const stage =
+    ids
+      .slice(1)
+      .map(
+        (i) =>
+          `<DOMSymbolInstance name="button${i}" libraryItemName="Icon ${i}"><matrix><Matrix tx="${i * 12}" ty="20" a="-1"/></matrix></DOMSymbolInstance>`,
+      )
+      .join("") +
+    '<DOMDynamicText name="trackTitle" width="120" height="24"><textRuns><DOMTextRun><characters>Title</characters></DOMTextRun></textRuns></DOMDynamicText>';
+  const shape =
+    '<DOMShape><fills><FillStyle index="1"><LinearGradient><GradientEntry color="#abcdef"/><GradientEntry color="#123456"/></LinearGradient></FillStyle></fills><edges><Edge fillStyle1="1" edges="! 0 0| 200 0[ 200 200 0 200| 0 0"/></edges></DOMShape>';
+  const child =
+    '<DOMSymbolInstance libraryItemName="Icon 0"><color><Color alphaMultiplier="0.5"/></color></DOMSymbolInstance>';
+  return pack([
+    ["PublishSettings.xml", "<flash_profiles/>"],
+    ["LIBRARY/", ""],
+    [
+      "DOMDocument.xml",
+      `<DOMDocument ${ns} width="320" frameRate="30"><fonts><DOMFontItem/></fonts><symbols>${links}</symbols><timelines>${timeline(stage)}</timelines></DOMDocument>`,
+    ],
+    ...ids.map((i) => [
+      `LIBRARY/Icon ${i}.xml`,
+      `<DOMSymbolItem ${ns} name="Icon ${i}"><timeline>${timeline(i ? child : shape)}</timeline></DOMSymbolItem>`,
+    ]),
+  ]);
+}
+
+function pack(records) {
   const locals = [],
     directory = [];
   let offset = 0;
@@ -39,8 +78,8 @@ export function compressedXfl() {
   }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(2, 8);
-  end.writeUInt16LE(2, 10);
+  end.writeUInt16LE(records.length, 8);
+  end.writeUInt16LE(records.length, 10);
   end.writeUInt32LE(Buffer.concat(directory).length, 12);
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, ...directory, end]);

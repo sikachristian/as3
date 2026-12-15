@@ -1,4 +1,4 @@
-import { compressedXfl } from "../xfl.js";
+import { compressedXfl, nestedXfl } from "../xfl.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
@@ -119,6 +119,13 @@ export async function editor(origin, map) {
         ),
       }),
     );
+    for (const name of ["xfl-text.js", "xfl-shape.js"])
+      await page.route("**/" + name, (r) =>
+        r.fulfill({
+          contentType: "text/javascript",
+          body: instrument("apps/desktop/" + name, "apps/desktop/" + name),
+        }),
+      );
     await page.route("**/xfl.js", (r) =>
       r.fulfill({
         contentType: "text/javascript",
@@ -146,7 +153,11 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
+    await (await import("./xfl-text.js")).checkXflText(page);
+    await (await import("./xfl-shape.js")).checkXflShape(page);
     await page.screenshot({ path: "coverage/home.png" });
+    await (await import("./scene-flow.js")).checkSceneFlow(page);
     await (await import("./devices.js")).checkDevices(page, upload, click);
     await (
       await import("./symbols.js")
@@ -208,6 +219,9 @@ export async function editor(origin, map) {
     await (
       await import("./accessibility.js")
     ).checkAccessibility(page, upload, click, download);
+    await (
+      await import("./tab-order.js")
+    ).checkTabOrder(page, upload, click, download);
     await (
       await import("./folders.js")
     ).checkFolders(page, upload, click, download);
@@ -1264,6 +1278,33 @@ export async function editor(origin, map) {
     assert.match(notice.message(), /Unsupported XFL/);
     await notice.accept();
     await attempt;
+    await chooseLegacy("Nested.fla", nestedXfl());
+    await page.waitForSelector("#work:visible");
+    assert.match(await page.textContent("#note"), /Embedded fonts replaced/);
+    const nested = JSON.parse(
+      await readFile(await (await download("save")).path(), "utf8"),
+    );
+    const defs = nested.scene.symbols;
+    assert.equal(nested.scene.height, 400);
+    assert.deepEqual(nested.actions, {});
+    assert.equal(
+      Object.values(defs).filter((d) => d.title?.startsWith("Icon ")).length,
+      20,
+    );
+    const [first, second] = defs.scene.children;
+    assert.equal(first.name, "button1");
+    assert.equal(first.x, 12);
+    assert.equal(first.scaleY, -1);
+    const shared = defs[first.symbol].children[0];
+    assert.equal(shared.alpha, 0.5);
+    assert.equal(shared.symbol, defs[second.symbol].children[0].symbol);
+    const paintDef = defs[defs[shared.symbol].children[0].symbol];
+    assert.equal(paintDef.art[0][0], "vector");
+    assert.match(paintDef.art[0][6], /Q/);
+    assert.equal(paintDef.art[0][7].stops.length, 2);
+    assert.equal(await page.locator("#library button").count(), 20);
+    assert.equal(defs[defs.scene.children.at(-1).symbol].text, "Title");
+    await click("projects");
     await chooseLegacy("Square.fla", compressedXfl());
     await page.getByTitle("actor · 4", { exact: true }).click();
     assert.equal(await page.getByLabel("X", { exact: true }).inputValue(), "0");
