@@ -117,5 +117,19 @@ export async function checkMotion(page, upload, click) {
   await command("Apply preset").click();
   await page.getByText(/Motion exceeds/).waitFor();
   assert.equal(await read("X"), 340);
+  await open();
+  const typed = (await readFile(file, "utf8"))
+    .replace('name="Arc"', 'name="Partial"')
+    .replace('"at":4', '"channels":["x"],"at":4');
+  const pick = page.waitForEvent("filechooser");
+  await command("Import XML").click();
+  await (
+    await pick
+  ).setFiles({
+    name: "partial.xml",
+    mimeType: "text/xml",
+    buffer: Buffer.from(typed),
+  });
+  await panel.locator("select").selectOption("Partial");
   await click("projects");
 }

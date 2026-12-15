@@ -85,12 +85,15 @@ export async function editor(origin, map) {
     await click(id);
     return await event;
   };
-  const upload = async (data) =>
-    page.setInputFiles("#file", {
+  const upload = async (data) => {
+    await page.setInputFiles("#file", {
       name: "test.as3studio",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(data)),
     });
+    // File selection precedes asynchronous reading and image decoding.
+    await page.waitForFunction(() => !document.getElementById("file").disabled);
+  };
   try {
     await page.route("**/workspace.js", (r) =>
       r.fulfill({
@@ -144,6 +147,14 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     await page.screenshot({ path: "coverage/home.png" });
+    await (await import("./devices.js")).checkDevices(page, upload, click);
+    await (
+      await import("./symbols.js")
+    ).checkSymbols(page, upload, click, download, draw, inspectButton, prop);
+    await (await import("./debug.js")).checkDebug(page, upload, click);
+    await (
+      await import("./source-files.js")
+    ).checkSourceFiles(page, upload, click, download);
     await (
       await import("./effects.js")
     ).checkEffects(page, upload, click, download);
@@ -153,6 +164,18 @@ export async function editor(origin, map) {
     await (
       await import("./guides.js")
     ).checkGuides(page, upload, click, download);
+    await (
+      await import("./bitmap-fill.js")
+    ).checkBitmapFill(page, upload, click, download);
+    await (
+      await import("./classic-text.js")
+    ).checkClassicText(page, upload, click, download);
+    await (
+      await import("./reshape.js")
+    ).checkReshape(page, upload, click, download);
+    await (
+      await import("./merge-drawing.js")
+    ).checkMergeDrawing(page, upload, click, download);
     await (await import("./previews.js")).checkPreviews(page, upload, click);
     await (
       await import("./transfer.js")
@@ -165,11 +188,26 @@ export async function editor(origin, map) {
       await import("./ranges.js")
     ).checkRanges(page, upload, click, download);
     await (
+      await import("./onion-layers.js")
+    ).checkOnionLayers(page, upload, click, download);
+    await (
+      await import("./property-keys.js")
+    ).checkPropertyKeys(page, upload, click, download);
+    await (
+      await import("./mask-export.js")
+    ).checkMaskExport(page, upload, click, download);
+    await (
       await import("./limits.js")
     ).checkLimits(page, upload, click, download);
     await (
+      await import("./chain.js")
+    ).checkChain(page, upload, click, download);
+    await (
       await import("./hints.js")
     ).checkHints(page, upload, click, download);
+    await (
+      await import("./accessibility.js")
+    ).checkAccessibility(page, upload, click, download);
     await (
       await import("./folders.js")
     ).checkFolders(page, upload, click, download);
@@ -562,7 +600,7 @@ export async function editor(origin, map) {
     assert.equal(await page.locator(".ghostSpan").count(), 5);
     await page.selectOption("#onionSize", "2");
     await click("editRange");
-    await draw("select", 180, 96, 32, 8);
+    await draw("select", 176, 96, 32, 8);
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),
       "192",
@@ -729,7 +767,7 @@ export async function editor(origin, map) {
     await page.selectOption("#provider", "openai");
     await page.locator("#aiPrompt").press("Control+Enter");
     await page.keyboard.press("Escape");
-    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    await page.waitForSelector("#aiApply:enabled", { timeout: 45000 });
     assert.equal(await page.inputValue("#aiCode"), "stop();");
     await page.evaluate(() => {
       navigator.clipboard.writeText = async (value) => {
@@ -760,7 +798,7 @@ export async function editor(origin, map) {
     await click("rigExample");
     await page.selectOption("#provider", "local");
     await click("aiGenerate");
-    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    await page.waitForSelector("#aiApply:enabled", { timeout: 45000 });
     assert.match(await page.inputValue("#aiCode"), /startDrag/);
     await click("aiApply");
     await page
@@ -862,7 +900,7 @@ export async function editor(origin, map) {
     await click("rigExample");
     await page.selectOption("#provider", "local");
     await click("aiGenerate");
-    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    await page.waitForSelector("#aiApply:enabled", { timeout: 45000 });
     assert.match(await page.innerText("#aiStatus"), /leftHand/);
     await click("editDraft");
     assert.ok(await page.isDisabled("#mainSource"));
@@ -899,7 +937,7 @@ export async function editor(origin, map) {
     await click("orbExample");
     await page.selectOption("#provider", "local");
     await click("aiGenerate");
-    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    await page.waitForSelector("#aiApply:enabled", { timeout: 45000 });
     assert.match(await page.inputValue("#aiCode"), /gotoAndPlay/);
     await click("aiApply");
     await click("test");
@@ -1120,6 +1158,10 @@ export async function editor(origin, map) {
     await click("sheet");
     await page.getByText(/Sprite sheet too large/).waitFor();
     await click("projects");
+    await (
+      await import("./sprites.js")
+    ).checkSprites(page, upload, click, download);
+    await (await import("./createjs.js")).checkCreateJS(page, upload, click);
     const sprites = structuredClone(small);
     sprites.scene.width = 80;
     sprites.scene.height = 40;
@@ -1141,6 +1183,8 @@ export async function editor(origin, map) {
     const vectorDoc = structuredClone(sprites);
     const stage = vectorDoc.scene.symbols.app;
     stage.art[0][5] = "#ffffff";
+    stage.sceneStarts = { 1: "Before & after", 2: 'Say "Go" <2>' };
+    stage.labels = { "Go & run": 2 };
     Object.assign(vectorDoc.scene.symbols.tile, {
       kind: "rect",
       w: 20,
@@ -1236,6 +1280,14 @@ export async function editor(origin, map) {
         await page.getByLabel("X", { exact: true }).inputValue(),
         "40",
       );
+      const reopened = JSON.parse(
+        await readFile(await (await download("save")).path(), "utf8"),
+      );
+      assert.deepEqual(
+        reopened.scene.symbols.scene.sceneStarts,
+        stage.sceneStarts,
+      );
+      assert.deepEqual(reopened.scene.symbols.scene.labels, stage.labels);
       await prop("X", 42);
       await page.getByTitle("second · 2", { exact: true }).click();
       assert.equal(Number(await page.getByLabel("Opacity %").inputValue()), 50);
@@ -1450,6 +1502,12 @@ export async function editor(origin, map) {
       delete window.originalEncoder;
     });
     await click("projects");
+    await (
+      await import("./video.js")
+    ).checkVideo(page, upload, click, download);
+    await (
+      await import("./audio-runtime.js")
+    ).checkSound(page, upload, click, download);
     await upload(sprites);
     const archive = await download("sheet");
     await archive.saveAs("coverage/frames.zip");

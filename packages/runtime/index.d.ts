@@ -1,4 +1,6 @@
 export declare class Event {
+  static readonly OPEN: string;
+  static readonly COMPLETE: string;
   static readonly CHANGE: string;
   static readonly ADDED: string;
   static readonly REMOVED: string;
@@ -56,6 +58,7 @@ export declare class MouseEvent extends Event {
   static readonly CLICK: string;
   static readonly MOUSE_DOWN: string;
   static readonly MOUSE_UP: string;
+  static readonly RELEASE_OUTSIDE: string;
   static readonly MOUSE_MOVE: string;
   readonly stageX: number;
   readonly stageY: number;
@@ -228,6 +231,17 @@ export declare class Sprite extends DisplayObjectContainer {
   stopDrag(): void;
   readonly graphics: Graphics;
 }
+export function extendingWidth(
+  def: {
+    field: string;
+    size?: number;
+    weight?: string;
+    font?: string;
+    mode?: string;
+    spacing?: number;
+  },
+  text: string,
+): number;
 export interface Scene {
   name: string;
   start: number;
@@ -381,8 +395,11 @@ export interface JointPose {
   fk?: boolean;
   shoulder?: number;
   flex?: number;
+  wrist?: number;
 }
 export interface Keyframe extends Partial<Transform>, JointPose {
+  channels?: Channel[];
+  split?: boolean;
   visible?: boolean;
   tween?: boolean;
   ease?: Easing;
@@ -393,6 +410,11 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
 export interface Placement extends Partial<Transform>, JointPose {
+  accessibleName?: string;
+  description?: string;
+  tabIndex?: number;
+  decorative?: boolean;
+  hideChildren?: boolean;
   guide?: boolean;
   motionGuide?: string;
   orientPath?: boolean;
@@ -413,6 +435,9 @@ export interface Placement extends Partial<Transform>, JointPose {
     a: number;
     b: number;
     lower: string;
+    hand?: string;
+    c?: number;
+    wristLimits?: [number, number];
     target: string;
     reverse?: boolean;
     skin?: {
@@ -421,6 +446,7 @@ export interface Placement extends Partial<Transform>, JointPose {
       width: number;
       tip: number;
       softness: number;
+      bindings?: Record<number, (0 | 1 | 2)[]>;
     };
     shoulderLimits?: [number, number];
     elbowLimits?: [number, number];
@@ -441,6 +467,7 @@ export function contour(
   kind: "rect" | "ellipse" | "diamond",
 ): [number, number][];
 export function easeAt(mode: Easing, t: number): number;
+export function paintPath(polys: [number, number][][]): Path2D;
 export function draw(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   shape: readonly unknown[],

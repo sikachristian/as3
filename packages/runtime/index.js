@@ -820,6 +820,9 @@ export class Event {
   static REMOVED = "removed";
   static ADDED_TO_STAGE = "addedToStage";
   static REMOVED_FROM_STAGE = "removedFromStage";
+  static OPEN = "open";
+  static COMPLETE = "complete";
+  static SOUND_COMPLETE = "soundComplete";
   static CHANGE = "change";
   static ENTER_FRAME = "enterFrame";
   static EXIT_FRAME = "exitFrame";
@@ -894,6 +897,7 @@ export class MouseEvent extends Event {
   static MOUSE_DOWN = "mouseDown";
   static MOUSE_MOVE = "mouseMove";
   static MOUSE_UP = "mouseUp";
+  static RELEASE_OUTSIDE = "releaseOutside";
   constructor(type, bubbles = true, cancelable = false) {
     super(type, bubbles, cancelable);
   }
@@ -1021,11 +1025,29 @@ function gradient(ctx, d, start) {
   fill.addColorStop(1, d.endColor ?? "#ffffff");
   return fill;
 }
+function bitmapPaint(ctx, clip) {
+  const f = clip.def.bitmapFill;
+  const image = clip._tile;
+  const pattern = ctx.createPattern(image, "repeat");
+  // Locked coordinates belong to the timeline, before the object's local transform.
+  const matrix = f.locked
+    ? placementMatrix(clip, clip.placement).inverse()
+    : new DOMMatrix();
+  matrix
+    .translateSelf(f.x, f.y)
+    .rotateSelf(f.rotation)
+    .skewXSelf(f.skew)
+    .scaleSelf(f.w / image.width, f.h / image.height);
+  pattern.setTransform(matrix);
+  return pattern;
+}
 function artwork(ctx, clip) {
   const d = clip.def;
-  const paint = d.gradient
-    ? gradient(ctx, d, clip._shape?.fill ?? d.fill)
-    : undefined;
+  const paint = clip._tile
+    ? bitmapPaint(ctx, clip)
+    : d.gradient
+      ? gradient(ctx, d, clip._shape?.fill ?? d.fill)
+      : undefined;
   if (d.pattern === "dash") ctx.setLineDash([9, 6]);
   if (d.pattern === "dot") ctx.setLineDash([0.1, 8]);
   let path;
@@ -1053,6 +1075,7 @@ function maskPath(mask, wire = false) {
         path.moveTo(...a[0]);
         for (const pt of a) path.lineTo(...pt);
       }
+      if (kind === "paint") path.addPath(paintPath(a));
       if (kind === "rect") path.roundRect(x, y, a, b, radius);
       if (kind === "circle") {
         path.moveTo(x + a, y);
@@ -1168,7 +1191,7 @@ function hitContent(clip, point, exact, picking, ownOnly) {
   if ((clip.button || !exact) && d.w)
     return x >= (d.left ?? 0) &&
       y >= (d.top ?? 0) &&
-      x < (d.left ?? 0) + d.w &&
+      x < (d.left ?? 0) + (clip._fieldWidth ?? d.w) &&
       y < (d.top ?? 0) + d.h
       ? clip
       : null;
@@ -1382,6 +1405,136 @@ export class ByteArray {
   }
 }
 
+class FocusEvent extends Event {
+  static FOCUS_IN = "focusIn";
+  static FOCUS_OUT = "focusOut";
+}
+
+// A shared provider retains object identity while each list owns its selection.
+class DataProvider extends EventDispatcher {
+  constructor(value = null) {
+    super();
+    this.items =
+      value instanceof DataProvider ? value.toArray() : Array.from(value ?? []);
+    this.views = new Set();
+  }
+  get length() {
+    return this.items.length;
+  }
+  getItemAt(index) {
+    if (index < 0 || index >= this.length)
+      throw new RangeError("Invalid item index");
+    return this.items[index];
+  }
+  getItemIndex(item) {
+    return this.items.indexOf(item);
+  }
+  toArray() {
+    return this.items.slice();
+  }
+  change(index, count, ...items) {
+    if (index < 0 || index + count > this.length)
+      throw new RangeError("Invalid item index");
+    const prior = Array.from(this.views, (view) => [view, view.selectedItem]);
+    const [removed] = this.items.splice(index, count, ...items);
+    for (const [view, selection] of prior) view.refreshOptions(selection);
+    return removed;
+  }
+  addItem(item) {
+    this.addItemAt(item, this.length);
+  }
+  addItemAt(item, index) {
+    this.change(index, 0, item);
+  }
+  removeItemAt(index) {
+    return this.change(index, 1);
+  }
+  removeAll() {
+    this.change(0, this.length);
+  }
+  replaceItemAt(item, index) {
+    return this.change(index, 1, item);
+  }
+}
+
+class ComboBox extends Sprite {
+  constructor() {
+    super();
+    this.setSize(120, 24);
+    this.button = document.createElement("select");
+    this.button.style.cssText = "position:absolute;box-sizing:border-box";
+    this.button.onfocus = () =>
+      this.dispatchEvent(new FocusEvent(FocusEvent.FOCUS_IN, true));
+    this.button.onblur = () =>
+      this.dispatchEvent(new FocusEvent(FocusEvent.FOCUS_OUT, true));
+    this.button.onchange = () => this.dispatchEvent(new Event(Event.CHANGE));
+    this._field = "label";
+    this.dataProvider = new DataProvider();
+  }
+  setSize(width, height) {
+    this.def.w = width;
+    this.def.h = height;
+  }
+  get dataProvider() {
+    return this._provider;
+  }
+  set dataProvider(provider) {
+    this._provider?.views.delete(this);
+    this._provider = provider;
+    provider.views.add(this);
+    this.refreshOptions(null);
+  }
+  refreshOptions(previous) {
+    const index = this.dataProvider.getItemIndex(previous);
+    this.button.replaceChildren(
+      ...this.dataProvider.items.map(
+        (item) => new Option(String(item[this.labelField] ?? item)),
+      ),
+    );
+    this.selectedIndex = Math.max(0, index);
+  }
+  get labelField() {
+    return this._field;
+  }
+  set labelField(label) {
+    this._field = label;
+    this.refreshOptions(this.selectedItem);
+  }
+  get selectedIndex() {
+    return this.button.selectedIndex;
+  }
+  set selectedIndex(index) {
+    this.button.selectedIndex = index;
+  }
+  get selectedItem() {
+    return this.selectedIndex < 0 ? null : this.getItemAt(this.selectedIndex);
+  }
+  set selectedItem(item) {
+    this.selectedIndex = this.dataProvider.getItemIndex(item);
+  }
+  get selectedLabel() {
+    return this.button.selectedOptions[0]?.text ?? "";
+  }
+  get value() {
+    return this.selectedItem?.data ?? null;
+  }
+  get length() {
+    return this.dataProvider.length;
+  }
+  addItem(item) {
+    this.dataProvider.addItem(item);
+  }
+  getItemAt(index) {
+    return this.dataProvider.getItemAt(index);
+  }
+  removeItemAt(index) {
+    return this.dataProvider.removeItemAt(index);
+  }
+  removeAll() {
+    this.dataProvider.removeAll();
+  }
+}
+
 export class TimerEvent extends Event {
   static TIMER = "timer";
   static TIMER_COMPLETE = "timerComplete";
@@ -1438,7 +1591,603 @@ function timerClass(timers) {
   };
 }
 
-function linkDocument(link, timers, scene, libraryClass) {
+// URLLoader keeps cancellation scoped to the owning player. The browser's
+// existing content security policy still applies, including in Test Movie.
+const URLLoaderDataFormat = Object.freeze({
+  TEXT: "text",
+  BINARY: "binary",
+  VARIABLES: "variables",
+});
+class URLVariables {
+  constructor(source = null) {
+    if (source !== null) this.decode(source);
+  }
+  decode(source) {
+    for (const [name, value] of new URLSearchParams(source)) {
+      if (Object.hasOwn(this, name)) this[name] = [].concat(this[name], value);
+      else
+        Object.defineProperty(this, name, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+    }
+  }
+  toString() {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(this))
+      for (const item of [].concat(value)) params.append(name, item);
+    return params.toString();
+  }
+}
+class URLRequest {
+  constructor(url = null) {
+    this.url = url;
+    this.data = null;
+    this.method = "GET";
+  }
+}
+class ProgressEvent extends Event {
+  static PROGRESS = "progress";
+  constructor(
+    type,
+    bubbles = false,
+    cancelable = false,
+    bytesLoaded = 0,
+    bytesTotal = 0,
+  ) {
+    super(type, bubbles, cancelable);
+    this.bytesLoaded = bytesLoaded;
+    this.bytesTotal = bytesTotal;
+  }
+  clone() {
+    return new ProgressEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.bytesLoaded,
+      this.bytesTotal,
+    );
+  }
+}
+class HTTPStatusEvent extends Event {
+  static HTTP_STATUS = "httpStatus";
+  constructor(type, bubbles = false, cancelable = false, status = 0) {
+    super(type, bubbles, cancelable);
+    this.status = status;
+  }
+  clone() {
+    return new HTTPStatusEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.status,
+    );
+  }
+}
+class ErrorEvent extends Event {
+  static ERROR = "error";
+  constructor(type, bubbles = false, cancelable = false, text = "", id = 0) {
+    super(type, bubbles, cancelable);
+    this.text = text;
+    this.errorID = id;
+  }
+  clone() {
+    return new this.constructor(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.text,
+      this.errorID,
+    );
+  }
+}
+class IOErrorEvent extends ErrorEvent {
+  static IO_ERROR = "ioError";
+}
+class SecurityErrorEvent extends ErrorEvent {
+  static SECURITY_ERROR = "securityError";
+}
+class SoundTransform {
+  constructor(vol = 1, panning = 0) {
+    this.volume = vol;
+    this.pan = panning;
+  }
+}
+// Give each player its own library, playback clock and channel lifetimes.
+// URLRequest selects an embedded asset by ID or filename without network I/O.
+function soundClasses(scene, buffers, channels, output) {
+  class SoundChannel extends EventDispatcher {
+    constructor(buffer, startTime, loops, transform) {
+      super();
+      const master = output();
+      const context = master.context;
+      this.source = context.createBufferSource();
+      this.gain = context.createGain();
+      this.pan = context.createStereoPanner();
+      this.source.connect(this.gain).connect(this.pan).connect(master);
+      this.soundTransform = transform ?? new SoundTransform();
+      this.source.buffer = buffer;
+      this.source.loop = loops > 0;
+      this.source.loopStart = startTime / 1000;
+      this.source.loopEnd = buffer.duration;
+      this.offset = startTime;
+      this.span = buffer.duration * 1000 - startTime;
+      this.epoch = context.currentTime;
+      this.source.onended = () => {
+        this.release(buffer.duration * 1000);
+        this.dispatchEvent(new Event(Event.SOUND_COMPLETE));
+      };
+      this.source.start(0, startTime / 1000, (this.span / 1000) * (loops + 1));
+      channels.add(this);
+    }
+    get position() {
+      return (
+        this.finalPosition ??
+        this.offset +
+          (((this.source.context.currentTime - this.epoch) * 1000) % this.span)
+      );
+    }
+    get soundTransform() {
+      return new SoundTransform(this.gain.gain.value, this.pan.pan.value);
+    }
+    set soundTransform(value) {
+      this.gain.gain.value = Math.max(0, value.volume);
+      this.pan.pan.value = Math.max(-1, Math.min(1, value.pan));
+    }
+    release(position) {
+      this.finalPosition = position;
+      this.source.onended = null;
+      this.source.disconnect();
+      this.gain.disconnect();
+      this.pan.disconnect();
+      channels.delete(this);
+    }
+    stop() {
+      if (!channels.has(this)) return;
+      this.release(this.position);
+      this.source.stop();
+    }
+  }
+  class Sound extends EventDispatcher {
+    constructor(stream = null) {
+      super();
+      this.url = null;
+      this.bytesLoaded = this.bytesTotal = this.length = 0;
+      if (stream) this.load(stream);
+    }
+    load(stream) {
+      if (this.url !== null) throw new ArgumentError("Sound already loaded");
+      this.url = stream.url;
+      const library = scene.sounds ?? {};
+      const id = buffers.has(this.url)
+        ? this.url
+        : Object.keys(library).find((key) => library[key].name === this.url);
+      this.buffer = buffers.get(id);
+      if (!this.buffer) {
+        queueMicrotask(() =>
+          this.dispatchEvent(
+            new IOErrorEvent(
+              IOErrorEvent.IO_ERROR,
+              false,
+              false,
+              "Missing library sound " + this.url,
+            ),
+          ),
+        );
+        return;
+      }
+      this.length = this.buffer.duration * 1000;
+      this.bytesLoaded = this.bytesTotal = atob(library[id].bytes).length;
+      queueMicrotask(() => {
+        this.dispatchEvent(new Event(Event.OPEN));
+        this.dispatchEvent(
+          new ProgressEvent(
+            ProgressEvent.PROGRESS,
+            false,
+            false,
+            this.bytesLoaded,
+            this.bytesTotal,
+          ),
+        );
+        this.dispatchEvent(new Event(Event.COMPLETE));
+      });
+    }
+    play(startTime = 0, loops = 0, transform = null) {
+      if (!this.buffer || startTime >= this.length) return null;
+      return new SoundChannel(
+        this.buffer,
+        Math.max(0, startTime),
+        Math.max(0, loops | 0),
+        transform,
+      );
+    }
+  }
+  return { Sound, SoundChannel, SoundTransform };
+}
+function loaderClass(loaders) {
+  return class URLLoader extends EventDispatcher {
+    constructor(request = null) {
+      super();
+      this.bytesLoaded = this.bytesTotal = 0;
+      this.data = null;
+      this.dataFormat = URLLoaderDataFormat.TEXT;
+      if (request) this.load(request);
+    }
+    close() {
+      if (!loaders.delete(this)) throw Error("Invalid stream");
+      this.controller.abort();
+    }
+    load(request) {
+      if (!request?.url) throw new TypeError("Missing request URL");
+      if (request.method !== "GET")
+        throw new TypeError("Only GET is supported");
+      if (!Object.values(URLLoaderDataFormat).includes(this.dataFormat))
+        throw new TypeError("Invalid data format");
+      const url = new URL(request.url, document.baseURI);
+      if (request.data !== null) {
+        const params = new URLSearchParams(String(request.data));
+        for (const [k, v] of params) url.searchParams.append(k, v);
+      }
+      if (loaders.has(this)) this.close();
+      this.data = null;
+      this.bytesLoaded = this.bytesTotal = 0;
+      this.controller = new AbortController();
+      loaders.add(this);
+      const { signal } = this.controller;
+      queueMicrotask(() => this.receive(url, signal));
+    }
+    async receive(url, signal) {
+      if (signal.aborted) return;
+      if (
+        !["http:", "https:"].includes(url.protocol) ||
+        url.origin !== location.origin
+      ) {
+        loaders.delete(this);
+        this.dispatchEvent(
+          new SecurityErrorEvent(
+            SecurityErrorEvent.SECURITY_ERROR,
+            false,
+            false,
+            "Same-origin HTTP(S) required",
+            2048,
+          ),
+        );
+        return;
+      }
+      const fail = (error) => {
+        if (!signal.aborted) {
+          loaders.delete(this);
+          this.dispatchEvent(
+            new IOErrorEvent(
+              IOErrorEvent.IO_ERROR,
+              false,
+              false,
+              error.message,
+              2032,
+            ),
+          );
+        }
+      };
+      const response = await fetch(url, {
+        signal,
+        mode: "same-origin",
+        credentials: "omit",
+        redirect: "error",
+      }).catch(fail);
+      if (!response || signal.aborted) return;
+      this.dispatchEvent(
+        new HTTPStatusEvent(
+          HTTPStatusEvent.HTTP_STATUS,
+          false,
+          false,
+          response.status,
+        ),
+      );
+      if (signal.aborted) return;
+      if (!response.ok) {
+        this.controller.abort();
+        loaders.delete(this);
+        this.dispatchEvent(
+          new IOErrorEvent(
+            IOErrorEvent.IO_ERROR,
+            false,
+            false,
+            "HTTP " + response.status,
+            2032,
+          ),
+        );
+        return;
+      }
+      this.bytesTotal = Number(response.headers.get("Content-Length"));
+      this.dispatchEvent(new Event(Event.OPEN));
+      if (signal.aborted) return;
+      const bytes = new ByteArray();
+      const reader = response.body?.getReader();
+      while (reader) {
+        const part = await reader.read().catch(fail);
+        if (!part || signal.aborted) return;
+        if (part.done) break;
+        bytes._put(part.value, bytes.length);
+        this.bytesLoaded = bytes.length;
+        this.dispatchEvent(
+          new ProgressEvent(
+            ProgressEvent.PROGRESS,
+            false,
+            false,
+            this.bytesLoaded,
+            this.bytesTotal,
+          ),
+        );
+        if (signal.aborted) return;
+      }
+      this.bytesTotal = this.bytesLoaded;
+      this.data =
+        this.dataFormat === URLLoaderDataFormat.BINARY
+          ? bytes
+          : this.dataFormat === URLLoaderDataFormat.VARIABLES
+            ? new URLVariables(bytes.toString())
+            : bytes.toString();
+      loaders.delete(this);
+      this.dispatchEvent(new Event(Event.COMPLETE));
+    }
+  };
+}
+
+// Install once per Test Movie module. Standalone hosts keep their own
+// exception policy. Do not prevent the browser's default error reporting.
+if (
+  typeof document !== "undefined" &&
+  document.querySelector('meta[name="as3-preview"]')
+) {
+  const report = (error) =>
+    parent.postMessage({ as3Trace: "Uncaught " + String(error) }, "*");
+  window.addEventListener("error", (event) =>
+    report(event.error ?? event.message),
+  );
+  window.addEventListener("unhandledrejection", (event) =>
+    report(event.reason),
+  );
+}
+// Keep native exceptions catchable alongside AS3-created errors with IDs.
+function asError(Native, name) {
+  return class extends Native {
+    constructor(message = "", id = 0) {
+      super(message);
+      this.name = name;
+      this.errorID = id | 0;
+    }
+    static [Symbol.hasInstance](value) {
+      return value instanceof Native;
+    }
+  };
+}
+class ArgumentError extends Error {
+  constructor(message = "", id = 0) {
+    super(message);
+    this.name = "ArgumentError";
+    this.errorID = id | 0;
+  }
+}
+class AccelerometerEvent extends Event {
+  static UPDATE = "update";
+  constructor(
+    type,
+    bubbles = false,
+    cancelable = false,
+    timestamp = 0,
+    accelerationX = 0,
+    accelerationY = 0,
+    accelerationZ = 0,
+  ) {
+    super(type, bubbles, cancelable);
+    Object.assign(this, {
+      timestamp,
+      accelerationX,
+      accelerationY,
+      accelerationZ,
+    });
+  }
+  clone() {
+    return new AccelerometerEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.timestamp,
+      this.accelerationX,
+      this.accelerationY,
+      this.accelerationZ,
+    );
+  }
+}
+class GeolocationEvent extends Event {
+  static UPDATE = "update";
+  constructor(
+    type,
+    bubbles = false,
+    cancelable = false,
+    latitude = 0,
+    longitude = 0,
+    altitude = 0,
+    horizontalAccuracy = 0,
+    verticalAccuracy = 0,
+    speed = 0,
+    heading = 0,
+    timestamp = 0,
+  ) {
+    super(type, bubbles, cancelable);
+    Object.assign(this, {
+      latitude,
+      longitude,
+      altitude,
+      horizontalAccuracy,
+      verticalAccuracy,
+      speed,
+      heading,
+      timestamp,
+    });
+  }
+  clone() {
+    return new GeolocationEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.latitude,
+      this.longitude,
+      this.altitude,
+      this.horizontalAccuracy,
+      this.verticalAccuracy,
+      this.speed,
+      this.heading,
+      this.timestamp,
+    );
+  }
+}
+class TouchEvent extends Event {
+  static TOUCH_BEGIN = "touchBegin";
+  static TOUCH_MOVE = "touchMove";
+  static TOUCH_END = "touchEnd";
+  constructor(
+    type,
+    bubbles = true,
+    cancelable = false,
+    touchPointID = 0,
+    isPrimaryTouchPoint = false,
+    localX = NaN,
+    localY = NaN,
+    sizeX = NaN,
+    sizeY = NaN,
+    pressure = NaN,
+  ) {
+    super(type, bubbles, cancelable);
+    Object.assign(this, {
+      touchPointID,
+      isPrimaryTouchPoint,
+      localX,
+      localY,
+      sizeX,
+      sizeY,
+      pressure,
+    });
+  }
+  clone() {
+    return new TouchEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.touchPointID,
+      this.isPrimaryTouchPoint,
+      this.localX,
+      this.localY,
+      this.sizeX,
+      this.sizeY,
+      this.pressure,
+    );
+  }
+}
+
+// Simulator input belongs to one preview. Never request the host's location
+// or hardware permissions, or listen for parent messages in published movies.
+function simulator() {
+  const enabled = !!document.querySelector('meta[name="as3-preview"]');
+  const motion = new Set(),
+    location = new Set();
+  function sensor(list) {
+    return class extends EventDispatcher {
+      static isSupported = enabled;
+      muted = !enabled;
+      constructor() {
+        super();
+        list.add(this);
+      }
+    };
+  }
+  const Multitouch = {
+    inputMode: "none",
+    supportsTouchEvents: enabled,
+    maxTouchPoints: enabled ? 2 : 0,
+  };
+  return {
+    sensors: { Accelerometer: sensor(motion), Geolocation: sensor(location) },
+    ui: {
+      Multitouch,
+      MultitouchInputMode: { NONE: "none", TOUCH_POINT: "touchPoint" },
+    },
+    attach(root) {
+      function receive({ source, data }) {
+        if (source !== parent || !data?.as3Simulation) return;
+        const { kind, values } = data.as3Simulation;
+        const now = performance.now();
+        if (kind === "key") {
+          for (const type of ["keyDown", "keyUp"])
+            root.dispatchEvent(
+              new KeyboardEvent(type, true, true, 0, values[0]),
+            );
+        } else if (kind === "motion") {
+          for (const item of motion)
+            item.dispatchEvent(
+              new AccelerometerEvent("update", false, false, now, ...values),
+            );
+        } else if (kind === "location") {
+          for (const item of location)
+            item.dispatchEvent(
+              new GeolocationEvent(
+                "update",
+                false,
+                false,
+                ...values,
+                0,
+                0,
+                0,
+                0,
+                0,
+                now,
+              ),
+            );
+        } else if (kind === "touch" && Multitouch.inputMode === "touchPoint") {
+          for (const type of ["touchBegin", "touchMove", "touchEnd"]) {
+            for (const id of [1, 2]) {
+              const x =
+                  values[0] +
+                  (id === 1 ? -1 : 1) * (type === "touchBegin" ? 8 : 32),
+                y = values[1];
+              const stage = new Point(x, y);
+              const target = hit(root, stage, true, true) ?? root;
+              const local = target.globalToLocal(stage);
+              const event = new TouchEvent(
+                type,
+                true,
+                false,
+                id,
+                id === 1,
+                local.x,
+                local.y,
+                8,
+                8,
+                1,
+              );
+              event.stageX = x;
+              event.stageY = y;
+              target.dispatchEvent(event);
+            }
+          }
+        }
+      }
+      if (enabled) window.addEventListener("message", receive);
+      return () => window.removeEventListener("message", receive);
+    },
+  };
+}
+function linkDocument(
+  link,
+  timers,
+  loaders,
+  scene,
+  simulation,
+  media,
+  libraryClass,
+) {
   const linked = new Set(
     Object.values(scene.symbols)
       .map((def) => def.linkage)
@@ -1505,7 +2254,26 @@ function linkDocument(link, timers, scene, libraryClass) {
       if (Type === Number) return typeof value === "number";
       if (Type === String) return typeof value === "string";
       if (Type === Boolean) return typeof value === "boolean";
-      return value instanceof Type;
+      if (value instanceof Type) return true;
+      // Royale stores the implemented interfaces on each declaring prototype.
+      // Derived classes can replace their own metadata without losing inherited contracts.
+      for (
+        let p = Object.getPrototypeOf(value);
+        p;
+        p = Object.getPrototypeOf(p)
+      ) {
+        const info = Object.getOwnPropertyDescriptor(
+          p,
+          "ROYALE_CLASS_INFO",
+        )?.value;
+        if (
+          info?.interfaces?.some(
+            (base) => base === Type || Language.is(base.prototype, Type),
+          )
+        )
+          return true;
+      }
+      return false;
     },
     as(value, Type, coerce = false) {
       if (value == null) return null;
@@ -1521,6 +2289,9 @@ function linkDocument(link, timers, scene, libraryClass) {
     },
   };
   const goog = {
+    projectTypes(names) {
+      for (const name of names) linked.add(name);
+    },
     provide(name) {
       if (
         !linked.has(name) &&
@@ -1534,6 +2305,9 @@ function linkDocument(link, timers, scene, libraryClass) {
         !linked.has(name) &&
         !/^StudioSymbol\d+$/.test(name) &&
         ![
+          "fl.controls.ComboBox",
+          "fl.data.DataProvider",
+          "flash.events.FocusEvent",
           "flash.display.MovieClip",
           "flash.display.Scene",
           "flash.display.DisplayObject",
@@ -1555,12 +2329,32 @@ function linkDocument(link, timers, scene, libraryClass) {
           "flash.utils.Timer",
           "flash.utils.ByteArray",
           "flash.utils.Endian",
+          "ArgumentError",
           "flash.errors.EOFError",
+          "flash.events.ProgressEvent",
+          "flash.events.HTTPStatusEvent",
+          "flash.events.ErrorEvent",
+          "flash.events.IOErrorEvent",
+          "flash.events.SecurityErrorEvent",
+          "flash.media.Sound",
+          "flash.media.SoundChannel",
+          "flash.media.SoundTransform",
+          "flash.net.URLRequest",
+          "flash.net.URLLoader",
+          "flash.net.URLLoaderDataFormat",
+          "flash.net.URLVariables",
           "flash.events.TimerEvent",
           "flash.events.EventDispatcher",
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
+          "flash.events.AccelerometerEvent",
+          "flash.events.GeolocationEvent",
+          "flash.events.TouchEvent",
+          "flash.sensors.Accelerometer",
+          "flash.sensors.Geolocation",
+          "flash.ui.Multitouch",
+          "flash.ui.MultitouchInputMode",
           "flash.events.KeyboardEvent",
           "org.apache.royale.utils.Language",
         ].includes(name)
@@ -1568,6 +2362,7 @@ function linkDocument(link, timers, scene, libraryClass) {
         throw Error("Unknown import " + name);
     },
     inherits(child, parent) {
+      child.superClass_ = parent.prototype;
       child.prototype = Object.create(parent.prototype);
       child.prototype.constructor = child;
       child.base = (self, method, ...args) =>
@@ -1576,6 +2371,10 @@ function linkDocument(link, timers, scene, libraryClass) {
   };
   const start = performance.now();
   return link({
+    Error: asError(Error, "Error"),
+    RangeError: asError(RangeError, "RangeError"),
+    TypeError: asError(TypeError, "TypeError"),
+    ArgumentError,
     libraryClass,
     trace(...args) {
       console.log(...args);
@@ -1583,7 +2382,11 @@ function linkDocument(link, timers, scene, libraryClass) {
         parent.postMessage({ as3Trace: args.map(String).join(" ") }, "*");
     },
     goog,
+    fl: { controls: { ComboBox }, data: { DataProvider } },
     flash: {
+      media,
+      sensors: simulation.sensors,
+      ui: simulation.ui,
       errors: { EOFError },
       utils: {
         ByteArray,
@@ -1606,7 +2409,28 @@ function linkDocument(link, timers, scene, libraryClass) {
         InteractiveObject,
         DisplayObjectContainer,
       },
-      events: { Event, MouseEvent, KeyboardEvent, EventDispatcher, TimerEvent },
+      net: {
+        URLRequest,
+        URLVariables,
+        URLLoaderDataFormat,
+        URLLoader: loaderClass(loaders),
+      },
+      events: {
+        AccelerometerEvent,
+        GeolocationEvent,
+        TouchEvent,
+        ProgressEvent,
+        HTTPStatusEvent,
+        ErrorEvent,
+        IOErrorEvent,
+        SecurityErrorEvent,
+        FocusEvent,
+        Event,
+        MouseEvent,
+        KeyboardEvent,
+        EventDispatcher,
+        TimerEvent,
+      },
     },
     org: { apache: { royale: { utils: { Language } } } },
   });
@@ -1661,9 +2485,18 @@ function inkStroke(ctx, points, width, profile, samples) {
   }
   ctx.fill();
 }
+export function paintPath(polys) {
+  const path = new Path2D();
+  for (const poly of polys) {
+    path.moveTo(...poly[0]);
+    for (let i = 1; i < poly.length; i++) path.lineTo(...poly[i]);
+    path.closePath();
+  }
+  return path;
+}
 export function draw(
   ctx,
-  [kind, x, y, a, b, color, radius = 0, profile, samples],
+  [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic],
   paint,
 ) {
   ctx.fillStyle = paint ?? color;
@@ -1678,11 +2511,13 @@ export function draw(
     for (let i = 1; i < a.length - 1; i++)
       ctx.quadraticCurveTo(
         ...a[i],
-        (a[i][0] + a[i + 1][0]) / 2,
-        (a[i][1] + a[i + 1][1]) / 2,
+        quadratic ? a[i + 1][0] : (a[i][0] + a[i + 1][0]) / 2,
+        quadratic ? a[i + 1][1] : (a[i][1] + a[i + 1][1]) / 2,
       );
     ctx.lineTo(...a.at(-1));
     ctx.stroke();
+  } else if (kind === "paint") {
+    ctx.fill(paintPath(a));
   } else if (kind === "rect") {
     ctx.beginPath();
     ctx.roundRect(x, y, a, b, radius);
@@ -1702,7 +2537,7 @@ export function draw(
   } else throw Error("Unsupported artwork " + kind);
 }
 const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
-const properties = [...transforms, "shoulder", "flex"];
+const properties = [...transforms, "shoulder", "flex", "wrist"];
 // The time axis of a cubic Bezier is monotone when both control times are in [0,1].
 export function easeAt(mode, t) {
   if (Array.isArray(mode)) {
@@ -1778,6 +2613,7 @@ export function pose(p, f) {
     fk: p.fk ?? false,
     shoulder: p.shoulder ?? 0,
     flex: p.flex ?? 0,
+    wrist: p.wrist ?? 0,
     scaleX: p.scaleX ?? 1,
     scaleY: p.scaleY ?? 1,
     alpha: p.alpha ?? 1,
@@ -1796,16 +2632,37 @@ export function pose(p, f) {
     const b = frames.find((k) => k > f);
     if (a) {
       const from = keys[a];
+      // A property key divides only the named channels. Interpolate the
+      // others between their own surrounding keys, including independent bends.
+      const sparse = from.channels || (b && keys[b].channels);
+      const base = sparse && { ...value };
       Object.assign(value, from);
+      if (f !== a) {
+        delete value.channels;
+        delete value.split;
+      }
       if (from.shape) value.shape = { ...from.shape };
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
         const u = easeAt(from.ease, t);
         for (const k of properties) {
-          const progress = easeAt(from.curves?.[k] || from.ease, t);
-          value[k] += ((keys[b][k] ?? value[k]) - value[k]) * progress;
+          let left = a,
+            right = b;
+          if (sparse) {
+            const applies = (n) =>
+              !keys[n].channels || keys[n].channels.includes(k);
+            left = frames.findLast((n) => n <= f && applies(n)) || a;
+            right = frames.find((n) => n > f && applies(n)) || b;
+            value[k] = keys[left][k] ?? base[k];
+          }
+          const start = keys[left];
+          const progress = easeAt(
+            start.curves?.[k] || start.ease,
+            (f - left) / (right - left),
+          );
+          value[k] += ((keys[right][k] ?? value[k]) - value[k]) * progress;
           if (k === "x" || k === "y") {
-            const bend = k === "x" ? from.bendX : from.bendY;
+            const bend = k === "x" ? start.bendX : start.bendY;
             value[k] += 4 * progress * (1 - progress) * (bend ?? 0);
           }
         }
@@ -1848,26 +2705,58 @@ export function graphicFrame(p, frame, total) {
 // A quadratic transition between the two rigid spans keeps the tangent
 // continuous. Shared cross sections form a tapered strip in parent space.
 function skinMesh(chain, rig) {
-  const { x, y, jx, jy, angle, elbow } = chain;
-  const { a, b, skin } = rig;
-  const range = Math.min(a, b, Math.max(1, skin.softness));
+  const { x, y, jx, jy, wx, wy, angle, elbow, wrist } = chain;
+  const { a, b, c = 0, skin } = rig;
   const end = angle + elbow;
+  const bones = [
+    [x, y, angle, 0],
+    [jx, jy, end, a],
+    [wx, wy, end + wrist, a + b],
+  ];
+  // Integrate the linear falloff on either side of each joint. Keep
+  // the two falloffs disjoint, even for very short middle bones.
+  const range = Math.min(a, c ? b / 2 : b, Math.max(1, skin.softness));
+  const distal = Math.min(c, b / 2, Math.max(1, skin.softness));
   const sections = [];
   for (let i = 0; i <= 48; i++) {
     const t = i / 48,
-      s = t * (a + b);
+      s = t * (a + b + c);
     const u = Math.max(0, Math.min(1, (s - a + range) / (2 * range)));
+    const v = c
+      ? Math.max(0, Math.min(1, (s - a - b + distal) / (2 * distal)))
+      : 0;
     const first = Math.min(s, a - range) + range * (2 * u - u * u);
-    const second = Math.max(0, s - a - range) + range * u * u;
-    const px = x + first * Math.cos(angle) + second * Math.cos(end);
-    const py = y + first * Math.sin(angle) + second * Math.sin(end);
+    const third = Math.max(0, s - a - b - distal) + distal * v * v;
+    const second = Math.max(0, s - a - range) + range * u * u - third;
+    const px =
+      x +
+      first * Math.cos(angle) +
+      second * Math.cos(end) +
+      third * Math.cos(end + wrist);
+    const py =
+      y +
+      first * Math.sin(angle) +
+      second * Math.sin(end) +
+      third * Math.sin(end + wrist);
     const radius = (skin.width + (skin.tip - skin.width) * t) / 2;
-    const nx = -Math.sin(angle + elbow * u) * radius,
-      ny = Math.cos(angle + elbow * u) * radius;
-    sections.push([
-      [px - nx, py - ny],
-      [px + nx, py + ny],
-    ]);
+    const normal = angle + elbow * u + wrist * v;
+    sections.push(
+      [-radius, radius].map((r, side) => {
+        const binding = skin.bindings?.[2 * i + side];
+        if (!binding)
+          return [px - r * Math.sin(normal), py + r * Math.cos(normal)];
+        // A manually assigned vertex retains its rest offset in the
+        // coordinate system of each selected bone, with equal weights.
+        let vx = 0,
+          vy = 0;
+        for (const id of binding) {
+          const [ox, oy, theta, offset] = bones[id];
+          vx += ox + (s - offset) * Math.cos(theta) - r * Math.sin(theta);
+          vy += oy + (s - offset) * Math.sin(theta) + r * Math.cos(theta);
+        }
+        return [vx / binding.length, vy / binding.length];
+      }),
+    );
   }
   return sections;
 }
@@ -1928,6 +2817,7 @@ function constrainRotation(angle, limits) {
 export function solveBones(children) {
   for (const child of children) {
     child._mesh = null;
+    child._chain = null;
     child._covered = false;
   }
   for (const upper of children) {
@@ -1941,20 +2831,64 @@ export function solveBones(children) {
       y = upper.y + (p.pivotY ?? 0);
     const dx = target.x + (target.placement.pivotX ?? 0) - x;
     const dy = target.y + (target.placement.pivotY ?? 0) - y;
-    const a = rig.a,
-      b = rig.b;
+    const { a, b: middle, c = 0 } = rig;
+    const hand = c && children.find((child) => child.name === rig.hand);
+    if (c && !hand) continue;
+    const direction = rig.reverse ? -1 : 1;
+    let wrist = 0,
+      offset = 0,
+      b = middle;
+    if (c) {
+      // Collapse the two outer bones into one chord. Pick its length
+      // inside both triangle inequalities, then solve the original IK.
+      const d = Math.hypot(dx, dy);
+      const chord = Math.max(
+        Math.abs(middle - c),
+        Math.min(
+          middle + c,
+          d + a,
+          Math.max(
+            Math.abs(d - a),
+            ((middle + c) * (1 + d / (a + middle + c))) / 2,
+          ),
+        ),
+      );
+      wrist = constrainRotation(
+        upper.fk
+          ? (upper.wrist * Math.PI) / 180
+          : direction *
+              Math.acos(
+                Math.max(
+                  -1,
+                  Math.min(
+                    1,
+                    (chord * chord - middle * middle - c * c) /
+                      (2 * middle * c),
+                  ),
+                ),
+              ),
+        rig.wristLimits,
+      );
+      const rx = middle + c * Math.cos(wrist),
+        ry = c * Math.sin(wrist);
+      b = Math.max(1e-9, Math.hypot(rx, ry));
+      offset = Math.atan2(ry, rx);
+    }
     const cosine = (dx * dx + dy * dy - a * a - b * b) / (2 * a * b);
     const elbow = constrainRotation(
       upper.fk
         ? (upper.flex * Math.PI) / 180
-        : (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine))),
+        : direction * Math.acos(Math.max(-1, Math.min(1, cosine))) - offset,
       rig.elbowLimits,
     );
     const angle = constrainRotation(
       upper.fk
         ? (upper.shoulder * Math.PI) / 180
         : Math.atan2(dy, dx) -
-            Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow)),
+            Math.atan2(
+              b * Math.sin(elbow + offset),
+              a + b * Math.cos(elbow + offset),
+            ),
       rig.shoulderLimits,
     );
     upper.rotation = (angle * 180) / Math.PI + (rig.upperOffset ?? 0);
@@ -1963,13 +2897,36 @@ export function solveBones(children) {
     const jx = x + a * Math.cos(angle),
       jy = y + a * Math.sin(angle);
     lower.y = jy - (lower.placement.pivotY ?? 0);
-    const tx = jx + b * Math.cos(angle + elbow),
-      ty = jy + b * Math.sin(angle + elbow);
+    const wx = jx + middle * Math.cos(angle + elbow),
+      wy = jy + middle * Math.sin(angle + elbow);
+    const tx = wx + c * Math.cos(angle + elbow + wrist),
+      ty = wy + c * Math.sin(angle + elbow + wrist);
+    if (c) {
+      hand.x = wx - (hand.placement.pivotX ?? 0);
+      hand.y = wy - (hand.placement.pivotY ?? 0);
+      hand.rotation = ((angle + elbow + wrist) * 180) / Math.PI;
+      hand._covered = !!rig.skin;
+    }
     if (upper.fk) {
       target.x = tx - (target.placement.pivotX ?? 0);
       target.y = ty - (target.placement.pivotY ?? 0);
     }
-    upper._chain = { x, y, jx, jy, tx, ty, angle, elbow, lower, target };
+    upper._chain = {
+      x,
+      y,
+      jx,
+      jy,
+      wx,
+      wy,
+      tx,
+      ty,
+      angle,
+      elbow,
+      wrist,
+      lower,
+      hand,
+      target,
+    };
     if (rig.skin) {
       upper._mesh = skinMesh(upper._chain, rig);
       lower._covered = true;
@@ -1985,6 +2942,7 @@ function applyFrame(clip) {
       child.fk = v.fk;
       child.shoulder = v.shoulder;
       child.flex = v.flex;
+      child.wrist = v.wrist;
     }
     child._shape = v.shape;
     if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
@@ -1992,6 +2950,23 @@ function applyFrame(clip) {
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
   solveBones(clip.children);
+}
+// Measure in stage pixels, independent of browser zoom and preview scale.
+let textMeasure;
+export function extendingWidth(def, text) {
+  textMeasure ??= document.createElement("canvas").getContext("2d");
+  const size = def.size ?? 18;
+  textMeasure.font =
+    (def.weight ?? "600") + " " + size + "px " + (def.font ?? "system-ui");
+  const padding = def.field === "input" ? size * 2 : 0;
+  const value = def.mode === "password" ? "•".repeat(text.length) : text;
+  let width = 0;
+  for (const line of value.split("\n"))
+    width = Math.max(
+      width,
+      textMeasure.measureText(line).width + line.length * (def.spacing ?? 0),
+    );
+  return Math.ceil(Math.max(8, width + padding + 2));
 }
 export function decodeBitmap(encoded) {
   return createImageBitmap(
@@ -2007,12 +2982,19 @@ export async function createPlayer({
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
   const timers = new Set();
+  const loaders = new Set();
+  const simulation = simulator();
+  const buffers = new Map(),
+    channels = new Set();
   // Keep authored placements on their raw constructors. AS3 new expressions
   // receive a constructor that hydrates a fresh tree before returning it.
   const Main = linkDocument(
     link,
     timers,
+    loaders,
     scene,
+    simulation,
+    soundClasses(scene, buffers, channels, audioOutput),
     (symbol, Type) =>
       new Proxy(Type, {
         construct(Target) {
@@ -2040,6 +3022,77 @@ export async function createPlayer({
   const ctx = canvas.getContext("2d");
   const clips = [];
   const controls = new WeakMap();
+  const lists = new Set();
+  // Canvas buttons keep their authored Hit frame for pointer interaction.
+  // Native peers supply focus, accessible names and keyboard activation.
+  const peers = new WeakMap();
+  let keyPress = null;
+  function expose(clip, p, def) {
+    const state = def.stateButton && p.symbol !== scene.root;
+    let node = clip.button;
+    if (!node && (state || p.accessibleName || p.description || p.tabIndex)) {
+      node = document.createElement(state ? "button" : "span");
+      node.style.cssText =
+        "position:absolute;pointer-events:none;border:0;background:transparent;padding:0;outline-offset:2px";
+      if (state) {
+        node.onblur = () => {
+          keyPress = null;
+          paint();
+        };
+      } else node.setAttribute("role", "img");
+      node.setAttribute("aria-label", p.accessibleName || p.name);
+      peers.set(clip, node);
+      host.append(node);
+    }
+    if (!node) return;
+    if (p.accessibleName) node.setAttribute("aria-label", p.accessibleName);
+    if (p.description) node.setAttribute("aria-description", p.description);
+    controls.set(node, clip);
+  }
+  function updateAccess(clip, shown, context) {
+    const peer = peers.get(clip);
+    const node = peer || clip.button;
+    if (!node) return;
+    const p = clip.placement;
+    let excluded = p.decorative;
+    for (let parent = clip.parent; parent; parent = parent.parent) {
+      const ancestor = parent.placement;
+      if (
+        ancestor.decorative ||
+        ancestor.hideChildren ||
+        parent.def.stateButton
+      )
+        excluded = true;
+    }
+    const tabIndex = excluded
+      ? -1
+      : p.tabIndex ||
+        (node.tagName === "BUTTON" ||
+        node.tagName === "SELECT" ||
+        clip.def.field === "input"
+          ? 0
+          : -1);
+    if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
+    if (excluded) node.setAttribute("aria-hidden", "true");
+    else node.removeAttribute("aria-hidden");
+    if (!peer) return;
+    node.hidden = !shown || excluded || !running;
+    node.disabled = !clip.enabled;
+    const { a, b, c, d, e, f } = context.getTransform();
+    const scale = devicePixelRatio;
+    const { w = 1, h = 1, left = 0, top = 0 } = clip.def;
+    node.style.width = (100 * w) / scene.width + "%";
+    node.style.height = (100 * h) / scene.height + "%";
+    node.style.left =
+      (100 * (e + a * left + c * top)) / scale / scene.width + "%";
+    node.style.top =
+      (100 * (f + b * left + d * top)) / scale / scene.height + "%";
+    node.style.transformOrigin = "0 0";
+    node.style.transform =
+      "matrix(" +
+      [a / scale, b / scale, c / scale, d / scale, 0, 0].join(",") +
+      ")";
+  }
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "Movie stage");
   let running = false,
@@ -2057,18 +3110,22 @@ export async function createPlayer({
     muted = value;
     if (volume) volume.gain.value = muted ? 0 : 1;
   }
-  function unlock() {
-    if (!sound && Object.values(scene.symbols).some((data) => data.cues)) {
+  function audioOutput() {
+    if (!sound) {
       sound = new AudioContext();
       volume = sound.createGain();
       volume.connect(sound.destination);
       setMuted(muted);
       pendingResume = sound.resume();
     }
+    return volume;
+  }
+  function unlock() {
+    if (running && sound) pendingResume = sound.resume();
+    if (Object.values(scene.symbols).some((data) => data.cues)) audioOutput();
   }
   host.addEventListener("click", unlock, true);
-  const buffers = new Map(),
-    voices = new Map();
+  const voices = new Map();
   for (const [id, data] of Object.entries(scene.sounds ?? {})) {
     const bytes = Uint8Array.from(atob(data.bytes), (c) => c.charCodeAt(0));
     buffers.set(
@@ -2178,6 +3235,7 @@ export async function createPlayer({
         throw Error("Unknown frame " + target);
       if (depth >= 64) throw Error("Recursive frame jump");
       clip._frame = frame;
+      if (clip._video) clip.bitmap = clip._video[frame - 1];
       applyFrame(clip);
       if (
         !p.sync &&
@@ -2210,11 +3268,17 @@ export async function createPlayer({
     else if (def.field) {
       const input = def.field === "input";
       const element = document.createElement(
-        input ? (def.mode === "multiline" ? "textarea" : "input") : "output",
+        input
+          ? def.mode === "multiline" || def.mode === "nowrap"
+            ? "textarea"
+            : "input"
+          : "output",
       );
       element.setAttribute("aria-label", def.label ?? p.name);
       element.value = def.text;
       element.dir = def.direction ?? "auto";
+      if (def.mode === "nowrap") element.wrap = "off";
+
       if (input) {
         if (def.mode === "password") element.type = "password";
         if (def.maxChars) element.maxLength = def.maxChars;
@@ -2248,6 +3312,10 @@ export async function createPlayer({
         "position:absolute;display:flex;align-items:center;box-sizing:border-box;white-space:pre-wrap;overflow:hidden;border:0;padding:" +
         (input ? "0 1em" : "0");
       element.style.resize = "none";
+      if (!input)
+        element.style.userSelect = def.selectable === false ? "none" : "text";
+      if (def.extending || def.mode === "nowrap")
+        element.style.whiteSpace = "pre";
       element.style.overflowWrap = "anywhere";
       element.style.backgroundColor = def.fill ?? "transparent";
       element.style.color = def.ink ?? "#fff";
@@ -2275,7 +3343,7 @@ export async function createPlayer({
       clip.button = button;
       host.append(button);
     }
-    if (clip.button) controls.set(clip.button, clip);
+    expose(clip, p, def);
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
@@ -2297,13 +3365,24 @@ export async function createPlayer({
         clip._texture = texture;
       }
     }
-    const key = clip.def.bitmap;
+    if (clip.def.video) {
+      clip._video = [];
+      for (const data of clip.def.video) {
+        if (!images.has(data)) images.set(data, await decodeBitmap(data));
+        clip._video.push(images.get(data));
+      }
+    }
+    const key = clip.def.bitmapFill
+      ? scene.symbols[clip.def.bitmapFill.source].bitmap
+      : clip.def.bitmap;
     if (key) {
       if (!images.has(key)) images.set(key, await decodeBitmap(key));
-      clip.bitmap = images.get(key);
+      if (clip.def.bitmapFill) clip._tile = images.get(key);
+      else clip.bitmap = images.get(key);
     }
   }
   root._stage = root;
+  const detachSimulation = simulation.attach(root);
   root._pointer = new Point();
   root.stageWidth = scene.width;
   root.stageHeight = scene.height;
@@ -2321,16 +3400,28 @@ export async function createPlayer({
       e.altKey,
       e.shiftKey,
     );
-    if (!(controls.get(e.target) ?? root).dispatchEvent(event))
-      e.preventDefault();
+    const target = controls.get(e.target) ?? root;
+    if (!target.dispatchEvent(event)) e.preventDefault();
+    if (target.def.stateButton && (e.key === " " || e.key === "Enter")) {
+      keyPress = e.type === "keydown" && !e.defaultPrevented ? target : null;
+      if (e.repeat) e.preventDefault();
+    }
     paint();
   };
   let hover = null,
-    pressed = null;
-  function pointer(e) {
+    pressed = null,
+    clickOrigin = null;
+  function pointer(e, outside = false) {
     if (!running || (e.type === "mouseleave" && host.contains(e.relatedTarget)))
       return;
     const rect = canvas.getBoundingClientRect();
+    const control = controls.get(e.target);
+    if (control?.def.stateButton && e.type === "click") {
+      if (control.enabled)
+        control.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+      paint();
+      return;
+    }
     const stage = new Point(
       ((e.clientX - rect.left) * scene.width) / rect.width,
       ((e.clientY - rect.top) * scene.height) / rect.height,
@@ -2338,7 +3429,7 @@ export async function createPlayer({
     root._pointer = stage;
     if (e.type === "mousemove") moveDrag(root);
     const target =
-      e.type === "mouseleave"
+      outside || e.type === "mouseleave"
         ? null
         : (controls.get(e.target) ?? hit(root, stage, true, true) ?? root);
     function emit(node, type, relatedObject = null, bubbles = true) {
@@ -2358,7 +3449,16 @@ export async function createPlayer({
       });
       node.dispatch(event);
     }
-    if (e.type === "mousedown") pressed = target;
+    // Canvas clicks share one DOM target even when the pointer crossed
+    // display objects. Keep the original AS3 target through mouseup.
+    if (e.type === "mousedown") pressed = clickOrigin = target;
+    if (e.type === "mouseup" && pressed && target !== pressed)
+      emit(pressed, MouseEvent.RELEASE_OUTSIDE);
+    if (e.type === "click") {
+      const origin = clickOrigin;
+      clickOrigin = null;
+      if (e.detail && origin && target !== origin) return;
+    }
     if (!e.buttons) pressed = null;
     canvas.style.cursor =
       (target instanceof SimpleButton ||
@@ -2398,6 +3498,10 @@ export async function createPlayer({
       );
     paint();
   }
+  function releaseOffStage(e) {
+    if (pressed && !host.contains(e.target)) pointer(e, true);
+  }
+  document.addEventListener("mouseup", releaseOffStage, true);
   const pointerEvents = [
     "onclick",
     "onmousemove",
@@ -2582,10 +3686,24 @@ export async function createPlayer({
     const m = placementMatrix(clip, clip.placement);
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
+    if (clip instanceof ComboBox && !lists.has(clip)) {
+      lists.add(clip);
+      host.append(clip.button);
+      clip.button.setAttribute("aria-label", clip.name || "ComboBox");
+      controls.set(clip.button, clip);
+      for (const name of pointerEvents) clip.button[name] = pointer;
+    }
+    updateAccess(clip, shown, ctx);
     if (clip.button) {
       const style = clip.button.style;
+      if (clip.def.extending && clip._measuredText !== clip.text) {
+        clip._measuredText = clip.text;
+        clip._fieldWidth = extendingWidth(clip.def, clip.text);
+      }
       style.width =
-        (100 * (clip.def.w ?? scene.width * 0.22)) / scene.width + "%";
+        (100 * (clip._fieldWidth ?? clip.def.w ?? scene.width * 0.22)) /
+          scene.width +
+        "%";
       style.height =
         (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
       style.font =
@@ -2632,7 +3750,13 @@ export async function createPlayer({
     }
     if (clip.def.stateButton && clip.parent) {
       const state =
-        hover === clip && clip.enabled ? (pressed === clip ? 3 : 2) : 1;
+        clip.enabled && keyPress === clip
+          ? 3
+          : hover === clip && clip.enabled
+            ? pressed === clip
+              ? 3
+              : 2
+            : 1;
       if (clip._frame !== state) clip.enter(state);
     }
     const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
@@ -2667,7 +3791,18 @@ export async function createPlayer({
     if (sound && running) for (const track of streaming) syncStream(track);
     ctx.clearRect(0, 0, scene.width, scene.height);
     for (const clip of clips)
-      if (clip.button && clip.root !== root) clip.button.style.display = "none";
+      if (clip.root !== root) {
+        if (clip.button) clip.button.style.display = "none";
+        const peer = peers.get(clip);
+        if (peer) peer.hidden = true;
+      }
+    for (const list of lists) {
+      if (list.root !== root) {
+        list.button.remove();
+        lists.delete(list);
+        for (const name of pointerEvents) list.button[name] = null;
+      }
+    }
     render(root);
   }
   function resize() {
@@ -2728,15 +3863,22 @@ export async function createPlayer({
   function destroy() {
     if (dead) return;
     dead = true;
+    detachSimulation();
     timers.clear();
+    for (const loader of loaders) loader.close();
+    for (const channel of channels) channel.stop();
     running = false;
     cancelAnimationFrame(request);
     document.removeEventListener("visibilitychange", schedule);
+    document.removeEventListener("mouseup", releaseOffStage, true);
     for (const clip of clips) {
       clip.listeners.clear();
     }
     for (const node of surfacesForInput)
       for (const name of pointerEvents) node[name] = null;
+    for (const list of lists)
+      for (const name of pointerEvents) list.button[name] = null;
+    lists.clear();
     host.onkeydown = host.onkeyup = null;
     host.removeEventListener("click", unlock, true);
     // Closing the context can reject a pending transport change. Settle

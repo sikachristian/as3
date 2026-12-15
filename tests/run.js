@@ -25,6 +25,14 @@ assert.deepEqual(
   "Public runtime exports and TypeScript declarations must agree",
 );
 const { pose, graphicFrame } = runtime;
+const trimmedKeys = {
+  keys: {
+    2: { channels: ["rotation"], rotation: 30, tween: true },
+    6: { channels: ["rotation"], rotation: 90, visible: true },
+  },
+};
+assert.equal(pose(trimmedKeys, 4).x, 0);
+assert.equal(pose(trimmedKeys, 4).rotation, 60);
 assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
 assert.equal(
   pose(
@@ -109,6 +117,7 @@ const build = (args = [], env = process.env) => {
   if (
     !args.length ||
     args[0] === "examples/form" ||
+    args[0] === "coverage/loader" ||
     args[0] === "coverage/nested"
   )
     assert.equal(r.status, 0, r.stderr);
@@ -126,13 +135,71 @@ const hash = () =>
     )
     .digest("hex");
 const map = coverageLib.createCoverageMap({});
+await (await import("./browser/url-loader.js")).checkLoader(map, build);
 fs.cpSync("examples/station", "coverage/nested", { recursive: true });
+const { addHelpers, invalidHelpers } = await import("./interfaces.js");
+invalidHelpers(build);
+addHelpers("coverage/nested");
 fs.appendFileSync(
   "coverage/nested/frames/start.as",
   `
+var helper:Named=new Specific("Ada");
+trace("dispatch",helper.greet("Hello "),helper is Named,helper is Greeter,helper is Specific,helper is Sprite,(helper as Named)==helper);
+import fl.controls.ComboBox;
+import fl.data.DataProvider;
+import flash.events.FocusEvent;
+import flash.events.Event;
+var cityList:ComboBox=new ComboBox();
+cityList.name="Cities";
+cityList.setSize(118,24);
+cityList.x=280;
+cityList.y=140;
+cityList.dataProvider=new DataProvider([{label:"Madrid",data:"MAD"},{label:"Boston",data:"BOS"}]);
+cityList.addEventListener(FocusEvent.FOCUS_IN,cityFocus);
+cityList.addEventListener(FocusEvent.FOCUS_OUT,cityFocus);
+cityList.addEventListener(Event.CHANGE,cityChange);
+function cityFocus(e:FocusEvent):void{trace("cities",e.type);}
+function cityChange(e:Event):void{trace("cities",cityList.selectedLabel,cityList.value,e.bubbles);}
+addChild(cityList);
 import flash.utils.ByteArray;
 import flash.utils.Endian;
 import flash.errors.EOFError;
+function raiseIssue(kind:int):void {
+  if(kind==1) throw new EOFError("empty",2030);
+  if(kind==2) throw new ArgumentError("argument",12);
+  if(kind==3) throw new RangeError("range",32);
+  if(kind==4) throw new TypeError();
+  if(kind==5) throw new ArgumentError();
+  throw new Error("unknown",10);
+}
+function propagate(kind:int):void {
+  try {
+    raiseIssue(kind);
+  } catch(e:EOFError){
+    trace("caught eof",e.message,e.errorID);
+  } finally {
+    trace("cleanup",kind);
+  }
+}
+function handleIssue(kind:int):void{
+  try {
+    propagate(kind);
+  }catch(a:ArgumentError){
+    trace("caught arg",a.name,a.errorID);
+  }catch(r:RangeError){
+    trace("caught range",r.name,r.errorID);
+  }catch(other:Error){
+    trace("caught other",other.name,other.errorID);
+  }finally{
+    trace("finished",kind);
+  }
+}
+handleIssue(1);
+handleIssue(2);
+handleIssue(3);
+handleIssue(4);
+handleIssue(5);
+handleIssue(6);
 var packet:ByteArray=new ByteArray();
 packet.endian=Endian.LITTLE_ENDIAN;
 packet.writeShort(-300);
@@ -204,6 +271,11 @@ clockTimer.start();
 `,
 );
 const nestedScene = structuredClone(scene);
+nestedScene.symbols.station.scripts[287] = "uncaught.as";
+fs.writeFileSync(
+  "coverage/nested/frames/uncaught.as",
+  'function failDeep():void { throw new TypeError("frame failure",42); } failDeep();',
+);
 nestedScene.symbols.emblem = {
   frames: 2,
   linkage: "Emblem",
@@ -281,10 +353,59 @@ nestedScene.symbols.testArmature = {
     { name: "hand", symbol: "seal", x: 40 },
   ],
 };
+// The compiler must retain bitmap tiles referenced only by a shape.
+nestedScene.symbols.stripes = {
+  frames: 1,
+  bitmap:
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+};
+nestedScene.symbols.tiled = {
+  frames: 1,
+  w: 1,
+  h: 1,
+  art: [["rect", 0, 0, 1, 1, "#ffffff"]],
+  bitmapFill: {
+    source: "stripes",
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+    skew: 0,
+    rotation: 0,
+  },
+};
+nestedScene.symbols[nestedScene.root].children.push({
+  name: "tiledFixture",
+  symbol: "tiled",
+  x: -50,
+});
+for (const invalid of [
+  { source: "missing" },
+  { w: 0 },
+  { h: -1 },
+  { skew: NaN },
+]) {
+  const bad = structuredClone(nestedScene);
+  Object.assign(bad.symbols.tiled.bitmapFill, invalid);
+  assert.throws(() => validateScene(bad), /Invalid bitmap fill/);
+}
+for (const video of [null, [], [null], [""]]) {
+  const bad = structuredClone(nestedScene);
+  Object.assign(bad.symbols.tiled, { kind: "video", frames: 1, video });
+  assert.throws(() => validateScene(bad), /Invalid embedded video/);
+}
 fs.writeFileSync("coverage/nested/project.json", JSON.stringify(nestedScene));
+fs.writeFileSync(
+  "coverage/nested/debug.json",
+  JSON.stringify({ file: "start.as", lines: [3] }),
+);
 build(["coverage/nested"]);
 const exportedScene = (await import("../dist/project.js")).default.scene;
 assert.equal(exportedScene.symbols.draftArt, undefined);
+assert.equal(
+  exportedScene.symbols.stripes.bitmap,
+  nestedScene.symbols.stripes.bitmap,
+);
 assert.equal(exportedScene.symbols.emblem.children.length, 1);
 assert.equal(exportedScene.symbols.studioTexture.w, 10);
 await (await import("./browser/nested.js")).nested(map);

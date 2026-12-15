@@ -903,6 +903,7 @@ pre:empty {
   fill: #ffb65f22;
   pointer-events: none;
 }
+#pathHandles,
 #hints {
   position: absolute;
   inset: 0;
@@ -947,4 +948,36 @@ pre:empty {
   display: inline-block;
   min-width: 16px;
   cursor: pointer;
+}
+#rows .track > button.motionSplit {
+  border-left: 3px solid #65d9c5;
+}
+
+#textGrip {
+  position: absolute;
+  bottom: -6px;
+  right: -6px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  cursor: nwse-resize;
+  border: 2px solid #15cde4;
+  background: white;
+}
+#textGrip.extending {
+  border-radius: 50%;
+}
+
+#pathHandles circle {
+  stroke: #172630;
+  stroke-width: 1.2;
+  pointer-events: all;
+  cursor: grab;
+  touch-action: none;
+}
+#pathHandles polyline {
+  stroke: #15cde4;
+  fill: none;
+  stroke-dasharray: 5 4;
 }

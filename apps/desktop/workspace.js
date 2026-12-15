@@ -200,7 +200,14 @@ const groups = [
     "Pivot & motion",
     /pivot|pose\b|easing|motion|curve|time [12]|value [12]|bend [XY]|clear key/i,
   ],
-  ["Geometry", /^(Width|Height|Corner radius|Stroke width|Width profile)$/],
+  [
+    "Bitmap fill",
+    /^(Bitmap fill|Tile |Lock fill|Unlock fill|Reset bitmap fill)/,
+  ],
+  [
+    "Geometry",
+    /^(Width|Height|Corner radius|Stroke width|Width profile|Edit path|Finish path)$/,
+  ],
   [
     "Appearance",
     /^(Blend mode|Mask layer|Paint style|End color|Angle|Outline|Outline color|Line style|Fill)$/,
@@ -208,20 +215,24 @@ const groups = [
   ["Shadow & glow", /effect|softness|offset/i],
   ["Color effects", /brightness|contrast|saturation|hue/i],
   [
-    "Rig",
-    /bone|kinematics|shoulder|elbow|IK target|length|upper angle|bend angle/i,
+    "Deformation",
+    /deformation|root width|tip width|bend radius|skin color|bind points|finish binding|mesh point|bound bones/i,
   ],
-  ["Deformation", /deformation|root width|tip width|bend radius|skin color/i],
+  [
+    "Rig",
+    /bone|kinematics|shoulder|elbow|wrist|IK target|length|upper angle|bend angle/i,
+  ],
   [
     "Typography",
-    /^(Text|Type size|Weight|Typeface|Text color|Tracking|Alignment|Direction)$/,
+    /^(Text|Type size|Weight|Typeface|Text color|Tracking|Alignment|Direction|Field sizing|Text selection)$/,
   ],
   ["Input", /entry mode|max characters/i],
   ["Button", /caption|^over$|^down$|hit padding/i],
-  ["Shape keys", /shape key|key shape|key fill|shape hint/i],
+  ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
   ["Playback", /playback|pick frame|first frame|poses/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
-  ["Export", /PNG|WebM|SWF|XFL|FLA|publish hidden/i],
+  ["Export", /PNG|Sprite sheet|CreateJS|WebM|SWF|XFL|FLA|publish hidden/i],
+  ["Accessibility", /^(Screen reader|Accessible name|Description|Tab index)$/],
   ["Layer", /.*/],
 ];
 let active, context;

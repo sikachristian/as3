@@ -20,6 +20,7 @@ package flash.events {
         public var buttonDown:Boolean;
         public static const MOUSE_DOWN:String = "mouseDown";
         public static const MOUSE_UP:String = "mouseUp";
+        public static const RELEASE_OUTSIDE:String = "releaseOutside";
         public static const MOUSE_MOVE:String = "mouseMove";
         public static const CLICK:String = "click";
     }

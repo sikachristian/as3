@@ -10,6 +10,24 @@ export function validateScene(scene) {
       "Missing, cyclic or invalid symbol " + key,
     );
     if (s !== root) assert(!s.scripts, "Only document scripts are supported");
+    if (s.kind === "video" || s.video)
+      assert(
+        s.kind === "video" &&
+          Array.isArray(s.video) &&
+          s.video.length === s.frames &&
+          s.video.every((data) => typeof data === "string" && data.length > 0),
+        "Invalid embedded video",
+      );
+    if (s.bitmapFill) {
+      const f = s.bitmapFill;
+      assert(
+        scene.symbols[f.source]?.bitmap &&
+          [f.x, f.y, f.rotation, f.skew, f.w, f.h].every(Number.isFinite) &&
+          f.w > 0 &&
+          f.h > 0,
+        "Invalid bitmap fill",
+      );
+    }
     if (s.sceneStarts) {
       const names = new Set();
       for (const [f, name] of Object.entries({
@@ -73,7 +91,9 @@ export function validateScene(scene) {
   function vector(symbol) {
     const def = scene.symbols[symbol];
     return (
+      !def.video &&
       !def.bitmap &&
+      !def.bitmapFill &&
       !def.button &&
       !def.field &&
       (def.children ?? []).every((p) => vector(p.symbol))

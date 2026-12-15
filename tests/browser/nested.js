@@ -24,7 +24,19 @@ export async function nested(map) {
         body: instrument("dist/player.js", "packages/runtime/index.js"),
       }),
     );
-    await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.route("**/index.html", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        body: (await response.text()).replace(
+          "<title>",
+          '<meta name="as3-preview"><title>',
+        ),
+      });
+    });
+    await page.goto(
+      "http://127.0.0.1:" + server.address().port + "/index.html",
+    );
     await page.evaluate(async () => {
       window.samplePlayer = (await import("./app.js")).player;
     });
@@ -38,17 +50,118 @@ export async function nested(map) {
       20,
     );
     assert.deepEqual(errors, []);
+    assert.deepEqual(
+      messages.filter((m) => /^(caught |cleanup |finished )/.test(m)),
+      [
+        "caught eof empty 2030",
+        "cleanup 1",
+        "finished 1",
+        "cleanup 2",
+        "caught arg ArgumentError 12",
+        "finished 2",
+        "cleanup 3",
+        "caught range RangeError 32",
+        "finished 3",
+        "cleanup 4",
+        "caught other TypeError 0",
+        "finished 4",
+        "cleanup 5",
+        "caught arg ArgumentError 0",
+        "finished 5",
+        "cleanup 6",
+        "caught other Error 10",
+        "finished 6",
+      ],
+    );
+    assert.ok(
+      messages.includes("dispatch Hello Ada 1 true true true false true"),
+      "interface dispatch",
+    );
     assert.ok(messages.includes("path true"), "AS3 vector drawing");
     assert.ok(
       messages.includes("packet 17"),
       "AS3 ByteArray round trip and EOF",
     );
+    const cities = page.getByRole("combobox", { name: "Cities" });
+    const eventLog = () => messages.filter((m) => m.startsWith("cities "));
+    await cities.focus();
+    await page.keyboard.press("b");
+    await page.waitForFunction(
+      () => document.querySelector("select").selectedIndex === 1,
+      null,
+      { timeout: 1800 },
+    );
+    await cities.selectOption({ label: "Madrid" });
+    await page.locator("canvas").focus();
+    assert.deepEqual(eventLog(), [
+      "cities focusIn",
+      "cities Boston BOS false",
+      "cities Madrid MAD false",
+      "cities focusOut",
+    ]);
+    await page.evaluate(() => {
+      const { root } = samplePlayer;
+      const list = root.getChildByName("Cities");
+      const provider = list.dataProvider;
+      const peer = new list.constructor();
+      peer.dataProvider = provider;
+      root.addChild(peer);
+      samplePlayer.resize();
+      if (peer.button.tabIndex !== 0 || peer.length !== 2)
+        throw Error("shared list");
+      list.selectedIndex = 1;
+      provider.addItemAt({ label: "Paris", data: "CDG" }, 0);
+      if (
+        list.selectedLabel !== "Boston" ||
+        list.selectedIndex !== 2 ||
+        peer.selectedLabel !== "Madrid"
+      )
+        throw Error("insert selection");
+      list.selectedItem = list.getItemAt(0);
+      if (list.value !== "CDG") throw Error("select item");
+      provider.replaceItemAt({ label: "Tokyo", data: "HND" }, 0);
+      if (list.value !== "HND") throw Error("replace item");
+      list.removeItemAt(0);
+      if (list.selectedLabel !== "Madrid") throw Error("removed selection");
+      const copy = new provider.constructor(provider);
+      peer.dataProvider = copy;
+      list.removeAll();
+      if (list.value !== null || list.selectedLabel !== "" || peer.length !== 2)
+        throw Error("empty provider");
+      list.labelField = "title";
+      list.addItem({ title: "Paris", data: "CDG" });
+      list.addItem("Rome");
+      if (list.selectedLabel !== "Paris") throw Error("label override");
+      list.selectedIndex = 1;
+      if (list.selectedLabel !== "Rome") throw Error("primitive label");
+      let invalid = 0;
+      for (const op of [
+        () => provider.getItemAt(-1),
+        () => list.getItemAt(2),
+        () => provider.addItemAt("a", -1),
+        () => list.removeItemAt(2),
+      ]) {
+        try {
+          op();
+        } catch (e) {
+          if (e instanceof RangeError) invalid++;
+        }
+      }
+      if (invalid !== 4) throw Error("list bounds");
+      root.removeChild(peer);
+      samplePlayer.resize();
+      if (peer.button.isConnected) throw Error("detached list");
+      list.enabled = false;
+      samplePlayer.resize();
+      if (!list.button.disabled) throw Error("disabled list");
+    });
+    assert.equal(eventLog().length, 4, "programmatic changes are silent");
     const state = await page.evaluate(async () => {
       const { player } = await import("./app.js");
       const { Point, MovieClip, GradientType, Matrix, Graphics } =
         await import("./player.js");
       const { createPlayer } = await import("./player.js");
-      let Card;
+      let Card, api;
       const stage = await createPlayer({
         container: document.createElement("div"),
         project: {
@@ -69,6 +182,7 @@ export async function nested(map) {
             },
           },
           link: ({ goog, libraryClass, flash }) => {
+            api = flash;
             goog.provide("Card");
             goog.require("Card");
             Card = libraryClass("card", flash.display.MovieClip);
@@ -76,6 +190,40 @@ export async function nested(map) {
           },
         },
       });
+      const simulated = [];
+      for (const Type of [
+        api.events.AccelerometerEvent,
+        api.events.GeolocationEvent,
+        api.events.TouchEvent,
+      ]) {
+        if (new Type("sample").clone().type !== "sample")
+          throw Error("sensor clone");
+      }
+      const accel = new api.sensors.Accelerometer(),
+        gps = new api.sensors.Geolocation();
+      accel.addEventListener("update", (e) =>
+        simulated.push(e.clone().accelerationY),
+      );
+      gps.addEventListener("update", (e) => simulated.push(e.clone().latitude));
+      stage.root.addEventListener("keyUp", (e) => simulated.push(e.keyCode));
+      stage.root.addEventListener("touchMove", (e) =>
+        simulated.push(e.clone().touchPointID),
+      );
+      const send = (kind, ...values) =>
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: window,
+            data: { as3Simulation: { kind, values } },
+          }),
+        );
+      send("touch", 20, 30);
+      send("key", 13);
+      send("motion", 0, 1, 0);
+      send("location", 22, 33);
+      api.ui.Multitouch.inputMode = "touchPoint";
+      send("touch", 20, 30);
+      if (simulated.join() !== "13,1,22,1,2")
+        throw Error("bad simulation " + simulated);
       const one = new Card(),
         two = new Card();
       stage.root.addChild(one);
@@ -622,6 +770,33 @@ export async function nested(map) {
       true,
       true,
     ]);
+    const log = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const entries = [];
+          window.addEventListener("message", (e) => {
+            if (e.data.as3Trace?.startsWith("Uncaught "))
+              entries.push(e.data.as3Trace);
+            if (entries.length === 3) resolve(entries.sort());
+          });
+          window.dispatchEvent(
+            new ErrorEvent("error", { message: "script failure" }),
+          );
+          window.dispatchEvent(
+            new PromiseRejectionEvent("unhandledrejection", {
+              promise: Promise.resolve(),
+              reason: "rejection",
+            }),
+          );
+          setTimeout(() => samplePlayer.root.gotoAndStop(287));
+        }),
+    );
+    assert.deepEqual(log, [
+      "Uncaught TypeError: frame failure",
+      "Uncaught rejection",
+      "Uncaught script failure",
+    ]);
+    assert.deepEqual(errors, ["frame failure"]);
     map.merge(await page.evaluate(() => window.__coverage__));
   } finally {
     await browser.close();

@@ -137,6 +137,12 @@
         ><button data-tool="input" title="Input field">I₋</button
         ><button data-tool="button" title="Button">▣</button>
         <hr />
+        <button
+          id="mergeDrawing"
+          aria-label="Merge Drawing"
+          aria-pressed="false"
+          title="Merge Drawing for solid rectangles and circles on frame 1 (J)"
+        ></button>
         <input type="color" id="paint" value="#60d8c9" title="New shape fill" />
       </nav>
       <section class="desk">
@@ -157,7 +163,7 @@
           ><button id="anchorOnion" title="Anchor onion markers">Pin</button
           ><button
             id="editRange"
-            title="Move this layer across the marked frames"
+            title="Move selected unlocked layers across the marked frames"
           >
             Edit range
           </button>
@@ -168,9 +174,16 @@
             <canvas id="ghosts" hidden></canvas>
             <div id="guide"></div>
             <div id="overlays">
-              <div id="selection"></div>
+              <div id="selection">
+                <span
+                  id="textGrip"
+                  hidden
+                  title="Resize text · Double-click to toggle extending"
+                ></span>
+              </div>
               <svg id="joints"></svg>
               <svg id="hints"></svg>
+              <svg id="pathHandles"></svg>
               <svg id="sketch" hidden>
                 <polyline
                   fill="none"
@@ -226,6 +239,13 @@
               ＋
             </button>
             <div class="space"></div>
+            <button
+              id="importVideo"
+              title="Import silent video at document frame rate"
+            >
+              Video…
+            </button>
+            <input hidden type="file" id="videoFile" accept="video/*" />
             <button id="importImage" title="Import PNG or JPEG">Image…</button
             ><input
               hidden
@@ -234,6 +254,12 @@
               accept="image/png,image/jpeg"
             /><button id="convert">Symbol F8</button>
           </div>
+          <label
+            title="Save the filename only. Choose the file again on reopen. Published movies include the frames."
+          >
+            <input type="checkbox" id="linkVideo" /> Link video instead of
+            embedding
+          </label>
           <input
             id="search"
             type="search"
@@ -366,6 +392,73 @@
         </div>
       </form>
     </dialog>
+    <dialog
+      id="atlasDialog"
+      class="taskWindow"
+      aria-label="Sprite sheet options"
+    >
+      <form method="dialog" id="atlasOptions">
+        <div class="bar">
+          <b>Sprite sheet options</b
+          ><button
+            class="closeWindow"
+            type="button"
+            data-close
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <label
+          >Algorithm<select id="atlasPacking">
+            <option value="basic">Basic</option>
+            <option value="maxrects">MaxRects</option>
+          </select></label
+        >
+        <label
+          >Border padding (px)<input
+            id="atlasBorder"
+            type="number"
+            required
+            min="0"
+            max="128"
+            value="0"
+        /></label>
+        <label
+          >Shape padding (px)<input
+            id="atlasPadding"
+            type="number"
+            required
+            min="0"
+            max="128"
+            value="2"
+        /></label>
+        <label
+          >Extrude edges (px)<input
+            id="atlasExtrude"
+            type="number"
+            required
+            min="0"
+            max="16"
+            value="0"
+        /></label>
+        <label
+          ><input id="atlasTrim" type="checkbox" checked />Trim transparent
+          pixels</label
+        >
+        <label
+          ><input id="atlasStack" type="checkbox" checked />Stack duplicate
+          frames</label
+        >
+        <span class="target"
+          >PNG sequence at stage size · Packed sheet with JSON offsets</span
+        >
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="atlasExport">Export ZIP</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="publishDialog" class="taskWindow" aria-label="Publish">
       <form method="dialog" id="publishForm">
         <div class="bar">
@@ -435,6 +528,22 @@
       </div>
     </dialog>
 
+    <dialog id="propertyDialog" aria-label="Insert property key">
+      <label
+        >Property to key<select aria-label="Property to key" id="keyChannel">
+          <option value="x">X</option>
+          <option value="y">Y</option>
+          <option value="rotation">Rotation</option>
+          <option value="alpha">Opacity</option>
+          <option value="scaleX">Scale X</option>
+          <option value="scaleY">Scale Y</option>
+        </select></label
+      >
+      <div class="bar">
+        <button data-close>Cancel</button>
+        <button class="primary" id="addPropertyKey">Insert</button>
+      </div>
+    </dialog>
     <dialog id="frameMenu" aria-label="Timeline frame">
       <div class="bar">
         <b id="frameLocation"></b>
@@ -606,6 +715,36 @@
         </details>
       </div>
     </dialog>
+    <dialog id="sourceFiles">
+      <div class="bar">
+        <b>ActionScript files</b>
+        <button class="closeWindow" data-close aria-label="Close">×</button>
+      </div>
+      <div class="bar">
+        <select id="sourcePicker" aria-label="Project source file"></select>
+        <button id="removeSource">Remove</button>
+        <div class="space"></div>
+        <input
+          id="sourceName"
+          aria-label="New type name"
+          placeholder="Type name"
+        />
+        <button id="addClass">+ Class</button>
+        <button id="addInterface">+ Interface</button>
+      </div>
+      <textarea
+        id="sourceBody"
+        aria-label="Class or interface source"
+        spellcheck="false"
+        wrap="off"
+        placeholder="Create a class or interface to get started."
+      ></textarea>
+      <div class="dialogActions">
+        <span id="sourceHelp" role="status"></span>
+        <button data-close>Cancel</button>
+        <button id="saveSources" class="primary">Apply files</button>
+      </div>
+    </dialog>
     <dialog id="code">
       <div class="bar">
         <b>Actions · AS3</b
@@ -614,6 +753,7 @@
       <div class="codeTabs">
         <button id="frameSource" aria-pressed="true">Current frame</button
         ><button id="mainSource" aria-pressed="false">Main.as</button>
+        <button id="manageSources">Classes &amp; interfaces</button>
       </div>
       <div class="codeBody">
         <pre id="lineNumbers" aria-hidden="true"></pre>
@@ -625,7 +765,13 @@
         ></textarea>
       </div>
       <div class="dialogActions">
-        <span id="codeContext"></span><button data-close>Cancel</button
+        <span id="codeContext"></span
+        ><button
+          id="debugMovie"
+          title="Open Chrome DevTools first. Click line numbers to toggle breakpoints."
+        >
+          Debug Movie</button
+        ><button data-close>Cancel</button
         ><button id="apply" class="primary">Apply</button>
       </div>
     </dialog>
@@ -636,6 +782,19 @@
         <button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
       <pre id="error"></pre>
+      <details id="simulator">
+        <summary>Simulate device input</summary>
+        <form id="deviceInput">
+          <select id="deviceKind" aria-label="Device input">
+            <option value="key">Hardware key</option>
+            <option value="motion">Accelerometer</option>
+            <option value="location">Geolocation</option>
+            <option value="touch">Two-finger spread</option>
+          </select>
+          <span id="deviceFields"></span>
+          <button type="submit" id="sendDevice">Send</button>
+        </form>
+      </details>
       <iframe title="Test Movie" sandbox="allow-scripts"></iframe>
       <pre id="outputLog" aria-label="Trace output" aria-live="polite"></pre>
     </dialog>

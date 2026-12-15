@@ -1,5 +1,8 @@
 package flash.events {
     public class Event {
+        public static const OPEN:String="open";
+        public static const SOUND_COMPLETE:String="soundComplete";
+        public static const COMPLETE:String="complete";
         public static const CHANGE:String="change";
         public static const ADDED:String="added";
         public static const REMOVED:String="removed";

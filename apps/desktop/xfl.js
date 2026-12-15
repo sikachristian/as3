@@ -4,7 +4,7 @@ const ns = "http://ns.adobe.com/xfl/2008/";
 function supported(value) {
   if (!value)
     throw Error(
-      "Unsupported XFL. Use a single timeline of solid rectangular symbols without scripts, effects or media.",
+      "Unsupported XFL. Use shared layers of solid rectangular symbols without scripts, effects or media.",
     );
   return value;
 }
@@ -20,10 +20,18 @@ function frames(layer, content) {
     '<DOMLayer name="' + layer + '"><frames>' + content + "</frames></DOMLayer>"
   );
 }
-function cell(index, content) {
+function attribute(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+function cell(index, content, label) {
   return (
     '<DOMFrame index="' +
     index +
+    (label ? '" name="' + attribute(label) + '" labelType="name' : "") +
     '" duration="1" keyMode="9728"><elements>' +
     content +
     "</elements></DOMFrame>"
@@ -32,14 +40,14 @@ function cell(index, content) {
 function timeline(name, layers) {
   return (
     '<DOMTimeline name="' +
-    name +
+    attribute(name) +
     '"><layers>' +
     layers +
     "</layers></DOMTimeline>"
   );
 }
 const identifier = (s) => /^[a-zA-Z_]\w*$/.test(s) && !(s in Object.prototype);
-export function writeXfl(doc, pose, matrix) {
+export function writeXfl(doc, pose, matrix, scenes) {
   const { scene } = doc,
     root = scene.symbols[scene.root],
     files = [],
@@ -49,8 +57,11 @@ export function writeXfl(doc, pose, matrix) {
       root.children.length * root.frames <= 12000 &&
       !Object.keys(doc.actions).length,
   );
-  let layers = "",
-    includes = "";
+  const layers = scenes.map(() => "");
+  let includes = "";
+  const entries = Object.entries(root.labels);
+  const labels = new Map(entries.map(([name, f]) => [f, name]));
+  supported(labels.size === entries.length);
   for (const p of root.children) {
     const d = scene.symbols[p.symbol];
     supported(
@@ -58,6 +69,7 @@ export function writeXfl(doc, pose, matrix) {
         d.kind === "rect" &&
         !d.radius &&
         !d.gradient &&
+        !d.bitmapFill &&
         !d.outline &&
         !p.effect &&
         !p.mask &&
@@ -95,34 +107,41 @@ export function writeXfl(doc, pose, matrix) {
       ]);
       includes += '<Include href="' + name + '.xml"/>';
     }
-    let keys = "";
-    for (let index = 0; index < root.frames; index++) {
-      const v = pose(p, index + 1);
-      supported(!v.shape);
-      const m = matrix(v, p);
-      const instance =
-        '<DOMSymbolInstance name="' +
-        p.name +
-        '" libraryItemName="' +
-        seen.get(d) +
-        '"><matrix><Matrix a="' +
-        m.a +
-        '" b="' +
-        m.b +
-        '" c="' +
-        m.c +
-        '" d="' +
-        m.d +
-        '" tx="' +
-        m.e +
-        '" ty="' +
-        m.f +
-        '"/></matrix><color><Color alphaMultiplier="' +
-        v.alpha +
-        '"/></color></DOMSymbolInstance>';
-      keys += cell(index, v.visible ? instance : "");
+    for (const [i, section] of scenes.entries()) {
+      let keys = "";
+      for (let index = 0; index < section.numFrames; index++) {
+        const frame = section.start + index;
+        const v = pose(p, frame);
+        supported(!v.shape);
+        const m = matrix(v, p);
+        const instance =
+          '<DOMSymbolInstance name="' +
+          p.name +
+          '" libraryItemName="' +
+          seen.get(d) +
+          '"><matrix><Matrix a="' +
+          m.a +
+          '" b="' +
+          m.b +
+          '" c="' +
+          m.c +
+          '" d="' +
+          m.d +
+          '" tx="' +
+          m.e +
+          '" ty="' +
+          m.f +
+          '"/></matrix><color><Color alphaMultiplier="' +
+          v.alpha +
+          '"/></color></DOMSymbolInstance>';
+        keys += cell(
+          index,
+          v.visible ? instance : "",
+          p === root.children[0] && labels.get(frame),
+        );
+      }
+      layers[i] = frames(p.name, keys) + layers[i];
     }
-    layers = frames(p.name, keys) + layers;
   }
   files.push([
     "DOMDocument.xml",
@@ -138,7 +157,7 @@ export function writeXfl(doc, pose, matrix) {
       "<symbols>" +
         includes +
         "</symbols><timelines>" +
-        timeline("Scene 1", layers) +
+        scenes.map((section, i) => timeline(section.name, layers[i])).join("") +
         "</timelines>",
     ),
   ]);
@@ -240,12 +259,13 @@ function project(docs, name, main) {
       (v) => Number.isInteger(v) && v > 0 && v <= 8192,
     ) &&
       fps <= 120 &&
-      doc.querySelectorAll("DOMTimeline").length === 1,
+      doc.querySelectorAll("timelines > DOMTimeline").length > 0,
   );
   const root = {
     frames: 1,
     children: [],
-    labels: {},
+    labels: Object.create(null),
+    sceneStarts: {},
     scripts: {},
     art: [
       [
@@ -290,63 +310,85 @@ function project(docs, name, main) {
     };
     names.set(title, id);
   }
-  const used = new Set();
-  for (const layer of Array.from(
-    doc.querySelectorAll("layers > DOMLayer"),
-  ).reverse()) {
-    const name = layer.getAttribute("name");
-    supported(identifier(name) && !used.has(name));
-    used.add(name);
-    const p = { name, keys: {} };
-    for (const frame of layer.querySelectorAll("frames > DOMFrame")) {
-      const index = num(frame, "index") + 1,
-        last = index + num(frame, "duration", 1) - 1;
-      supported(
-        Number.isInteger(index) &&
-          index > 0 &&
-          Number.isInteger(last) &&
-          last >= index &&
-          last <= 2000 &&
-          !frame.hasAttribute("tweenType"),
-      );
-      root.frames = Math.max(root.frames, last);
-      const elements = supported(frame.querySelector("elements"));
-      if (!elements.childElementCount) {
-        p.keys[index] = { visible: false };
-        continue;
+  let offset = 0;
+  const sections = doc.querySelectorAll("timelines > DOMTimeline");
+  const namesUsed = new Set();
+  for (const section of sections) {
+    const title = section.getAttribute("name") ?? "Scene 1";
+    supported(title.trim() && !namesUsed.has(title));
+    namesUsed.add(title);
+    root.sceneStarts[offset + 1] = title;
+    const layers = Array.from(
+      section.querySelectorAll("layers > DOMLayer"),
+    ).reverse();
+    supported(!offset || layers.length === root.children.length);
+    const used = new Set();
+    for (const [i, layer] of layers.entries()) {
+      const name = layer.getAttribute("name");
+      supported(identifier(name) && !used.has(name));
+      used.add(name);
+      const p = root.children[i] ?? { name, keys: {} };
+      supported(p.name === name);
+      let end = offset;
+      for (const frame of layer.querySelectorAll("frames > DOMFrame")) {
+        const index = offset + num(frame, "index") + 1,
+          last = index + num(frame, "duration", 1) - 1;
+        supported(
+          Number.isInteger(index) &&
+            index === end + 1 &&
+            Number.isInteger(last) &&
+            last >= index &&
+            last <= 2000 &&
+            !frame.hasAttribute("tweenType"),
+        );
+        end = last;
+        const label = frame.getAttribute("name");
+        if (label) {
+          supported(!(label in root.labels));
+          root.labels[label] = index;
+        }
+        const elements = supported(frame.querySelector("elements"));
+        if (!elements.childElementCount) {
+          p.keys[index] = { visible: false };
+          continue;
+        }
+        const instance = supported(elements.querySelector("DOMSymbolInstance"));
+        const id = names.get(instance.getAttribute("libraryItemName"));
+        supported(
+          elements.childElementCount === 1 &&
+            id &&
+            (!p.symbol || p.symbol === id),
+        );
+        p.symbol = id;
+        const m = instance.querySelector("Matrix") ?? instance;
+        const a = num(m, "a", 1),
+          b = num(m, "b"),
+          c = num(m, "c"),
+          d = num(m, "d", 1);
+        const scaleX = Math.hypot(a, b);
+        supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
+        p.keys[index] = {
+          visible: true,
+          x: num(m, "tx"),
+          y: num(m, "ty"),
+          scaleX,
+          scaleY: (a * d - b * c) / scaleX,
+          rotation: (Math.atan2(b, a) * 180) / Math.PI,
+          alpha: num(
+            instance.querySelector("Color") ?? instance,
+            "alphaMultiplier",
+            1,
+          ),
+        };
       }
-      const instance = supported(elements.querySelector("DOMSymbolInstance"));
-      const id = names.get(instance.getAttribute("libraryItemName"));
-      supported(
-        elements.childElementCount === 1 &&
-          id &&
-          (!p.symbol || p.symbol === id),
-      );
-      p.symbol = id;
-      const m = instance.querySelector("Matrix") ?? instance;
-      const a = num(m, "a", 1),
-        b = num(m, "b"),
-        c = num(m, "c"),
-        d = num(m, "d", 1);
-      const scaleX = Math.hypot(a, b);
-      supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
-      p.keys[index] = {
-        visible: true,
-        x: num(m, "tx"),
-        y: num(m, "ty"),
-        scaleX,
-        scaleY: (a * d - b * c) / scaleX,
-        rotation: (Math.atan2(b, a) * 180) / Math.PI,
-        alpha: num(
-          instance.querySelector("Color") ?? instance,
-          "alphaMultiplier",
-          1,
-        ),
-      };
+      supported(end > offset);
+      if (i === 0) root.frames = end;
+      supported(end === root.frames);
+      root.children[i] = p;
     }
-    supported(p.symbol);
-    root.children.push(p);
+    offset = root.frames;
   }
+  supported(root.children.every((p) => p.symbol));
   supported(
     root.children.length * root.frames <= 12000 && root.children.length,
   );

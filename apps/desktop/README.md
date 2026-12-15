@@ -63,6 +63,8 @@ function step(e:MouseEvent):void {
 
 Use **Pencil** (Y) for a freehand vector stroke, **Line** for a straight stroke and **Select** (V) to move a layer. Set stroke width, fill color and dimensions in Properties. **Copy pose** and **Paste pose** transfer the current transform and key properties between instances. **Shift-F6** clears the selected key. The blend selector composites a vector subtree with the layers behind it.
 
+Select a uniform Line and open **Geometry → Edit path**. Drag the gold midpoint to bend the stroke into a quadratic Bézier. Drag green points to move endpoints or adjust the control point. A Pencil path exposes its original points. The **Snap 8** setting works in stage coordinates at any zoom. Use **Finish path** to hide handles, or Undo to revert a drag. A linked motion guide follows the new curve, and Test Movie renders the same stroke. These operations change the shared drawing. Choose **Make unique** before editing only one placement.
+
 ## Place a sound
 
 Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range in seconds. The waveform shows the first channel. Gain ranges from zero to one. Plays includes the first pass. Event allows overlap, Start ignores an already playing instance of that asset and Stop ends matching voices. Assign the cue. Choose the same sound from the dialog library to reuse it on another frame. Select **No cue** to remove the assignment.
@@ -72,6 +74,18 @@ Click inside the running movie to unlock audio before reaching the cue. Scrubbin
 ## Import a bitmap
 
 In the library, choose **Image…** to import a PNG or JPEG. The image fits inside the stage and keeps its aspect ratio on import. Click the library entry for another linked placement. Edit its dimensions, position, timing and opacity. Save embeds the original bytes and Publish includes them in HTML. The browser decodes the embedded data without a network request.
+
+### Bitmap fills
+
+Choose an imported image on the stage. Under **Symbol**, select **Break apart** to turn that instance into an editable rectangular shape with a tiled image fill. The original image remains in the library. Under **Bitmap fill**, adjust the tile position, width, height, rotation and skew separately from the shape geometry. Choose **Reset bitmap fill** to restore the image dimensions and remove the transform.
+
+To tile across adjacent shapes, select the same library image under **Bitmap fill** for each rectangle, ellipse or circle. Use identical tile values and enable **Lock fill** on each shape. Tile coordinates then refer to the containing timeline, so neighboring shapes show contiguous patches of the same image. Unlock to use each object's own coordinates. Set the bitmap selector to **None** to remove the pattern. The fill belongs to the shape definition, so choose **Make unique** before changing one linked copy independently. Bitmap fills are supported in Studio documents and HTML playback. The XFL subset cannot preserve them.
+
+### Fixed and extending text
+
+Click the stage with the text or input tool to make a field that grows as text changes. Drag to create a fixed box instead. Select a field and double-click its lower-right handle to switch modes. The round handle indicates extending text, and the square handle indicates fixed width. Drag either handle to resize in local coordinates and return to fixed sizing. Editing **Width** also fixes the width.
+
+Use **Typography** to adjust tracking, field sizing and text selection for output fields. Input fields offer a multiline mode with automatic wrapping and a multiline mode that only breaks on explicit line endings. Test Movie supports native selection in input fields. Wrapping and glyph metrics depend on the browser's available fonts.
 
 ## Shorten a timeline
 
@@ -223,9 +237,9 @@ Open project accepts .swf files. For FWS or CWS files, Studio extracts DefineBit
 
 ## Experimental editable archives
 
-In Document Properties, XFL beta and FLA beta write the same ZIP-based XML package under either extension. Open project reads this small subset from stored or deflated archives. Try two linked solid rectangles, key their positions, then reopen the archive and move either instance. Layers use identifier-style names. Transform animation is sampled into one key per frame. Only one scene, one symbol per layer and solid rectangular library artwork are supported. The XML files use generated library names. Save a Studio copy for labels, unused assets and editor state. Keep the source file intact. CS6 interoperability is unverified.
+In Document Properties, XFL beta and FLA beta write the same ZIP-based XML package under either extension. Open project reads this small subset from stored or deflated archives. Try two linked solid rectangles, key their positions, then reopen the archive and move either instance. Layers use identifier-style names. Transform animation is sampled into one key per frame. Scene names and frame labels survive when all scenes use the same ordered layers and one symbol per layer. Use solid rectangular library artwork. The XML files use generated library names. Keep a Studio copy for unused assets and editor state. Keep the source file intact. CS6 interoperability is unverified.
 
-For an uncompressed XFL project, choose Open XFL folder and select the directory containing DOMDocument.xml and LIBRARY. The reader processes those XML documents locally. To inspect an exported archive as files, unzip the XFL beta download into a new folder. The same rectangle and timeline restrictions apply. Stored and compressed ZIP members are checked against their CRC-32 before XML parsing.
+For an uncompressed XFL project, choose Open XFL folder and select the directory containing DOMDocument.xml and LIBRARY. The reader processes those XML documents locally. To inspect an exported archive as files, unzip the XFL beta download into a new folder. The same rectangle and shared-layer restrictions apply. Stored and compressed ZIP members are checked against their CRC-32 before XML parsing.
 
 ## Filter stacks
 
@@ -260,3 +274,37 @@ Select the first shape key in a tween with a shape on the following key. In Shap
 Right-click a layer name and choose Insert folder. The scene header also offers New folder and Paste layers, even on an empty timeline. Drag a layer or folder name onto a folder to nest it. Drop on a layer to move above it. Shift-drop on a folder to move above it. Click the disclosure triangle to collapse or expand a folder. Click a name to select it. Shift-click a second name for a range, or Command-click on macOS and Ctrl-click elsewhere to toggle individual names. Drag the selection or right-click a selected name for layer commands. Option-click or Alt-click a folder switch to isolate its contents. Folder visibility, lock and outline switches affect all descendant layers.
 
 The folder context menu supports naming, subfolders, collapse all, expand all, dissolving a folder while keeping its contents, and editing the entire branch. Delete layers removes the folder and descendants. Duplicate layers creates linked instances with new names and remaps internal masks, motion guides and rig targets. Copy and paste work between timelines of the same project. Pasting into a button is limited to four frames. Undo restores edits.
+
+## Editing several frames
+
+Select a range of cells across layers with Shift. Turn on onion skinning, move the range markers and choose **Edit range**. Drag the artwork on the stage to change the selected layers across the marked frames. Locked and hidden layers keep their positions. Undo restores the edit in one step.
+
+Right-click inside a visible motion tween and choose **Insert property key** to change a single transform channel without interrupting the curves on other channels. **Split motion** creates a selectable boundary. **Join motions** removes that boundary and retains the keyed values. Splitting an eased path can change the interpolation around the new key.
+
+For a three-link armature, select the upper bone and assign **Third bone** to the hand layer. Set the wrist limit, enable the strip mesh and choose **Bind points**. Pick one of the 98 boundary points on stage or by number, then change **Bound bones**. Select Automatic to restore the default deformation. This model supports two or three links and a strip mesh.
+
+## Painting
+
+Press **J** to switch between Object Drawing and Merge Drawing. Object Drawing is the default. On frame 1, newly drawn solid rectangles and circles of the same color can join. Different colors cut overlapping areas out of the earlier fill. Curved boundaries use polygonal approximations. Disconnected fragments can share a selection. Transformed, masked, animated and linked artwork cannot participate in this operation.
+
+Import an image and choose **Break apart** to edit it as a bitmap fill. Select the bitmap in the shape inspector, then adjust the fill transform. Use **Lock fill** to keep the pattern aligned as adjacent shapes move.
+
+## Debugging ActionScript
+
+Use **Actions → Classes & interfaces** for additional default-package source files. Give each file one public type whose name starts with a capital letter. Save the source draft and apply the frame or document script before testing.
+
+Open Chrome DevTools before choosing **Debug Movie**. Click a line number next to an executable statement in Actions, then start the movie. In Sources, inspect the local scope, step into or over a call and resume. The compiler maps generated code back to the AS3 files under `as3://studio/`. A line that has no matching executable statement generates a diagnostic. Switching the source resets the gutter marks. Regular Test Movie and Publish omit debug maps and injected breakpoints.
+
+In Test Movie, expand **Simulate device input**. Send a numeric key code, acceleration in g, a latitude and longitude, or a two-finger spread around stage coordinates. The preview sends a key down and up, individual sensor updates or two touch points with begin, move and end phases. Set `Multitouch.inputMode = MultitouchInputMode.TOUCH_POINT` for touch events. These are synthetic events. Published movies never ask for location or motion permission.
+
+## Media and sprite sheets
+
+Import a short browser-decodable video as sampled PNG frames. The importer limits a clip to 240 frames and 32 million total pixels, and the document size limit still applies. Audio is omitted. Linking stores the filename and leaves sampled pixels out of the saved project. After reopening, relink the file before exporting or convert it to embedded media for a portable project.
+
+Use **Sprite sheet options** to choose Basic or MaxRects packing, set padding and extrude edges. Trimming removes transparent margins from the sheet. Stacking lets identical frames share a rectangle. Restore each frame on a transparent canvas of `sourceW` by `sourceH` at `offsetX`, `offsetY` from the JSON. The individual PNG sequence retains full stage dimensions.
+
+## AS3 audio and CreateJS
+
+Resolve an embedded library sound by ID or exact filename with `new Sound(new URLRequest("bell.wav"))`. After user interaction, call `sound.play(900, 1, new SoundTransform(0.5, 0))` to start 900 milliseconds in with one repeat, half volume and centered pan. The returned SoundChannel supports stop and completion events. Remote sound streaming is unavailable.
+
+Choose **CreateJS stage sprite** to download an offline EaselJS preview and sprite library. Read the [translation and reuse guide](../../docs/compatibility.md#export-a-createjs-stage-sprite) before migrating frame actions.

@@ -41,14 +41,17 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 
 | Area | What you can do |
 | --- | --- |
-| Stage and artwork | Draw primitives and pencil strokes, edit paths, set variable stroke widths, import PNG or JPEG artwork, zoom and snap to a grid. |
+| Stage and artwork | Draw primitives and pencil strokes, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
 | Timeline | Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and edit poses with onion skinning. |
 | Layers | Nest folders, Shift-select ranges, Command-click or Ctrl-click separate names, drag groups and copy branches. Toggle visibility, lock and colored outlines. Use animated masks and nonprinting guides. |
 | Symbols | Convert artwork with a registration point, edit linked definitions in place, make independent copies, and author MovieClip, Graphic and four-state Button symbols. |
-| Motion | Key transforms, edit easing by property, follow a curved guide, orient to a path and exchange motion presets. Pair up to 26 shape hints to control outline correspondence. |
-| Character animation | Pose two-bone chains with IK targets or FK rotation handles. Set joint limits, lock an angle, reverse the bend and deform a limb mesh. |
+| Motion | Insert property keys, split and join motion spans, edit easing by property, follow a curved guide, orient to a path and exchange motion presets. Pair up to 26 shape hints to control outline correspondence. |
+| Character animation | Pose two- or three-bone chains with IK targets or FK rotation handles. Set joint limits, lock an angle, reverse the bend and bind individual limb mesh points. |
 | Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
 | Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
+| Video | Import a short silent clip as sampled frames, replace or relink its source and seek with the timeline. |
+| Accessibility | Set names, descriptions and tab order. Hide decorative objects from the published accessibility tree. |
+| AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
 | Sound | Import short WAV or MP3 clips, inspect a waveform, trim, set gain and repeat count, and choose Event, Start, Stop or Stream cues. |
 | Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
 
@@ -93,7 +96,7 @@ function step(event:MouseEvent):void {
 }
 ```
 
-The player supports nested timelines, named children, library class instances, Graphics.drawPath with numeric vectors and both winding rules, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
+The player supports nested timelines, named children, library class instances, Graphics.drawPath with numeric vectors and both winding rules, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. It also supports typed error handling and a keyboard-operated ComboBox with a DataProvider. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
 
 ## Formats and limits
 
@@ -101,10 +104,11 @@ The player supports nested timelines, named children, library class instances, G
 | --- | --- |
 | `.as3studio` | Editable Studio document with scene data, scripts and embedded assets. Use this as your working copy. |
 | HTML | Interactive playback, compiled AS3, controls and audio in a standalone file. Audio starts after user interaction. |
-| PNG sequence and sprite sheet | Transparent canvas frames with JSON timing and frame rectangles. Scripts, native controls and audio are omitted. |
+| PNG sequence and sprite sheet | Transparent frames with JSON timing, offsets and rectangles. Optional MaxRects packing, trimming, stacking, padding and extrusion. Scripts, native controls and audio are omitted. |
+| CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
-| XFL / FLA beta | A small XML subset for one scene with solid rectangles and sampled transforms. Studio can also open a supported XFL folder. Round trips through Adobe CS6 remain unverified. |
+| XFL / FLA beta | A small XML subset for named scenes with shared layers, frame labels, solid rectangles and sampled transforms. Studio can also open a supported XFL folder. Round trips through Adobe CS6 remain unverified. |
 
 **Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
 

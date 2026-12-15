@@ -1160,6 +1160,18 @@ footer {
   color: var(--dim);
 }
 /* Shared task windows */
+#atlasOptions label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#atlasOptions label:has(input[type="checkbox"]) {
+  justify-content: flex-start;
+}
+#atlasOptions :is(input[type="number"], select) {
+  width: 46%;
+}
 dialog.taskWindow,
 #libraryMenu,
 #symbolDialog,
@@ -1812,4 +1824,55 @@ body input[type="checkbox"]:hover,
 }
 #rows .track button:focus-visible {
   background-color: #636363;
+}
+#lineNumbers span {
+  display: block;
+  cursor: pointer;
+  border-radius: 4px;
+  margin-inline: -9px;
+  padding-inline: 9px;
+}
+#lineNumbers span:hover {
+  background: #404247;
+}
+#lineNumbers .breakpoint {
+  background: #a43144;
+  color: white;
+}
+
+#sourceFiles {
+  width: min(920px, 96vw);
+}
+#sourceFiles .bar {
+  flex-wrap: wrap;
+}
+#sourceBody {
+  width: 100%;
+  height: min(48vh, 430px);
+  resize: vertical;
+  padding: 16px;
+  font:
+    14px/22px ui-monospace,
+    monospace;
+}
+#sourceHelp {
+  margin-right: auto;
+  color: var(--dim);
+}
+#simulator {
+  margin-block: 8px;
+}
+#deviceInput,
+#deviceFields,
+#deviceFields label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#deviceInput {
+  margin-block: 8px;
+}
+#deviceFields input {
+  width: 102px;
 }

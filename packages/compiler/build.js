@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
+import { debugProject } from "./debug.js";
 
 const dir = process.argv[2] || "examples/station";
 const read = (p) => fs.readFileSync(p, "utf8");
@@ -18,6 +19,7 @@ for (const [id, def] of Object.entries(scene.symbols))
   if (def.linkage) needed.add(id);
 for (const id of needed) {
   const def = scene.symbols[id];
+  if (def.bitmapFill) needed.add(def.bitmapFill.source);
   if (!def.children) continue;
   def.children = def.children.filter(
     (layer) => !layer.guide && (!layer.hidden || scene.includeHidden !== false),
@@ -37,6 +39,9 @@ for (const name of "Object Class String Number Boolean Function int uint Array".
   " ",
 ))
   write("build/src/" + name + ".as", "package {public class " + name + " {}}");
+const debugFile = dir + "/debug.json";
+const debug = fs.existsSync(debugFile) && JSON.parse(read(debugFile));
+const sources = Object.create(null);
 const mappings = [];
 const linked = new Map();
 for (const [id, def] of Object.entries(scene.symbols)) {
@@ -44,6 +49,25 @@ for (const [id, def] of Object.entries(scene.symbols)) {
     linked.set(id, def.linkage ?? "StudioSymbol" + linked.size);
   }
 }
+// Royale drops the type check for a lone catch clause. Restore it before
+// emission, preserving newlines so diagnostic mappings stay intact.
+function guardCatches(source) {
+  const pattern =
+    /"(?:(?:\\.)|[^"\\])*"|'(?:(?:\\.)|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\/|\bcatch\s*\(\s*([\w$]+)\s*:\s*([\w$.]+)\s*\)\s*\{/g;
+  return source.replace(pattern, (original, variable, type) =>
+    variable
+      ? original +
+        "if (!(" +
+        variable +
+        " is " +
+        type +
+        ")) throw " +
+        variable +
+        ";"
+      : original,
+  );
+}
+
 function emit(className, def, source, actions) {
   const imports = new Set(["import flash.text.TextField;"]);
   source = source.replace(/}\s*}\s*$/, "");
@@ -62,6 +86,7 @@ function emit(className, def, source, actions) {
       typeof text === "string" && !/\binclude\b|\[\s*Embed\b/i.test(text),
       "File inclusion is disabled",
     );
+    sources[file] = text;
     const body = text.replace(/^\s*import[ \t]+[\w.]+;/gm, (m) => {
       imports.add(m.trim());
       return m.replace(/[^\n]/g, " ");
@@ -80,7 +105,26 @@ function emit(className, def, source, actions) {
       source += "\nprivate var __ref" + name + ":" + name + ";";
   source =
     source.replace(/package\s*\{/, (m) => m + [...imports].join(" ")) + "\n}}";
-  write("build/src/" + className + ".as", source);
+  write("build/src/" + className + ".as", guardCatches(source));
+}
+// Default-package helpers are owned by the project, unlike the binding
+// stubs. Only classes actually reachable from Main are bundled.
+const helpersByName = new Set();
+for (const file of fs.readdirSync(dir + "/src").sort()) {
+  if (file === "Main.as" || !file.endsWith(".as")) continue;
+  const name = file.slice(0, -3);
+  assert(
+    /^[A-Z]\w*$/.test(name) &&
+      !["Map", "Language"].includes(name) &&
+      !fs.existsSync("build/src/" + file) &&
+      ![...linked.values()].includes(name),
+    "Invalid or reserved AS3 helper name " + name,
+  );
+  const body = read(dir + "/src/" + file);
+  assert(!/\binclude\b|\[\s*Embed\b/i.test(body), "File inclusion is disabled");
+  sources[file] = body;
+  helpersByName.add(name);
+  write("build/src/" + file, guardCatches(body));
 }
 const source = read(dir + "/src/Main.as");
 assert(
@@ -93,6 +137,7 @@ for (const [f, file] of Object.entries(root.scripts)) {
   assert(/^\w+\.as$/.test(file), "Invalid script");
   frames[f] = { file, text: read(dir + "/frames/" + file) };
 }
+sources["Main.as"] = source;
 emit("Main", root, source, frames);
 for (const [id, name] of linked) {
   const def = scene.symbols[id];
@@ -139,6 +184,7 @@ const result = spawnSync(
     "-compiler.library-path=",
     "-targets=JSRoyale",
     "-debug=true",
+    "-source-map=" + Boolean(debug),
     "-output=build/js",
     "build/src/Main.as",
   ],
@@ -164,11 +210,38 @@ if (result.status !== 0 || /Error:|Warning:/.test(log)) {
   );
   process.exit(1);
 }
-const classes = [...linked.values(), "Main"];
-const code = classes.map((name) => read(out + "/" + name + ".js")).join("\n");
+const classes = [
+  ...linked.values(),
+  "Main",
+  ...[...helpersByName].filter((name) =>
+    fs.existsSync(out + "/" + name + ".js"),
+  ),
+];
+const seen = new Set(),
+  ordered = [];
+function loadClass(name) {
+  if (seen.has(name)) return;
+  seen.add(name);
+  const body = read(out + "/" + name + ".js");
+  for (const [, dependency] of body.matchAll(/^goog\.require\('([^']+)'\)/gm))
+    if (classes.includes(dependency)) loadClass(dependency);
+  ordered.push({
+    name,
+    js: body,
+    map: debug && JSON.parse(read(out + "/" + name + ".js.map")),
+  });
+}
+classes.forEach(loadClass);
+const files = ordered;
+const { code, suffix } = debug
+  ? debugProject(files, mappings, sources, debug)
+  : { code: files.map((f) => f.js).join("\n"), suffix: "" };
 for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   assert(
     [
+      "fl.controls.ComboBox",
+      "fl.data.DataProvider",
+      "flash.events.FocusEvent",
       "flash.display.MovieClip",
       "flash.display.Scene",
       "flash.display.DisplayObject",
@@ -190,12 +263,32 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.utils.Timer",
       "flash.utils.ByteArray",
       "flash.utils.Endian",
+      "ArgumentError",
       "flash.errors.EOFError",
+      "flash.events.ProgressEvent",
+      "flash.events.HTTPStatusEvent",
+      "flash.events.ErrorEvent",
+      "flash.events.IOErrorEvent",
+      "flash.events.SecurityErrorEvent",
+      "flash.media.Sound",
+      "flash.media.SoundChannel",
+      "flash.media.SoundTransform",
+      "flash.net.URLRequest",
+      "flash.net.URLLoader",
+      "flash.net.URLLoaderDataFormat",
+      "flash.net.URLVariables",
       "flash.events.TimerEvent",
       "flash.events.EventDispatcher",
       "flash.events.Event",
       "flash.text.TextField",
       "flash.events.MouseEvent",
+      "flash.events.AccelerometerEvent",
+      "flash.events.GeolocationEvent",
+      "flash.events.TouchEvent",
+      "flash.sensors.Accelerometer",
+      "flash.sensors.Geolocation",
+      "flash.ui.Multitouch",
+      "flash.ui.MultitouchInputMode",
       "flash.events.KeyboardEvent",
       "org.apache.royale.utils.Language",
     ].includes(name) || classes.includes(name),
@@ -211,9 +304,11 @@ write(
   "build/site/project.js",
   "export default {scene:" +
     JSON.stringify(scene) +
-    ",link({goog,flash,org,trace,libraryClass}){let " +
+    ",link({goog,flash,fl,org,trace,libraryClass,Error,ArgumentError,RangeError,TypeError}){let " +
     classes.join(",") +
-    ";\n" +
+    ";goog.projectTypes(" +
+    JSON.stringify(classes.filter((name) => helpersByName.has(name))) +
+    ");\n" +
     code +
     "\nMain.symbols=new Map([" +
     [...linked]
@@ -227,7 +322,8 @@ write(
           name + "=libraryClass(" + JSON.stringify(id) + "," + name + ");",
       )
       .join("") +
-    "return Main;}};\n",
+    "return Main;}};\n" +
+    suffix,
 );
 const npm = (...args) => execFileSync("npm", args, { encoding: "utf8" }).trim();
 const archive = npm(
@@ -265,6 +361,7 @@ write(
 await build({
   entryPoints: [consumer + "/entry.js"],
   bundle: true,
+  sourcemap: debug ? "inline" : false,
   format: "esm",
   outfile: "build/site/bundle.js",
 });

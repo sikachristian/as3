@@ -17,7 +17,7 @@ function example(name) {
   return { name, scene, actions, main: read("src/Main.as") };
 }
 
-async function compile({ scene, main, actions }) {
+async function compile({ scene, main, actions, sources = {}, debug }) {
   const folder = fs.mkdtempSync(".tools/job-");
   try {
     const root = scene.symbols[scene.root];
@@ -35,7 +35,20 @@ async function compile({ scene, main, actions }) {
       root.scripts[f] = "frame" + f + ".as";
       fs.writeFileSync(folder + "/project/frames/" + root.scripts[f], body);
     }
+    if (debug)
+      fs.writeFileSync(folder + "/project/debug.json", JSON.stringify(debug));
     fs.writeFileSync(folder + "/project/project.json", JSON.stringify(scene));
+    for (const [name, source] of Object.entries(sources)) {
+      assert(
+        /^[A-Z]\w*$/.test(name) &&
+          name !== "Main" &&
+          typeof source === "string",
+        "Invalid project source",
+      );
+      fs.writeFileSync(folder + "/project/src/" + name + ".as", source, {
+        flag: "wx",
+      });
+    }
     fs.writeFileSync(folder + "/project/src/Main.as", main);
     for (const path of ["packages", ".tools"])
       fs.symlinkSync(resolve(path), folder + "/" + path);
@@ -106,6 +119,8 @@ export function studio(config) {
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
         "/xfl.js": "apps/desktop/xfl.js",
+        "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
+        "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",
         "/swf.js": "apps/desktop/swf.js",
         "/figma.js": "apps/desktop/figma.js",
       };
@@ -121,6 +136,7 @@ export function studio(config) {
             as3studio: "application/json",
             html: "text/html; charset=utf-8",
             css: "text/css",
+            txt: "text/plain",
             woff2: "font/woff2",
             js: "text/javascript",
           }[path.split(".").pop()],

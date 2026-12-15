@@ -489,16 +489,41 @@ export async function exercise(coverage) {
           });
           const node = buttonHost.querySelector("canvas");
           const press = symbolPlayer.root.press;
-          const send = (type, buttons = 0) => {
+          const send = (type, buttons = 0, x = 0.3) => {
             const box = node.getBoundingClientRect();
             node.dispatchEvent(
               new MouseEvent(type, {
                 buttons,
-                clientX: box.x + box.width * 0.3,
+                detail: 1,
+                clientX: box.x + box.width * x,
                 clientY: box.y + box.height * 0.1,
               }),
             );
           };
+          const activation = buttonHost.querySelector("button");
+          const keySignal = (type, key, repeat = false) =>
+            activation.dispatchEvent(
+              new KeyboardEvent(type, {
+                key,
+                bubbles: true,
+                cancelable: true,
+                repeat,
+              }),
+            );
+          let clicks = 0;
+          press.addEventListener("click", () => clicks++);
+          activation.focus();
+          keySignal("keydown", " ");
+          if (press.currentFrame !== 3) throw Error("Space press");
+          activation.blur();
+          if (press.currentFrame !== 1) throw Error("Blur reset");
+          keySignal("keydown", "Enter");
+          if (keySignal("keydown", "Enter", true))
+            throw Error("Repeated activation");
+          keySignal("keyup", "Enter");
+          keySignal("keydown", "Tab");
+          activation.click();
+          if (clicks !== 1) throw Error("Keyboard activation");
           if (press.hitTestPoint(4, 4, true) || press.face.x !== 0)
             throw Error("Hit frame leaked");
           send("mousemove");
@@ -508,10 +533,45 @@ export async function exercise(coverage) {
           send("mousedown", 1);
           if (press.currentFrame !== 3 || press.face.x !== 10)
             throw Error("Down state");
+          let releases = 0;
+          press.addEventListener("releaseOutside", (e) => {
+            if (
+              e.buttonDown ||
+              !e.bubbles ||
+              e.cancelable ||
+              e.target !== press
+            )
+              throw Error("Release outside payload");
+            releases++;
+          });
+          send("mouseup", 0, 0.8);
+          send("click", 0, 0.8);
+          send("mousedown", 1, 0.8);
+          send("mouseup");
+          send("click");
+          if (releases !== 1 || clicks !== 1) throw Error("Cross-target click");
+          send("mousedown", 1);
+          document.body.dispatchEvent(new MouseEvent("mouseup"));
+          if (releases !== 2 || press.currentFrame !== 1)
+            throw Error("Offstage mouse release");
+          send("mousedown", 1);
+          send("mouseup");
+          send("click");
+          if (releases !== 2 || clicks !== 2) throw Error("Matched click");
+          send("mousedown", 1);
           press.enabled = false;
           send("mouseup");
           if (press.currentFrame !== 1 || press.face.x !== 0)
             throw Error("Disabled state");
+          activation.dispatchEvent(new MouseEvent("click"));
+          if (clicks !== 2 || !activation.disabled)
+            throw Error("Disabled activation");
+          symbolPlayer.root.removeChild(press);
+          symbolPlayer.resize();
+          if (!activation.hidden) throw Error("Detached button");
+          symbolPlayer.root.addChild(press);
+          symbolPlayer.resize();
+          if (activation.hidden) throw Error("Reattached button");
           symbolPlayer.destroy();
           buttonHost.remove();
           const morphContainer = document.createElement("div");
