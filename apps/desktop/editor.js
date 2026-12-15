@@ -1209,6 +1209,78 @@ function presetLibrary(box, kind, source, validate, apply) {
   ];
   sync();
 }
+// A preset stores only transform channels. Leave artwork, visibility and rig
+// references on the destination instead of copying source instance state.
+const channels = ["x", "y", "rotation", "scaleX", "scaleY", "alpha"];
+function motionSource(p) {
+  const times = Object.keys(p.keys ?? {}).map(Number);
+  if (times.length < 2 || !times.some((n) => p.keys[n].tween)) return null;
+  return times.map((n) => {
+    const v = pose(p, n);
+    return {
+      at: n - times[0],
+      values: channels.map((k) => v[k]),
+      tween: !!v.tween,
+      ease: v.ease ?? "linear",
+      bendX: v.bendX ?? 0,
+      bendY: v.bendY ?? 0,
+      curves: v.curves ?? {},
+    };
+  });
+}
+function validEase(value) {
+  return (
+    ["linear", "smooth", "in", "out"].includes(value) ||
+    (Array.isArray(value) && value.length === 4 && value.every(Number.isFinite))
+  );
+}
+function validMotion(data) {
+  return (
+    Array.isArray(data) &&
+    data.length >= 2 &&
+    data[0].at === 0 &&
+    data.every(
+      (key, i) =>
+        Number.isInteger(key.at) &&
+        key.at < 2000 &&
+        (!i || key.at > data[i - 1].at) &&
+        key.values.length === channels.length &&
+        key.values.every(Number.isFinite) &&
+        Number.isFinite(key.bendX) &&
+        Number.isFinite(key.bendY) &&
+        validEase(key.ease) &&
+        Object.values(key.curves).every(validEase),
+    )
+  );
+}
+function applyMotion(p, data, event) {
+  const last = frame + data.at(-1).at;
+  if (last > 2000) return note("Motion exceeds the 2,000 frame limit.");
+  const origin = pose(p, frame),
+    reference = event.shiftKey ? data.at(-1) : data[0];
+  const keys = {};
+  for (const [index, key] of data.entries()) {
+    const target = {
+      ...origin,
+      tween: index < data.length - 1 && key.tween,
+      ease: key.ease,
+      bendX: key.bendX,
+      bendY: key.bendY,
+      curves: key.curves,
+      visible: true,
+    };
+    for (const [i, channel] of channels.entries()) {
+      target[channel] = origin[channel] + (key.values[i] - reference.values[i]);
+    }
+    target.alpha = Math.min(1, Math.max(0, target.alpha));
+    keys[key.at] = target;
+  }
+  const next = Object.keys(p.keys ?? {})
+    .map(Number)
+    .find((n) => n > last);
+  root.frames = Math.max(root.frames, last);
+  replaceFrames(p, frame, next ? next - 1 : root.frames, keys);
+}
 function validFilters(items) {
   return (
     Array.isArray(items) &&
@@ -1721,6 +1793,9 @@ function inspect() {
     delete p.pivotY;
     refresh();
   });
+  presetLibrary(box, "Motion", motionSource(p), validMotion, (data, event) =>
+    applyMotion(p, data, event),
+  );
   button(box, "Copy pose", () => {
     copiedPose = clone(v);
     refresh();
