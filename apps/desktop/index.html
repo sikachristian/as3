@@ -271,6 +271,27 @@
       </div>
     </dialog>
 
+    <dialog id="symbolDialog" aria-labelledby="symbolHeading">
+      <form id="symbolForm">
+        <div class="bar">
+          <b id="symbolHeading">Convert to symbol</b>
+          <div class="space"></div>
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="makeClip">Create</button>
+        </div>
+        <div class="audioFields">
+          <label>Name<input id="clipName" required maxlength="90" /></label>
+          <label
+            >Type<select id="clipType">
+              <option value="">MovieClip</option>
+              <option value="loop">Graphic</option>
+            </select></label
+          >
+          <span>Registration</span>
+          <div id="registration" role="group" aria-label="Registration"></div>
+        </div>
+      </form>
+    </dialog>
     <dialog id="assistant" aria-labelledby="aiTitle">
       <div class="bar">
         <b id="aiTitle">AS3 Assistant</b>

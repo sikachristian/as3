@@ -97,6 +97,58 @@ export async function editor(origin, map) {
       await click("projects");
     }
     await click("blank");
+    await page.keyboard.press("F8");
+    assert.equal(await page.locator("#symbolDialog").isVisible(), false);
+    await page.dispatchEvent("#surface", "drop");
+    const surface = page.locator("#surface");
+    await surface.dblclick();
+    for (const tool of [
+      "rect",
+      "circle",
+      "input",
+      "output",
+      "button",
+      "pencil",
+      "line",
+    ]) {
+      await draw(tool, 80, 80, 128, 64);
+      await click("key");
+      await click("convert");
+      await page.fill("#clipName", "Wrapped " + tool);
+      await page.getByLabel("Middle center").click();
+      if (tool === "circle") await page.selectOption("#clipType", "loop");
+      await click("makeClip");
+      assert.equal(
+        await page.getByLabel("Playback", { exact: true }).inputValue(),
+        tool === "circle" ? "loop" : "",
+      );
+      if (tool === "circle") {
+        await click("convert");
+        await click("makeClip");
+        assert.equal(
+          await page.getByLabel("Playback", { exact: true }).inputValue(),
+          "",
+        );
+        await click("undo");
+      }
+      assert.equal(await page.getByLabel("Pivot X").inputValue(), "64");
+      if (tool === "rect") {
+        const source = page
+          .locator("#library")
+          .getByText("Wrapped rect", { exact: true });
+        await source.dragTo(surface, { targetPosition: { x: 265, y: 120 } });
+        assert.equal(await page.getByLabel("Pivot X").inputValue(), "64");
+        await click("undo");
+        const b = await surface.boundingBox();
+        await surface.dblclick({
+          position: { x: (b.width * 110) / 800, y: (b.height * 105) / 440 },
+        });
+        assert.equal(await page.locator("#crumbs button").count(), 2);
+        await page.locator("#crumbs button").first().click();
+      }
+      await click("projects");
+      await click("blank");
+    }
     const keyCell = (name, n) =>
       page.getByTitle(name + " · " + n, { exact: true });
     async function slideKey(name, from, to, mod = "", cancel = false) {
@@ -371,6 +423,7 @@ export async function editor(origin, map) {
     await page.getByLabel("Playback", { exact: true }).selectOption("loop");
     await prop("First frame", 7);
     await click("convert");
+    await click("makeClip");
     assert.equal(await page.getByLabel("First frame").inputValue(), "1");
     await click("undo");
     await prop("Library name", "Clock face");
@@ -688,6 +741,7 @@ export async function editor(origin, map) {
     await page.getByLabel("Line style").selectOption("dash");
     await draw("select", 72, 72, 32, 32);
     await page.keyboard.press("F8");
+    await click("makeClip");
     await page.getByText("Edit symbol", { exact: true }).click();
     await prop("Symbol name", "Card");
     await prop("Frames", 12);
@@ -1031,6 +1085,8 @@ export async function editor(origin, map) {
     });
     await uploadImage(Buffer.from(png, "base64"));
     await library("Tile.png");
+    await click("convert");
+    await click("makeClip");
     await prop("X", 66);
     const withImages = await download("save");
     await click("projects");

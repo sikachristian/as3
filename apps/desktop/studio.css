@@ -655,3 +655,23 @@ pre:empty {
   color: #111419;
   cursor: grabbing;
 }
+
+#symbolDialog {
+  width: min(540px, 90vw);
+}
+#registration {
+  display: grid;
+  grid-template-columns: repeat(3, 21px);
+  gap: 4px;
+}
+#registration button {
+  padding: 0;
+  height: 21px;
+  border: 1px solid #627085;
+}
+#registration button.active {
+  background: var(--cyan);
+}
+#library button[draggable="true"] {
+  cursor: grab;
+}

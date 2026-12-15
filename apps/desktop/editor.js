@@ -1491,10 +1491,23 @@ function inspect() {
     refresh();
   });
 }
-function place(id, save = true) {
+let libraryDrag;
+$("surface").ondragover = (e) => e.preventDefault();
+$("surface").ondrop = (e) => {
+  e.preventDefault();
+  if (!libraryDrag) return;
+  const pos = point(e);
+  place(libraryDrag, true, pos.x, pos.y);
+  libraryDrag = null;
+};
+$("surface").ondblclick = () => {
+  const p = current();
+  if (p && !symbol(p).button && !symbol(p).field) navigate([...path, p.symbol]);
+};
+function place(id, save = true, x = 32, y = 32) {
   if (save) checkpoint();
   const name = "item" + crypto.randomUUID().slice(0, 6);
-  items.push({ name, symbol: id, x: 32, y: 32 });
+  items.push({ name, symbol: id, x, y, ...scene.symbols[id].registration });
   selected = items.length - 1;
   refresh();
 }
@@ -1688,6 +1701,14 @@ function refresh() {
         place(id),
       );
       item.title = "Place a linked instance";
+      item.draggable = true;
+      item.ondragstart = (e) => {
+        libraryDrag = id;
+        e.dataTransfer.setData("text/plain", id);
+        item.addEventListener("dragend", () => (libraryDrag = null), {
+          once: true,
+        });
+      };
     }
   $("figmaMode").hidden = !doc.kit?.length;
   for (const component of doc.kit ?? [])
@@ -1883,8 +1904,82 @@ function clearKey() {
   if (!Object.keys(p.keys).length) delete p.keys;
   refresh();
 }
+let registration;
+for (const vertical of ["Top", "Middle", "Bottom"]) {
+  for (const horizontal of ["left", "center", "right"]) {
+    const index = $("registration").childElementCount;
+    const tile = button($("registration"), "", () => {
+      registration = index;
+      for (const b of $("registration").children)
+        b.classList.toggle("active", b === tile);
+    });
+    tile.type = "button";
+    tile.setAttribute("aria-label", vertical + " " + horizontal);
+  }
+}
+$("symbolForm").onsubmit = (event) => {
+  event.preventDefault();
+  $("symbolDialog").close();
+  checkpoint();
+  const p = current(),
+    d = symbol(p),
+    id = "symbol" + crypto.randomUUID().slice(0, 6);
+  const { w, h } = bounds(p);
+  const left = d.left ?? 0,
+    top = d.top ?? 0;
+  const pivotX = left + ((registration % 3) * w) / 2,
+    pivotY = top + (Math.floor(registration / 3) * h) / 2;
+  const sync = $("clipType").value;
+  scene.symbols[id] = {
+    frames: 1,
+    labels: {},
+    title: $("clipName").value,
+    w,
+    h,
+    left,
+    top,
+    registration: { pivotX, pivotY, sync },
+    children: [
+      {
+        name: "content",
+        symbol: p.symbol,
+        x: 0,
+        y: 0,
+        start: p.start,
+        sync: p.sync,
+      },
+    ],
+  };
+  // Compensate in parent coordinates before replacing the transform origin.
+  const snapshots = Object.keys(p.keys ?? {}).map((f) => [
+    p.keys[f],
+    pose(p, +f),
+  ]);
+  snapshots.push([p, pose({ ...p, keys: undefined }, 1)]);
+  for (const [key, v] of snapshots) {
+    const anchor = placementMatrix(v, p).transformPoint({
+      x: pivotX,
+      y: pivotY,
+    });
+    key.x = anchor.x - pivotX;
+    key.y = anchor.y - pivotY;
+  }
+  Object.assign(p, { symbol: id, pivotX, pivotY, sync });
+  delete p.start;
+  refresh();
+};
 function insert(mode) {
   if (mode !== "extend" && current()?.locked) return;
+  if (mode === "convert") {
+    if (!current()) return;
+    stop();
+    $("clipName").value = current().name + " clip";
+    $("clipType").value = "";
+    $("registration").firstElementChild.click();
+    $("symbolDialog").showModal();
+    $("clipName").select();
+    return;
+  }
   checkpoint();
   if (mode === "extend") {
     root.frames++;
@@ -1901,30 +1996,13 @@ function insert(mode) {
   } else if (current()) {
     const p = current(),
       v = pose(p, frame);
-    if (mode === "convert") {
-      const id = "symbol" + crypto.randomUUID().slice(0, 6);
-      const d = symbol(p);
-      scene.symbols[id] = {
-        frames: 1,
-        labels: {},
-        title: p.name + " clip",
-        w: d.w,
-        h: d.h,
-        children: [
-          { name: "content", symbol: p.symbol, x: 0, y: 0, start: p.start },
-        ],
-      };
-      p.symbol = id;
-      delete p.start;
-    } else {
-      p.keys ??= { 1: pose(p, 1) };
-      delete p.track;
-      p.keys[frame] = {
-        ...v,
-        visible: mode !== "empty",
-        tween: mode === "tween",
-      };
-    }
+    p.keys ??= { 1: pose(p, 1) };
+    delete p.track;
+    p.keys[frame] = {
+      ...v,
+      visible: mode !== "empty",
+      tween: mode === "tween",
+    };
   }
   refresh();
 }
