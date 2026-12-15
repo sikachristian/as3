@@ -501,6 +501,7 @@ function linkDocument(link) {
           "flash.display.MovieClip",
           "flash.display.Graphics",
           "flash.geom.Point",
+          "flash.utils.getTimer",
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
@@ -517,9 +518,16 @@ function linkDocument(link) {
         parent.prototype[method].apply(self, args);
     },
   };
+  const start = performance.now();
   return link({
+    trace(...args) {
+      console.log(...args);
+      if (document.querySelector('meta[name="as3-preview"]'))
+        parent.postMessage({ as3Trace: args.map(String).join(" ") }, "*");
+    },
     goog,
     flash: {
+      utils: { getTimer: () => Math.floor(performance.now() - start) },
       geom: { Point },
       display: { MovieClip, Graphics },
       events: { Event, MouseEvent, KeyboardEvent },

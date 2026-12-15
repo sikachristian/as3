@@ -80,6 +80,9 @@ export async function nested(map) {
         throw Error("roundtrip");
       player.root.west.removeChild(clip);
       const { east, west } = player.root;
+      const meta = document.createElement("meta");
+      meta.name = "as3-preview";
+      document.head.append(meta);
       east.gotoAndStop("hold");
       west.gotoAndStop(7);
       player.resize();

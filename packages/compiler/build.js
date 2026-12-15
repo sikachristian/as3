@@ -153,6 +153,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.display.MovieClip",
       "flash.display.Graphics",
       "flash.geom.Point",
+      "flash.utils.getTimer",
       "flash.events.Event",
       "flash.text.TextField",
       "flash.events.MouseEvent",
@@ -168,7 +169,7 @@ write(
   "build/site/project.js",
   "export default {scene:" +
     JSON.stringify(scene) +
-    ",link({goog,flash,org}){let " +
+    ",link({goog,flash,org,trace}){let " +
     classes.join(",") +
     ";\n" +
     code +

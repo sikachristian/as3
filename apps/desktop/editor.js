@@ -823,9 +823,22 @@ document
   .querySelectorAll("[data-close]")
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
 const iframe = document.querySelector("iframe");
+window.addEventListener("message", (event) => {
+  if (
+    event.source !== iframe.contentWindow ||
+    typeof event.data?.as3Trace !== "string"
+  )
+    return;
+  const output = $("outputLog");
+  output.textContent = (output.textContent + event.data.as3Trace + "\n").slice(
+    -32000,
+  );
+  output.scrollTop = output.scrollHeight;
+});
 $("movie").onclose = () => iframe.removeAttribute("srcdoc");
 async function compile(publish) {
   stop();
+  $("outputLog").textContent = "";
   $("error").textContent = "";
   iframe.hidden = true;
   $("result").textContent = "Compiling ActionScript…";
@@ -849,7 +862,7 @@ async function compile(publish) {
   }
   $("result").textContent = "Test Movie";
   iframe.hidden = false;
-  iframe.srcdoc = body;
+  iframe.srcdoc = body.replace("<title>", '<meta name="as3-preview"><title>');
 }
 $("test").onclick = () => compile(false);
 $("publish").onclick = () => compile(true);

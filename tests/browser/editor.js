@@ -304,6 +304,9 @@ export async function editor(origin, map) {
     await color("Down", "#654321");
     await prop("Hit padding", 10);
     await prop("Instance", "startButton");
+    await page.evaluate(() =>
+      window.postMessage({ as3Trace: "unrelated" }, "*"),
+    );
     await edit("missingAPI();");
     await click("test");
     await page
@@ -313,7 +316,7 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await edit("");
     await edit(
-      "import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {gotoAndPlay(2);}",
+      'import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(2);}',
     );
     await click("actions");
     await page.selectOption("#source", "main");
@@ -329,6 +332,7 @@ export async function editor(origin, map) {
     await click("test");
     const preview = page.frameLocator("iframe");
     await preview.getByText("Start").click({ timeout: 15000 });
+    await page.getByText("Jump to 2", { exact: true }).waitFor();
     await page.click("#movie [data-close]");
     await click("projects");
     await click("form");

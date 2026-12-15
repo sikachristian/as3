@@ -79,6 +79,8 @@ nestedScene.symbols.clock.labels = { hold: 1 };
 nestedScene.symbols.clock.actions = {
   1: `stop(); hand.x = 36; hand.gotoAndStop(3);
     import flash.geom.Point;
+    import flash.utils.getTimer;
+    trace("clock",getTimer());
     var coord:Point=localToGlobal(new Point(20,20));
     graphics.clear();
     graphics.beginFill(0x113355);

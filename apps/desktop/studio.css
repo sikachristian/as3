@@ -452,6 +452,12 @@ pre {
   color: #ffae90;
   overflow-wrap: anywhere;
 }
+#outputLog {
+  max-height: 15vh;
+  color: var(--cyan);
+  white-space: pre-wrap;
+  padding: 8px;
+}
 pre:empty {
   display: none;
 }
