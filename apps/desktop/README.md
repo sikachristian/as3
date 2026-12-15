@@ -84,3 +84,7 @@ Select the document row. Move to the first frame of a section and give it a uniq
 Choose Paint style on a shape or drawn line for a two-color gradient. Linear angles are in degrees, starting left to right. Radial gradients start at the center. Set Outline above zero to edit its color and line style. Corner radius rounds rectangles. These settings belong to the shared symbol.
 
 Text fields support typeface, weight, alignment, direction and tracking. For input, choose single line, multiline or password and set a character limit (0 means unlimited). Password mode only masks typing. Keep secrets out of project files and exports. Use Event.CHANGE to handle user edits. Both fields support appendText and length. Input fields support setSelection, selectionBeginIndex, selectionEndIndex, caretIndex and replaceSelectedText.
+
+### Two-bone inverse kinematics
+
+Draw two horizontal limbs extending right from their pivots and a third instance for the hand or foot. Select the upper limb, choose Lower bone and IK target by instance name, then enter both lengths in parent pixels. Animate the target with position keys or AS3. The elbow can bend either way. The solver aligns the lower pivot and clamps unreachable poses. The target remains visible, so use actual artwork or set its opacity to zero. Each chain uses three separate sibling instances. Lengths are independent of artwork scaling. Removing a member releases the rig.

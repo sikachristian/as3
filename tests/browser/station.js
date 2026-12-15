@@ -189,6 +189,58 @@ export async function exercise(coverage) {
             throw Error("bitmap alpha");
           imagePlayer.destroy();
           const { contour } = await import("./player.js");
+          const rigPlayer = await createPlayer({
+            container: document.createElement("div"),
+            project: {
+              scene: {
+                version: 1,
+                root: "body",
+                fps: 24,
+                width: 200,
+                height: 200,
+                symbols: {
+                  body: {
+                    frames: 2,
+                    children: [
+                      {
+                        name: "upper",
+                        symbol: "bone",
+                        ik: { lower: "lower", target: "hand", a: 60, b: 60 },
+                      },
+                      { name: "lower", symbol: "bone" },
+                      {
+                        name: "hand",
+                        symbol: "bone",
+                        keys: { 1: { x: 60, y: 60 }, 2: { x: 180, y: 0 } },
+                      },
+                    ],
+                  },
+                  bone: { frames: 1, art: [["rect", 0, 0, 60, 4, "red"]] },
+                },
+              },
+              link: ({ flash }) => flash.display.MovieClip,
+            },
+          });
+          const arm = rigPlayer.root;
+          const checkArm = (x, y, angle) => {
+            const end = arm.lower.localToGlobal({ x: 60, y: 0 });
+            if (
+              Math.hypot(end.x - x, end.y - y) > 0.001 ||
+              Math.abs(arm.upper.rotation - angle) > 0.001
+            )
+              throw Error("rig " + JSON.stringify([end, arm.upper.rotation]));
+          };
+          arm.gotoAndStop(1);
+          checkArm(60, 60, 0);
+          arm.upper.placement.ik.reverse = true;
+          rigPlayer.resize();
+          checkArm(60, 60, 90);
+          arm.gotoAndStop(2);
+          checkArm(120, 0, 0);
+          arm.hand.x = 0;
+          rigPlayer.resize();
+          checkArm(0, 0, 90);
+          rigPlayer.destroy();
           const morphContainer = document.createElement("div");
           const changing = await createPlayer({
             container: morphContainer,

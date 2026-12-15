@@ -915,6 +915,33 @@ export function graphicFrame(p, frame, total) {
   const index = first - 1 + Math.max(0, frame - (p.show?.[0] ?? 1));
   return p.sync === "once" ? Math.min(total, index + 1) : 1 + (index % total);
 }
+// Solve in parent coordinates. Each bone extends along local +X from its pivot.
+export function solveBones(children) {
+  for (const upper of children) {
+    const p = upper.placement,
+      rig = p.ik;
+    if (!rig) continue;
+    const lower = children.find((c) => c.name === rig.lower);
+    const target = children.find((c) => c.name === rig.target);
+    if (!lower || !target) continue;
+    const x = upper.x + (p.pivotX ?? 0),
+      y = upper.y + (p.pivotY ?? 0);
+    const dx = target.x + (target.placement.pivotX ?? 0) - x;
+    const dy = target.y + (target.placement.pivotY ?? 0) - y;
+    const a = rig.a,
+      b = rig.b;
+    const cosine = (dx * dx + dy * dy - a * a - b * b) / (2 * a * b);
+    const elbow =
+      (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine)));
+    const angle =
+      Math.atan2(dy, dx) -
+      Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow));
+    upper.rotation = (angle * 180) / Math.PI;
+    lower.rotation = ((angle + elbow) * 180) / Math.PI;
+    lower.x = x + a * Math.cos(angle) - (lower.placement.pivotX ?? 0);
+    lower.y = y + a * Math.sin(angle) - (lower.placement.pivotY ?? 0);
+  }
+}
 function applyFrame(clip) {
   for (const child of clip.children) {
     const p = child.placement;
@@ -925,6 +952,7 @@ function applyFrame(clip) {
     if (p.keys) for (const k of properties) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
+  solveBones(clip.children);
 }
 export function decodeBitmap(encoded) {
   return createImageBitmap(
@@ -1307,6 +1335,7 @@ export async function createPlayer({
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
     if (shown) artwork(ctx, clip);
     if (shown) clip.graphics._paint(ctx);
+    solveBones(clip.children);
     for (const child of clip.children) render(child, shown, ctx);
     ctx.restore();
   }

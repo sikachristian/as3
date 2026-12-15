@@ -454,6 +454,34 @@ export async function editor(origin, map) {
       await page.getByLabel("Mask layer").inputValue(),
       "windowShape",
     );
+    await draw("rect", 40, 300, 80, 10);
+    await prop("Instance", "lowerBone");
+    await draw("circle", 180, 300, 10, 10);
+    await prop("Instance", "goal");
+    await draw("rect", 40, 330, 80, 10);
+    await prop("Instance", "upperBone");
+    const lower = page.getByLabel("Lower bone");
+    await lower.selectOption("lowerBone");
+    await lower.selectOption("");
+    await lower.selectOption("lowerBone");
+    await page.getByLabel("IK target").selectOption("goal");
+    await page.getByLabel("Elbow").selectOption("reverse");
+    await prop("Upper length", 90);
+    await prop("Lower length", 70);
+    await page.click('[title="lowerBone · 1"]');
+    await prop("Instance", "forearm");
+    await page.click('[title="goal · 1"]');
+    await prop("Instance", "wrist");
+    await layer("Delete");
+    await page.click('[title="upperBone · 1"]');
+    assert.equal(await lower.inputValue(), "");
+    await click("undo");
+    await page.click('[title="forearm · 1"]');
+    await layer("Delete");
+    await click("undo");
+    await page.click('[title="upperBone · 1"]');
+    assert.equal(await lower.inputValue(), "forearm");
+    assert.equal(await page.getByLabel("IK target").inputValue(), "wrist");
     await draw("output", 400, 40, 220, 50);
     await prop("Text", "Hello");
     for (const [title, v] of [

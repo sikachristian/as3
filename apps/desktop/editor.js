@@ -1,4 +1,5 @@
 import {
+  solveBones,
   contour,
   sceneList,
   createPlayer,
@@ -148,9 +149,17 @@ $("name").onchange = (e) => {
   doc.name = e.target.value;
   refresh();
 };
-function bounds(p) {
-  const v = pose(p, frame),
-    d = symbol(p);
+function resolvedPoses() {
+  const poses = items.map((layer) => ({
+    ...pose(layer, frame),
+    placement: layer,
+    name: layer.name,
+  }));
+  solveBones(poses);
+  return poses;
+}
+function bounds(p, v = resolvedPoses()[items.indexOf(p)]) {
+  const d = symbol(p);
   const w = d.w ?? scene.width * 0.22,
     h = d.h ?? scene.height * 0.15;
   const matrix = placementMatrix(v, p);
@@ -433,6 +442,57 @@ function inspect() {
         ["ellipse", "circle", "rect"].includes(symbol(layer).kind)
       )
         masks[layer.name] = layer.name;
+    const available = items.filter(
+      (other) =>
+        other !== p &&
+        !other.ik &&
+        !items.some(
+          (owner) =>
+            owner !== p &&
+            (owner.ik?.lower === other.name || owner.ik?.target === other.name),
+        ),
+    );
+    if (
+      !items.some(
+        (owner) => owner.ik?.lower === p.name || owner.ik?.target === p.name,
+      )
+    ) {
+      const choices = (exclude) =>
+        Object.fromEntries(
+          available
+            .filter((o) => o.name !== exclude)
+            .map((o) => [o.name, o.name]),
+        );
+      options(
+        "Lower bone",
+        p.ik?.lower ?? "",
+        { "": "No rig", ...choices("") },
+        (lower) => {
+          if (!lower) {
+            delete p.ik;
+            return;
+          }
+          p.ik = { lower, target: "", a: 80, b: 80, reverse: false };
+        },
+      );
+      if (p.ik) {
+        const rig = p.ik;
+        options(
+          "IK target",
+          rig.target,
+          { "": "Choose target", ...choices(rig.lower) },
+          (s) => (rig.target = s),
+        );
+        options(
+          "Elbow",
+          rig.reverse ? "reverse" : "normal",
+          { normal: "Normal", reverse: "Reverse" },
+          (s) => (rig.reverse = s === "reverse"),
+        );
+        field("Upper length", rig.a, (n) => (rig.a = Math.max(1, n)), "number");
+        field("Lower length", rig.b, (n) => (rig.b = Math.max(1, n)), "number");
+      }
+    }
     options("Mask layer", p.mask ?? "", masks, (name) => (p.mask = name));
   }
   const fx = p.effect;
@@ -488,7 +548,11 @@ function inspect() {
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");
-    for (const layer of items) if (layer.mask === p.name) layer.mask = n;
+    for (const layer of items) {
+      if (layer.mask === p.name) layer.mask = n;
+      if (layer.ik?.lower === p.name) layer.ik.lower = n;
+      if (layer.ik?.target === p.name) layer.ik.target = n;
+    }
     p.name = n;
   });
   field("X", Number(v.x.toFixed(3)), (x) => move(p, x, v.y), "number");
@@ -800,13 +864,18 @@ function inspect() {
   button(box, "Duplicate", () => {
     checkpoint();
     const copy = clone(p);
+    delete copy.ik;
     copy.name = "item" + crypto.randomUUID().slice(0, 6);
     items.splice(++selected, 0, copy);
     refresh();
   });
   button(box, "Delete", () => {
     checkpoint();
-    for (const layer of items) if (layer.mask === p.name) delete layer.mask;
+    for (const layer of items) {
+      if (layer.mask === p.name) delete layer.mask;
+      if (layer.ik?.lower === p.name || layer.ik?.target === p.name)
+        delete layer.ik;
+    }
     items.splice(selected, 1);
     selected = -1;
     refresh();
@@ -1229,9 +1298,10 @@ $("surface").onpointerdown = (e) => {
   stop();
   const { x, y } = point(e);
   if (tool === "select") {
-    selected = items.findLastIndex((p) => {
+    const poses = resolvedPoses();
+    selected = items.findLastIndex((p, i) => {
       if (p.locked || p.hidden) return false;
-      const b = bounds(p),
+      const b = bounds(p, poses[i]),
         local = b.matrix.inverse().transformPoint({ x: x - b.x, y: y - b.y });
       return (
         b.visible &&
