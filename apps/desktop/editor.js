@@ -1917,10 +1917,78 @@ for (const vertical of ["Top", "Middle", "Bottom"]) {
     tile.setAttribute("aria-label", vertical + " " + horizontal);
   }
 }
+function groupLayers(layers) {
+  const poses = resolvedPoses();
+  const corners = [];
+  for (const layer of layers) {
+    const b = bounds(layer, poses[items.indexOf(layer)]);
+    for (const x of [0, b.w])
+      for (const y of [0, b.h]) {
+        const pt = b.matrix.transformPoint({ x, y });
+        corners.push({ x: b.x + pt.x, y: b.y + pt.y });
+      }
+  }
+  const xs = corners.map((c) => c.x),
+    ys = corners.map((c) => c.y);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  const w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y;
+  const symbol = "group" + crypto.randomUUID().slice(0, 8);
+  const origin = {
+    pivotX: (w * (registration % 3)) / 2,
+    pivotY: (h * Math.floor(registration / 3)) / 2,
+    sync: $("clipType").value,
+  };
+  const name = current().name;
+  const children = clone(layers);
+  for (const child of children) {
+    child.x ??= 0;
+    child.y ??= 0;
+    for (const v of [child, ...Object.values(child.keys ?? {})]) {
+      if (v.x !== undefined) v.x -= x;
+      if (v.y !== undefined) v.y -= y;
+    }
+    if (child.track && ["x", "y"].includes(child.track[0])) {
+      const offset = child.track[0] === "x" ? x : y;
+      child.track[3] -= offset;
+      child.track[4] -= offset;
+    }
+  }
+  scene.symbols[symbol] = {
+    frames: root.frames,
+    title: $("clipName").value,
+    w,
+    h,
+    children,
+    registration: origin,
+  };
+  const front = items.indexOf(layers.at(-1));
+  selected = front - layers.length + 1;
+  for (const layer of layers) items.splice(items.indexOf(layer), 1);
+  items.splice(selected, 0, { name, symbol, x, y, ...origin });
+  refresh();
+}
 $("symbolForm").onsubmit = (event) => {
   event.preventDefault();
+  const layers = items.filter(
+    (item, i) => $("members").children[i].firstChild.checked,
+  );
+  if (layers.length > 1) {
+    const names = new Set(layers.map((p) => p.name));
+    for (const layer of items) {
+      for (const ref of [layer.mask, layer.ik?.lower, layer.ik?.target]) {
+        if (ref && names.has(layer.name) !== names.has(ref)) {
+          $("groupError").textContent =
+            "Include the entire rig or mask in the selection.";
+          return;
+        }
+      }
+    }
+  }
   $("symbolDialog").close();
   checkpoint();
+  if (layers.length > 1) return groupLayers(layers);
   const p = current(),
     d = symbol(p),
     id = "symbol" + crypto.randomUUID().slice(0, 6);
@@ -1976,6 +2044,19 @@ function insert(mode) {
     $("clipName").value = current().name + " clip";
     $("clipType").value = "";
     $("registration").firstElementChild.click();
+    $("groupBox").open = false;
+    $("groupBox").hidden = items.length === 1;
+    $("groupError").textContent = "";
+    $("members").replaceChildren();
+    for (const layer of items) {
+      const label = document.createElement("label"),
+        check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = layer === current();
+      check.disabled = check.checked || !!layer.locked;
+      label.append(check, layer.name);
+      $("members").append(label);
+    }
     $("symbolDialog").showModal();
     $("clipName").select();
     return;

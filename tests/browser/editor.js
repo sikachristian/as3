@@ -149,6 +149,32 @@ export async function editor(origin, map) {
       await click("projects");
       await click("blank");
     }
+    await click("projects");
+    await click("posing");
+    await page.click('[title="rigRightArm · 1"]');
+    await click("convert");
+    await page.click("#groupBox summary");
+    await page
+      .locator("#members")
+      .getByText("rigRightForearm", { exact: true })
+      .click();
+    await click("makeClip");
+    assert.match(await page.innerText("#groupError"), /entire rig/);
+    await page
+      .locator("#members")
+      .getByText("rigRightHand", { exact: true })
+      .click();
+    await click("makeClip");
+    await page.getByText("Edit symbol", { exact: true }).click();
+    assert.equal(await page.locator("#joints circle").count(), 3);
+    assert.equal(
+      await page.getByTitle("rigRightArm · 13", { exact: true }).innerText(),
+      "◆",
+    );
+    await click("undo");
+    assert.equal(await page.locator("#joints circle").count(), 12);
+    await click("projects");
+    await click("blank");
     const keyCell = (name, n) =>
       page.getByTitle(name + " · " + n, { exact: true });
     async function slideKey(name, from, to, mod = "", cancel = false) {
@@ -480,6 +506,17 @@ export async function editor(origin, map) {
     const placement = small.scene.symbols.app.children[0];
     placement.track = ["x", 1, 2, 20, 60, "linear"];
     placement.show = [1, 2];
+    const tracked = structuredClone(small);
+    tracked.scene.symbols.app.children[1].track = ["y", 1, 2, 31, 41, "linear"];
+    await upload(tracked);
+    await page.click('[title="titleField · 1"]');
+    await click("convert");
+    await page.click("#groupBox summary");
+    await page.locator("#members input").nth(1).check();
+    await click("makeClip");
+    await page.getByText("Edit symbol", { exact: true }).click();
+    assert.equal(await page.locator("#rows .track").count(), 3);
+    await click("projects");
     await upload(small);
     await click("sheet");
     await page.getByText(/Use Publish for text fields/).waitFor();

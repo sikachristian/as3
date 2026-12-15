@@ -155,3 +155,7 @@ The skin replaces the two rigid fills. The hand or foot stays separate. Choose R
 ### Retime keys
 
 Drag a key horizontally in its layer, including inside MovieClips. Option-drag on macOS or Alt-drag on Windows copies it. Shift-click selects the intervening keys. Command-click or Ctrl-click toggles individual keys. Drag any selected key to move the group with its spacing intact. The stage updates on release. A collision with an existing key is refused. Undo restores the previous timing. Dragging the initial exposure later leaves a blank key at frame 1. Layer keys retain pose, shape, curves and tween settings. Scene actions, labels and sounds remain anchored to the scene timeline.
+
+### Convert several layers together
+
+Select one layer, press F8 and expand Include more layers. Check the other unlocked layers. Choose MovieClip or Graphic and select a registration point. Create moves the selected layers and their timing into a shared definition, at the frontmost selected depth. Include every linked bone, target and mask. The new instance keeps the active layer's name. The parent retains frame scripts, labels and sound. Adjust script paths to reach the children through the new instance. Prefer adjacent layers when stacking order matters. Undo restores the original layers.
