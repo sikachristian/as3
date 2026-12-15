@@ -308,6 +308,37 @@ export async function nested(map) {
           }),
         );
       const near = (a, b) => Math.abs(a - b) < 1.5;
+      const dropZone = new MovieClip(),
+        token = new MovieClip();
+      dropZone.x = 110;
+      dropZone.y = 70;
+      const bottom = block(0xff0000, 50),
+        top = block(0x0000ff, 20);
+      dropZone.addChild(bottom);
+      dropZone.addChild(top);
+      token.addChild(block(0x00ff00, 20));
+      player.root.addChild(dropZone);
+      player.root.addChild(token);
+      const targets = dropZone.getObjectsUnderPoint(new Point(120, 80));
+      if (
+        targets.length !== 2 ||
+        targets[0] !== bottom ||
+        targets[1] !== top ||
+        token.dropTarget !== null
+      )
+        throw Error("stage point order");
+      moveTo(-40, -40);
+      token.startDrag(true);
+      if (token.dropTarget !== null) throw Error("empty drop");
+      moveTo(120, 80);
+      if (token.dropTarget !== top) throw Error("drop depth");
+      top.visible = false;
+      moveTo(121, 81);
+      token.stopDrag();
+      moveTo(300, 200);
+      if (token.dropTarget !== bottom) throw Error("retained drop");
+      player.root.removeChild(token);
+      player.root.removeChild(dropZone);
       moveTo(120, 80);
       if (!near(child.mouseX, 10) || !near(child.mouseY, 40))
         throw Error("local mouse");

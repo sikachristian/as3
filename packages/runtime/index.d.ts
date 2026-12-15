@@ -159,6 +159,8 @@ export declare class InteractiveObject extends DisplayObject {
 }
 export declare class DisplayObjectContainer extends InteractiveObject {
   mouseChildren: boolean;
+  getObjectsUnderPoint(point: Point): DisplayObject[];
+  areInaccessibleObjectsUnderPoint(point: Point): boolean;
   readonly numChildren: number;
   addChild(child: DisplayObject): DisplayObject;
   addChildAt(child: DisplayObject, index: number): DisplayObject;
@@ -194,6 +196,7 @@ export declare class Sprite extends DisplayObjectContainer {
   buttonMode: boolean;
   useHandCursor: boolean;
   hitArea: Sprite | null;
+  readonly dropTarget: DisplayObject | null;
   startDrag(lockCenter?: boolean, bounds?: Rectangle | null): void;
   stopDrag(): void;
   readonly graphics: Graphics;

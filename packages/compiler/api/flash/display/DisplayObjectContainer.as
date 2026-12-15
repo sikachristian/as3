@@ -1,6 +1,9 @@
 package flash.display {
+    import flash.geom.Point;
     public class DisplayObjectContainer extends InteractiveObject {
         public var mouseChildren:Boolean;
+        public function getObjectsUnderPoint(point:Point):Array { throw "native"; }
+        public function areInaccessibleObjectsUnderPoint(point:Point):Boolean { throw "native"; }
         public function get numChildren():int { throw "native"; }
         public function addChild(child:DisplayObject):DisplayObject { throw "native"; }
         public function addChildAt(child:DisplayObject, index:int):DisplayObject { throw "native"; }

@@ -183,3 +183,7 @@ Click the eye or padlock beside a layer to toggle visibility or locking. Click t
 ### Use reference artwork without publishing it
 
 Right-click a layer name and choose Make guide. The crosshair marker shows which layers are for layout only. Repeat to remove guide status. The project keeps guide artwork. Test Movie, HTML, PNG sequences and WebM skip those placements. Hidden layers publish by default. To omit them throughout the document, deselect all objects at the root and choose Exclude under Publish hidden layers. Update actions that refer to an excluded instance before compiling.
+
+### Drag and drop in AS3
+
+During a drag, read `token.dropTarget` to identify the topmost artwork under the pointer, excluding the moving token and its descendants. The last target remains available after `stopDrag()`. For all matching descendants of a container, call `container.getObjectsUnderPoint(new Point(stage.mouseX, stage.mouseY))`. Results are ordered back to front in stage coordinates. This player has a single document and no cross-domain display loading.

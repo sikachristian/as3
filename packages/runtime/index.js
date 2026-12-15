@@ -266,6 +266,7 @@ export function Sprite() {
   DisplayObjectContainer.call(this);
   this.buttonMode = false;
   this.hitArea = null;
+  this._dropTarget = null;
 }
 export function MovieClip() {
   Sprite.call(this);
@@ -401,6 +402,7 @@ function moveDrag(root) {
     root._drag = null;
     return;
   }
+  clip._dropTarget = objectsUnder(root, root._pointer, clip).at(-1) ?? null;
   const point = clip.parent.globalToLocal(root._pointer);
   clip.x = point.x + dx;
   clip.y = point.y + dy;
@@ -409,6 +411,11 @@ function moveDrag(root) {
     clip.y = Math.max(bounds.top, Math.min(bounds.bottom, clip.y));
   }
 }
+Object.defineProperty(Sprite.prototype, "dropTarget", {
+  get() {
+    return this._dropTarget;
+  },
+});
 Sprite.prototype.startDrag = function (lockCenter = false, bounds = null) {
   if (!this.parent || !this.stage) return;
   const root = this.stage;
@@ -931,7 +938,7 @@ function maskPath(mask) {
 function isMask(clip) {
   return clip.parent?.children.some((child) => child.mask === clip);
 }
-function hit(clip, point, exact, picking = false, areaRoot = false) {
+function withinLayer(clip, point, areaRoot) {
   if (isMask(clip)) return null;
   if (clip.mask && clip.parent) {
     const pos = clip.parent.globalToLocal(point);
@@ -939,6 +946,33 @@ function hit(clip, point, exact, picking = false, areaRoot = false) {
     if (!test.isPointInPath(maskPath(clip.mask), pos.x, pos.y)) return null;
   }
   if ((!areaRoot && !clip.visible) || clip._shown === false) return null;
+  return true;
+}
+function objectsUnder(container, point, excluded) {
+  const result = [];
+  function visit(parent) {
+    for (const child of parent.children) {
+      if (child === excluded || !withinLayer(child, point, false)) continue;
+      if (hitContent(child, point, true, false, true)) result.push(child);
+      visit(child);
+    }
+  }
+  visit(container);
+  return result;
+}
+DisplayObjectContainer.prototype.getObjectsUnderPoint = function (point) {
+  return objectsUnder(this, point);
+};
+// All display objects in this player belong to the same local document.
+DisplayObjectContainer.prototype.areInaccessibleObjectsUnderPoint =
+  function () {
+    return false;
+  };
+function hit(clip, point, exact, picking = false, areaRoot = false) {
+  if (!withinLayer(clip, point, areaRoot)) return null;
+  return hitContent(clip, point, exact, picking, false);
+}
+function hitContent(clip, point, exact, picking, ownOnly) {
   const disabled = picking && clip.mouseEnabled === false;
   if (picking && clip.hitArea) {
     const area = clip.hitArea;
@@ -965,20 +999,21 @@ function hit(clip, point, exact, picking = false, areaRoot = false) {
     if (!clip.enabled || !area || area === clip || area.parent) return null;
     return hit(area, clip.globalToLocal(point), true) ? clip : null;
   }
-  for (let i = clip.children.length - 1; i >= 0; i--) {
-    const target = hit(
-      clip.children[i],
-      point,
-      exact,
-      picking && clip.mouseChildren,
-    );
-    if (!target) continue;
-    if (picking && (!clip.mouseChildren || target instanceof Shape)) {
-      if (disabled) continue;
-      return clip;
+  if (!ownOnly)
+    for (let i = clip.children.length - 1; i >= 0; i--) {
+      const target = hit(
+        clip.children[i],
+        point,
+        exact,
+        picking && clip.mouseChildren,
+      );
+      if (!target) continue;
+      if (picking && (!clip.mouseChildren || target instanceof Shape)) {
+        if (disabled) continue;
+        return clip;
+      }
+      return target;
     }
-    return target;
-  }
   if (disabled) return null;
   if (clip._covered) return null;
   if (clip._mesh) {
