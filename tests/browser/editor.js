@@ -349,6 +349,46 @@ export async function editor(origin, map) {
     await offline.getByText("Continue").click();
     await offline.getByText("Welcome, Sky").waitFor({ timeout: 4000 });
     await offline.context().setOffline(false);
+    await click("projects");
+    await click("ink");
+    const app = await download("publish");
+    await app.saveAs("coverage/Ink.html");
+    const ink = await browser.newPage({
+      viewport: { width: 800, height: 500 },
+    });
+    await ink.context().setOffline(true);
+    await ink.goto(pathToFileURL("coverage/Ink.html").href);
+    await ink.locator("canvas").waitFor({ timeout: 4000 });
+    const pixel = (y) =>
+      ink.evaluate(
+        (y) => [
+          ...document
+            .querySelector("canvas")
+            .getContext("2d")
+            .getImageData(300, y, 1, 1).data,
+        ],
+        y,
+      );
+    const line = async (y) => {
+      await ink.mouse.move(100, y);
+      await ink.mouse.down();
+      await ink.mouse.move(500, y, { steps: 4 });
+      await ink.mouse.up();
+    };
+    await line(125);
+    assert.deepEqual(await pixel(125), [40, 74, 216, 255]);
+    await ink.getByText("Coral").click();
+    await line(180);
+    assert.deepEqual(await pixel(180), [234, 82, 69, 255]);
+    await ink.getByText("Undo").click();
+    assert.deepEqual(await pixel(180), [251, 248, 238, 255]);
+    assert.deepEqual(await pixel(125), [40, 74, 216, 255]);
+    await ink.getByText("Cobalt").click();
+    await line(200);
+    await ink.getByText("Clear").click();
+    assert.deepEqual(await pixel(125), [251, 248, 238, 255]);
+    assert.deepEqual(await pixel(200), [251, 248, 238, 255]);
+    await ink.close();
     await page.waitForTimeout(1100);
     assert.deepEqual(errors, []);
     map.merge(await page.evaluate(() => window.__coverage__));

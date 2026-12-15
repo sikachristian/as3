@@ -1,6 +1,6 @@
 import { createPlayer, pose } from "./player.js";
 const $ = (id) => document.getElementById(id);
-const [station, form] = await (await fetch("/examples")).json();
+const [station, form, ink] = await (await fetch("/examples")).json();
 const clone = structuredClone;
 let path = [],
   actions,
@@ -67,6 +67,7 @@ function openProject(data) {
     "Select a layer or drag on the stage to draw. Click a library item to place it.",
   );
 }
+$("ink").onclick = () => openProject(ink);
 $("station").onclick = () => openProject(station);
 $("form").onclick = () => openProject(form);
 $("blank").onclick = () =>

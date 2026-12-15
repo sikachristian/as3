@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "width": 800,
+  "height": 500,
+  "fps": 30,
+  "root": "pad",
+  "symbols": {
+    "pad": {
+      "frames": 1,
+      "labels": {},
+      "scripts": {
+        "1": "start.as"
+      },
+      "art": [
+        [
+          "rect",
+          0,
+          0,
+          800,
+          500,
+          "#fbf8ee"
+        ],
+        [
+          "rect",
+          0,
+          0,
+          800,
+          72,
+          "#142334"
+        ],
+        [
+          "text",
+          26,
+          45,
+          24,
+          "INK   /   01",
+          "#fbf8ee"
+        ]
+      ],
+      "children": [
+        {
+          "name": "blue",
+          "symbol": "blue",
+          "x": 280,
+          "y": 16
+        },
+        {
+          "name": "coral",
+          "symbol": "coral",
+          "x": 408,
+          "y": 16
+        },
+        {
+          "name": "undoStroke",
+          "symbol": "undoStroke",
+          "x": 536,
+          "y": 16
+        },
+        {
+          "name": "clearPage",
+          "symbol": "clearPage",
+          "x": 664,
+          "y": 16
+        }
+      ]
+    },
+    "blue": {
+      "frames": 1,
+      "title": "Cobalt",
+      "button": "Cobalt",
+      "w": 114,
+      "h": 40,
+      "fill": "#284ad8",
+      "over": "#536f87",
+      "down": "#122234",
+      "ink": "#ffffff"
+    },
+    "coral": {
+      "frames": 1,
+      "title": "Coral",
+      "button": "Coral",
+      "w": 114,
+      "h": 40,
+      "fill": "#ea5245",
+      "over": "#536f87",
+      "down": "#122234",
+      "ink": "#ffffff"
+    },
+    "undoStroke": {
+      "frames": 1,
+      "title": "Undo",
+      "button": "Undo",
+      "w": 114,
+      "h": 40,
+      "fill": "#415268",
+      "over": "#536f87",
+      "down": "#122234",
+      "ink": "#ffffff"
+    },
+    "clearPage": {
+      "frames": 1,
+      "title": "Clear",
+      "button": "Clear",
+      "w": 114,
+      "h": 40,
+      "fill": "#415268",
+      "over": "#536f87",
+      "down": "#122234",
+      "ink": "#ffffff"
+    }
+  }
+}

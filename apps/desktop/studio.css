@@ -75,7 +75,7 @@ textarea:focus-visible {
   display: none !important;
 }
 #home {
-  height: 100vh;
+  min-height: 100vh;
   display: grid;
   place-items: center;
   background:
@@ -149,6 +149,7 @@ article button {
   border-color: var(--cyan);
 }
 .templates svg {
+  max-height: clamp(72px, 14vh, 120px);
   width: 100%;
   margin-bottom: 14px;
 }

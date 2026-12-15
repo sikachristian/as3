@@ -81,7 +81,7 @@ export function studio() {
       if (req.url === "/examples") {
         res
           .writeHead(200, { "Content-Type": "application/json" })
-          .end(JSON.stringify(["station", "form"].map(example)));
+          .end(JSON.stringify(["station", "form", "ink"].map(example)));
         return;
       }
       const files = {
