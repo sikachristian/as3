@@ -96,3 +96,7 @@ Deselect all layers at the document root and choose **PNG sequence + sheet**. Th
 For a symbol with multiple frames, click Pick frame in Properties. Earlier and Later page through nine canvas thumbnails at a time. Click a pose to change First frame for this instance. Labels appear beside the frame number. Thumbnails omit native controls and scripts.
 
 Open **Reach** from Animation Labs and choose Test Movie. Play moves the wrist from A to B and back. Return to A stops at the home label. In the editor, change the wrist position on frame 25 or reverse the elbow on the shoulder layer. Open **Timing Lab** to compare an independent MovieClip against three synchronized Graphic modes.
+
+### Motion curves
+
+Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. The graph shows progress over time. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.

@@ -16,4 +16,4 @@ packages/scene/validate.js lines 100% statements 100% functions 100% branches 10
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%
-Export SHA256 b91af9bb8f746b6bd0a9d9af3ac3bdb20d6f3628cd8b39b268500d4b63134e58
+Export SHA256 1b1588c9b9142aabb631f635047b3c80412247815862013cf45c4f13e9a21a36

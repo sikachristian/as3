@@ -439,6 +439,27 @@ export async function editor(origin, map) {
     await page.getByLabel("Easing").selectOption("in");
     await prop("Bend X", 10);
     await prop("Bend Y", -20);
+    await page.getByLabel("Motion channel").selectOption("rotation");
+    const curve = page.getByLabel("Channel curve");
+    await curve.selectOption("custom");
+    await prop("Time 1", 0.5);
+    await prop("Value 1", 0);
+    await prop("Time 2", 0.5);
+    await prop("Value 2", 0);
+    await frame(11);
+    assert.equal(
+      await page.getByLabel("Rotation", { exact: true }).inputValue(),
+      "11.25",
+    );
+    await frame(1);
+    await curve.selectOption("out");
+    await frame(11);
+    assert.equal(
+      await page.getByLabel("Rotation", { exact: true }).inputValue(),
+      "67.5",
+    );
+    await frame(1);
+    await curve.selectOption("");
     await frame(11);
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),

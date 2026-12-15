@@ -1,4 +1,5 @@
 import {
+  easeAt,
   solveBones,
   contour,
   sceneList,
@@ -483,6 +484,84 @@ async function framePicker(grid, p, start) {
     player.destroy();
   }
 }
+let property = "x";
+function curveEditor(box, key) {
+  options(
+    "Motion channel",
+    property,
+    {
+      x: "X",
+      y: "Y",
+      rotation: "Rotation",
+      alpha: "Opacity",
+      scaleX: "Scale X",
+      scaleY: "Scale Y",
+    },
+    (v) => (property = v),
+  );
+  const mode = key.curves?.[property] ?? "";
+  const custom = Array.isArray(mode);
+  options(
+    "Channel curve",
+    custom ? "custom" : mode,
+    {
+      "": "Use tween easing",
+      linear: "Linear",
+      in: "Ease in",
+      out: "Ease out",
+      smooth: "Ease in and out",
+      custom: "Custom Bézier",
+    },
+    (v) => {
+      key.curves = {
+        ...key.curves,
+        [property]: v === "custom" ? [0.25, 0.1, 0.25, 1] : v,
+      };
+    },
+  );
+  const graph = document.createElement("canvas");
+  graph.className = "wide curve";
+  graph.width = 360;
+  graph.height = 180;
+  graph.setAttribute("aria-label", property + " over time");
+  const ctx = graph.getContext("2d");
+  ctx.strokeStyle = "#414956";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(10 + i * 85, 10);
+    ctx.lineTo(10 + i * 85, 170);
+    ctx.moveTo(10, 10 + i * 40);
+    ctx.lineTo(350, 10 + i * 40);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  for (let i = 0; i <= 170; i++)
+    ctx.lineTo(10 + 2 * i, 170 - 160 * easeAt(mode || key.ease, i / 170));
+  ctx.strokeStyle = "#81e3ce";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  box.append(graph);
+  if (custom) {
+    for (const [i, label] of [
+      "Time 1",
+      "Value 1",
+      "Time 2",
+      "Value 2",
+    ].entries()) {
+      field(
+        label,
+        mode[i],
+        (n) => {
+          const next = [...mode];
+          next[i] = Math.min(1, Math.max(0, n));
+          key.curves = { ...key.curves, [property]: next };
+        },
+        "number",
+      );
+    }
+  }
+}
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
@@ -791,6 +870,7 @@ function inspect() {
       },
       (mode) => (key.ease = mode),
     );
+    curveEditor(box, key);
     field("Bend X", key.bendX ?? 0, (n) => (key.bendX = n), "number");
     field("Bend Y", key.bendY ?? 0, (n) => (key.bendY = n), "number");
   }

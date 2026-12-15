@@ -974,6 +974,27 @@ export function draw(ctx, [kind, x, y, a, b, color, radius = 0], paint) {
   } else throw Error("Unsupported artwork " + kind);
 }
 const properties = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
+// The time axis of a cubic Bezier is monotone when both control times are in [0,1].
+export function easeAt(mode, t) {
+  if (Array.isArray(mode)) {
+    if (t === 0 || t === 1) return t;
+    const [x1, y1, x2, y2] = mode;
+    const cubic = (p, q, v) =>
+      3 * (1 - v) * (1 - v) * v * p + 3 * (1 - v) * v * v * q + v * v * v;
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 30; i++) {
+      const u = (lo + hi) / 2;
+      if (cubic(x1, x2, u) < t) lo = u;
+      else hi = u;
+    }
+    return cubic(y1, y2, (lo + hi) / 2);
+  }
+  if (mode === "in") return t * t;
+  if (mode === "out") return t * (2 - t);
+  if (mode === "smooth") return t * t * (3 - 2 * t);
+  return t;
+}
 export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
@@ -1000,17 +1021,14 @@ export function pose(p, f) {
       if (from.shape) value.shape = { ...from.shape };
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
-        const u =
-          from.ease === "in"
-            ? t * t
-            : from.ease === "out"
-              ? t * (2 - t)
-              : from.ease === "smooth"
-                ? t * t * (3 - 2 * t)
-                : t;
+        const u = easeAt(from.ease, t);
         for (const k of properties) {
-          const end = keys[b][k] ?? value[k];
-          value[k] += (end - value[k]) * u;
+          const progress = easeAt(from.curves?.[k] || from.ease, t);
+          value[k] += ((keys[b][k] ?? value[k]) - value[k]) * progress;
+          if (k === "x" || k === "y") {
+            const bend = k === "x" ? from.bendX : from.bendY;
+            value[k] += 4 * progress * (1 - progress) * (bend ?? 0);
+          }
         }
         if (from.shape && keys[b].shape && f !== a) {
           const start = from.shape,
@@ -1033,9 +1051,6 @@ export function pose(p, f) {
                 .join(""),
           };
         }
-        const arc = 4 * u * (1 - u);
-        value.x += arc * (from.bendX ?? 0);
-        value.y += arc * (from.bendY ?? 0);
       }
     }
   }

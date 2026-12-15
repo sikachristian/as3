@@ -563,3 +563,9 @@ pre:empty {
   margin-bottom: 3px;
   background: #16191d;
 }
+.curve {
+  width: 100%;
+  min-width: 0;
+  background: #191d25;
+  border-radius: 4px;
+}
