@@ -233,6 +233,7 @@ export const BlendMode = Object.freeze({
   HARDLIGHT: "hardlight",
 });
 export function DisplayObject() {
+  this.doubleClickEnabled = false;
   this.blendMode = BlendMode.NORMAL;
   this.graphics = new Graphics();
   this.mask = null;
@@ -621,6 +622,12 @@ export class KeyboardEvent extends Event {
 }
 export class MouseEvent extends Event {
   static CLICK = "click";
+  static ROLL_OVER = "rollOver";
+  static ROLL_OUT = "rollOut";
+  static MOUSE_OVER = "mouseOver";
+  static MOUSE_OUT = "mouseOut";
+  static MOUSE_WHEEL = "mouseWheel";
+  static DOUBLE_CLICK = "doubleClick";
   static MOUSE_DOWN = "mouseDown";
   static MOUSE_MOVE = "mouseMove";
   static MOUSE_UP = "mouseUp";
@@ -1311,7 +1318,6 @@ export async function createPlayer({
         (-100 * Math.max(0, def.hit ?? 0)) / scene.width + "cqw",
       );
       button.style.color = def.ink ?? "#122633";
-      button.onclick = (e) => pointer(e, clip);
       clip.button = button;
       host.append(button);
     }
@@ -1347,38 +1353,82 @@ export async function createPlayer({
       e.preventDefault();
     paint();
   };
-  function pointer(e, control) {
-    if (!running) return;
+  let hover = null;
+  function pointer(e) {
+    if (!running || (e.type === "mouseleave" && host.contains(e.relatedTarget)))
+      return;
     const rect = canvas.getBoundingClientRect();
     const stage = new Point(
       ((e.clientX - rect.left) * scene.width) / rect.width,
       ((e.clientY - rect.top) * scene.height) / rect.height,
     );
-    const target = control ?? hit(root, stage, true) ?? root;
-    const local = target.globalToLocal(stage);
-    const event = new MouseEvent(
-      {
-        mousedown: MouseEvent.MOUSE_DOWN,
-        mouseup: MouseEvent.MOUSE_UP,
-        mousemove: MouseEvent.MOUSE_MOVE,
-        click: MouseEvent.CLICK,
-      }[e.type],
-    );
-    Object.assign(event, {
-      stageX: stage.x,
-      stageY: stage.y,
-      localX: local.x,
-      localY: local.y,
-      buttonDown: !!e.buttons,
-    });
-    target.dispatch(event);
+    const target =
+      e.type === "mouseleave"
+        ? null
+        : (controls.get(e.target) ?? hit(root, stage, true) ?? root);
+    function emit(node, type, relatedObject = null, bubbles = true) {
+      const local = node.globalToLocal(stage);
+      const event = new MouseEvent(type, bubbles);
+      Object.assign(event, {
+        stageX: stage.x,
+        stageY: stage.y,
+        localX: local.x,
+        localY: local.y,
+        relatedObject,
+        buttonDown: !!e.buttons,
+        altKey: e.altKey,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        delta: type === MouseEvent.MOUSE_WHEEL ? -Math.sign(e.deltaY) : 0,
+      });
+      node.dispatch(event);
+    }
+    if (hover !== target) {
+      const old = hover;
+      hover = target;
+      const chain = (node) => {
+        const result = [];
+        for (let n = node; n; n = n.parent) result.push(n);
+        return result;
+      };
+      const from = chain(old),
+        to = chain(target);
+      if (old) emit(old, MouseEvent.MOUSE_OUT, target);
+      for (const node of from)
+        if (!to.includes(node)) emit(node, MouseEvent.ROLL_OUT, target, false);
+      for (const node of to.reverse())
+        if (!from.includes(node)) emit(node, MouseEvent.ROLL_OVER, old, false);
+      if (target) emit(target, MouseEvent.MOUSE_OVER, old);
+    }
+    if (target && (e.type !== "dblclick" || target.doubleClickEnabled))
+      emit(
+        target,
+        {
+          mousedown: MouseEvent.MOUSE_DOWN,
+          mouseup: MouseEvent.MOUSE_UP,
+          mousemove: MouseEvent.MOUSE_MOVE,
+          click: MouseEvent.CLICK,
+          dblclick: MouseEvent.DOUBLE_CLICK,
+          wheel: MouseEvent.MOUSE_WHEEL,
+        }[e.type],
+      );
     paint();
   }
-  canvas.onclick =
-    canvas.onmousedown =
-    canvas.onmouseup =
-    canvas.onmousemove =
-      pointer;
+  const pointerEvents = [
+    "onclick",
+    "onmousemove",
+    "onmousedown",
+    "onmouseup",
+    "onmouseleave",
+    "ondblclick",
+    "onwheel",
+  ];
+  const surfacesForInput = [
+    canvas,
+    ...host.querySelectorAll("input,output,button,textarea"),
+  ];
+  for (const node of surfacesForInput)
+    for (const name of pointerEvents) node[name] = pointer;
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
   const blends = {
@@ -1556,13 +1606,9 @@ export async function createPlayer({
     document.removeEventListener("visibilitychange", schedule);
     for (const clip of clips) {
       clip.listeners.clear();
-      if (clip.button) clip.button.onclick = null;
     }
-    canvas.onclick =
-      canvas.onmousedown =
-      canvas.onmouseup =
-      canvas.onmousemove =
-        null;
+    for (const node of surfacesForInput)
+      for (const name of pointerEvents) node[name] = null;
     host.onkeydown = host.onkeyup = null;
     host.removeEventListener("click", unlock, true);
     sound?.close();

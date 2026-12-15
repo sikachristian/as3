@@ -15,6 +15,7 @@ package flash.display {
         public var rotation:Number;
         public var alpha:Number;
         public var visible:Boolean;
+        public var doubleClickEnabled:Boolean;
         public function get parent():DisplayObjectContainer { throw "native"; }
         public function get root():DisplayObject { throw "native"; }
         public function get stage():Stage {throw "native";}

@@ -55,6 +55,24 @@ export async function nested(map) {
       const dot = badge.removeChildAt(0);
       if (dot.stage !== null) throw Error("detached stage");
       badge.addChild(dot);
+      const hoverLog = [];
+      const train = player.root.east;
+      for (const type of [
+        "mouseOver",
+        "rollOver",
+        "mouseOut",
+        "rollOut",
+        "doubleClick",
+        "mouseWheel",
+      ])
+        train.addEventListener(type, (e) =>
+          hoverLog.push([
+            e.type,
+            e.relatedObject === player.root,
+            e.delta,
+            e.shiftKey,
+          ]),
+        );
       const trace = [];
       const record = (e) =>
         trace.push([
@@ -73,6 +91,32 @@ export async function nested(map) {
             clientY: box.top + (98 * box.height) / 360,
           }),
         );
+      const coords = {
+        clientX: box.left + (624 * box.width) / 800,
+        clientY: box.top + (98 * box.height) / 360,
+      };
+      canvas.dispatchEvent(new MouseEvent("dblclick", coords));
+      train.doubleClickEnabled = true;
+      canvas.dispatchEvent(new MouseEvent("dblclick", coords));
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", { ...coords, shiftKey: true, deltaY: 80 }),
+      );
+      canvas.dispatchEvent(
+        new MouseEvent("mouseleave", { relatedTarget: canvas.parentNode }),
+      );
+      canvas.dispatchEvent(new MouseEvent("mouseleave"));
+      if (
+        JSON.stringify(hoverLog) !==
+        JSON.stringify([
+          ["rollOver", true, 0, false],
+          ["mouseOver", true, 0, false],
+          ["doubleClick", false, 0, false],
+          ["mouseWheel", false, -1, true],
+          ["mouseOut", false, 0, false],
+          ["rollOut", false, 0, false],
+        ])
+      )
+        throw Error("mouse transitions " + JSON.stringify(hoverLog));
       player.pause();
       const m = new Matrix(),
         brush = new Graphics();
