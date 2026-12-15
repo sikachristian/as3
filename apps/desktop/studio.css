@@ -569,3 +569,50 @@ pre:empty {
   background: #191d25;
   border-radius: 4px;
 }
+#assistant {
+  max-height: 92vh;
+  overflow: auto;
+  border-radius: 10px;
+}
+#ask,
+#aiStatus {
+  color: var(--cyan);
+}
+.promptBody {
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+.promptBody p,
+.promptBody span,
+#aiContext {
+  color: #b1bdc8;
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+#aiPrompt {
+  height: 86px;
+  font: inherit;
+  color: #e7ecf0;
+}
+#aiCode {
+  height: 25vh;
+}
+#aiStatus {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 16vh;
+  overflow: auto;
+  user-select: text;
+}
+.aiRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.aiRow button:not(.primary) {
+  background: #29323c;
+  border: 1px solid #3b4955;
+}

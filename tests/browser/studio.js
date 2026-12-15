@@ -3,7 +3,13 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 export async function checkStudio(map) {
   await (await import("../figma.js")).checkKit(map);
-  const server = studio().listen(0, "127.0.0.1");
+  const { checkAssistant, mockAnswer } = await import("../assistant.js");
+  await checkAssistant();
+  const server = studio({
+    key: "mock",
+    model: "test",
+    request: async () => mockAnswer({}),
+  }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = "http://127.0.0.1:" + server.address().port;
   try {

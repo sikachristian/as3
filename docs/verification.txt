@@ -14,6 +14,7 @@ dist/project.js lines 100% statements 100% functions 100% branches 100%
 dist/app.js lines 100% statements 100% functions 100% branches 100%
 packages/preview/server.js lines 100% statements 100% functions 100% branches 100%
 packages/scene/validate.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/agent.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%

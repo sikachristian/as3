@@ -96,6 +96,48 @@ export async function editor(origin, map) {
       await click("projects");
     }
     await click("blank");
+    await click("ask");
+    await page.fill("#aiPrompt", "stop");
+    await click("aiLocal");
+    await page
+      .locator("#aiStatus")
+      .filter({ hasText: "Local recipe" })
+      .waitFor();
+    await click("aiGenerate");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    assert.equal(await page.inputValue("#aiCode"), "stop();");
+    await click("aiCancel");
+    await click("actions");
+    assert.equal(await page.inputValue("#script"), "");
+    await page.click("#code [data-close]");
+    await click("ask");
+    await click("orbExample");
+    await click("aiLocal");
+    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    assert.match(await page.inputValue("#aiCode"), /gotoAndPlay/);
+    await click("aiApply");
+    await click("test");
+    const generated = page.frameLocator("iframe").locator("canvas");
+    await generated.waitFor({ timeout: 15000 });
+    const orbPixel = () =>
+      generated.evaluate(
+        (c) => c.getContext("2d").getImageData(544, 220, 1, 1).data[0],
+      );
+    assert.equal(await orbPixel(), 255);
+    const rect = await generated.boundingBox();
+    await page.mouse.click(
+      rect.x + rect.width * 0.22,
+      rect.y + rect.height * 0.5,
+    );
+    assert.equal(await orbPixel(), 23);
+    await page.click("#movie [data-close]");
+    await click("undo");
+    await click("actions");
+    assert.equal(await page.inputValue("#script"), "");
+    await page.click("#code [data-close]");
+    await click("projects");
+    await click("blank");
     await click("kit");
     await page.setInputFiles("#kitFile", {
       name: "bad.json",

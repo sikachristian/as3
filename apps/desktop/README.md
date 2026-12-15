@@ -124,3 +124,11 @@ panelCopy.gotoAndStop(1);
 ```
 
 Open **Symbol workshop** from Animation Labs and choose Test Movie. Add tokens and drag them around, then Clear. In Actions, the Main class uses new Token(), the AS3 is and as operators and bounded dragging. Every orb has its own nested animation.
+
+## AS3 Assistant
+
+Set OPENAI_API_KEY in the local server environment or in an owner-only .env.local at the project root. Never put a key in an AS3 file, prompt or project. OPENAI_MODEL overrides the default gpt-5-mini. The model must support the [Responses API](https://developers.openai.com/api/docs/quickstart) and [structured JSON](https://developers.openai.com/api/docs/guides/structured-outputs). Requests use store=false. API charges and provider data policies apply.
+
+Choose **AS3 Assistant** on a frame. Describe the interaction and use exact instance names where possible. Generate with OpenAI sends the prompt, selection, stage size, timeline labels, frame numbers and instance metadata. It omits artwork bytes and existing scripts. Run local recipe uses templates offline. Both routes compile the proposed project locally before enabling Apply. Check the script, then apply it as a single undoable change. Use Actions to edit and Test Movie to run it. Compilation catches syntax and type errors. Review generated behavior before running or publishing.
+
+Try a glowing button that plays "fun movie clip". Matching instances take precedence over library titles. If no asset matches, the assistant adds a clearly labeled sample. Script-drawn controls are visible during playback.

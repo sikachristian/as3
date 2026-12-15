@@ -1864,6 +1864,85 @@ $("surface").onpointerup = (e) => {
   drag = null;
   refresh();
 };
+const assistant = $("assistant");
+let draft;
+function clearDraft() {
+  draft = null;
+  $("aiApply").disabled = true;
+  $("aiCode").value = "";
+  $("aiStatus").textContent = "";
+}
+$("ask").onclick = () => {
+  stop();
+  clearDraft();
+  $("aiContext").textContent =
+    (root.title ?? path.at(-1)) +
+    " · Frame " +
+    frame +
+    " · " +
+    items.length +
+    " instances";
+  assistant.showModal();
+  $("aiPrompt").focus();
+};
+$("aiPrompt").oninput = clearDraft;
+$("orbExample").onclick = () => {
+  clearDraft();
+  $("aiPrompt").value =
+    'Make a globular button that lights up on mouseover. When clicked, play "fun movie clip".';
+};
+async function ask(local) {
+  clearDraft();
+  const busy = [
+    $("aiGenerate"),
+    $("aiLocal"),
+    $("aiPrompt"),
+    $("orbExample"),
+    $("aiCancel"),
+  ];
+  for (const control of busy) control.disabled = true;
+  assistant.oncancel = (e) => e.preventDefault();
+  $("aiStatus").textContent = local
+    ? "Compiling local recipe…"
+    : "Requesting AS3 from OpenAI and checking it with the compiler…";
+  try {
+    const response = await fetch("/assistant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project: doc,
+        id: path.at(-1),
+        frame,
+        prompt: $("aiPrompt").value,
+        selection: current()?.name,
+        local,
+      }),
+    });
+    if (!response.ok) throw Error(await response.text());
+    draft = await response.json();
+    $("aiCode").value = draft.code;
+    $("aiStatus").textContent = "Compiled · " + draft.summary;
+    $("aiApply").disabled = false;
+  } catch (err) {
+    $("aiStatus").textContent = err.message;
+  } finally {
+    for (const control of busy) control.disabled = false;
+    assistant.oncancel = null;
+  }
+}
+$("aiLocal").onclick = () => ask(true);
+$("aiGenerate").onclick = () => ask(false);
+$("aiApply").onclick = () => {
+  checkpoint();
+  Object.assign(scene.symbols, draft.defs);
+  items.push(...draft.additions);
+  actions[frame] = draft.code;
+  assistant.close();
+  refresh();
+  note(
+    "Applied AS3. Review in Actions or run Test Movie. Undo restores the previous version.",
+  );
+};
 function loadSource() {
   $("script").value =
     $("source").value === "main" ? doc.main : (actions[frame] ?? "");

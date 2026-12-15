@@ -1,3 +1,4 @@
+import { generate } from "./agent.js";
 import { createServer } from "node:http";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -38,10 +39,11 @@ async function compile({ scene, main, actions }) {
     fs.writeFileSync(folder + "/project/src/Main.as", main);
     for (const path of ["packages", ".tools"])
       fs.symlinkSync(resolve(path), folder + "/" + path);
+    const { OPENAI_API_KEY, ...env } = process.env;
     await promisify(execFile)(
       process.execPath,
       [resolve("packages/compiler/build.js"), "project"],
-      { cwd: folder, timeout: 45000 },
+      { cwd: folder, env, timeout: 45000 },
     );
     const bundle = fs
       .readFileSync(folder + "/dist/bundle.js")
@@ -57,7 +59,7 @@ async function compile({ scene, main, actions }) {
     fs.rmSync(folder, { recursive: true, force: true });
   }
 }
-export function studio() {
+export function studio(config) {
   return createServer(async (req, res) => {
     try {
       const host = "127.0.0.1:" + req.socket.localPort;
@@ -66,7 +68,7 @@ export function studio() {
       res.setHeader("X-Frame-Options", "DENY");
       if (req.method === "POST") {
         assert.equal(req.headers.origin, "http://" + host);
-        assert.equal(req.url, "/compile");
+        assert(["/compile", "/assistant"].includes(req.url));
         assert.equal(req.headers["content-type"], "application/json");
         assert(
           +req.headers["content-length"] <= 4 * 1024 * 1024,
@@ -74,6 +76,13 @@ export function studio() {
         );
         let body = "";
         for await (const chunk of req.setEncoding("utf8")) body += chunk;
+        if (req.url === "/assistant") {
+          const result = await generate(JSON.parse(body), compile, config);
+          res
+            .writeHead(200, { "Content-Type": "application/json" })
+            .end(JSON.stringify(result));
+          return;
+        }
         const result = await compile(JSON.parse(body));
         res.writeHead(200, { "Content-Type": "text/plain" }).end(result);
         return;
