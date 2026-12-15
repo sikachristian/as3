@@ -274,6 +274,137 @@ Object.setPrototypeOf(
 );
 Object.setPrototypeOf(Sprite.prototype, DisplayObjectContainer.prototype);
 Object.setPrototypeOf(MovieClip.prototype, Sprite.prototype);
+export class Rectangle {
+  constructor(x = 0, y = 0, width = 0, height = 0) {
+    this.setTo(x, y, width, height);
+  }
+  setTo(x, y, width, height) {
+    Object.assign(this, { x, y, width, height });
+  }
+  get left() {
+    return this.x;
+  }
+  get top() {
+    return this.y;
+  }
+  get right() {
+    return this.x + this.width;
+  }
+  get bottom() {
+    return this.y + this.height;
+  }
+  set left(n) {
+    this.width = this.right - n;
+    this.x = n;
+  }
+  set top(n) {
+    this.height = this.bottom - n;
+    this.y = n;
+  }
+  set right(n) {
+    this.width = n - this.x;
+  }
+  set bottom(n) {
+    this.height = n - this.y;
+  }
+  clone() {
+    return new Rectangle(this.x, this.y, this.width, this.height);
+  }
+  equals(other) {
+    return (
+      this.x === other.x &&
+      this.y === other.y &&
+      this.width === other.width &&
+      this.height === other.height
+    );
+  }
+  isEmpty() {
+    return this.width <= 0 || this.height <= 0;
+  }
+  setEmpty() {
+    this.setTo(0, 0, 0, 0);
+  }
+  contains(x, y) {
+    return x >= this.x && y >= this.y && x < this.right && y < this.bottom;
+  }
+  containsPoint(p) {
+    return this.contains(p.x, p.y);
+  }
+  containsRect(r) {
+    return (
+      r.x >= this.x &&
+      r.y >= this.y &&
+      r.right <= this.right &&
+      r.bottom <= this.bottom
+    );
+  }
+  offset(dx, dy) {
+    this.x += dx;
+    this.y += dy;
+  }
+  inflate(dx, dy) {
+    this.offset(-dx, -dy);
+    this.width += 2 * dx;
+    this.height += 2 * dy;
+  }
+  intersection(r) {
+    const x = Math.max(this.x, r.x),
+      y = Math.max(this.y, r.y);
+    const result = new Rectangle(
+      x,
+      y,
+      Math.min(this.right, r.right) - x,
+      Math.min(this.bottom, r.bottom) - y,
+    );
+    return result.isEmpty() ? new Rectangle() : result;
+  }
+  intersects(r) {
+    return !this.intersection(r).isEmpty();
+  }
+  union(r) {
+    if (this.isEmpty()) return r.clone();
+    if (r.isEmpty()) return this.clone();
+    const x = Math.min(this.x, r.x),
+      y = Math.min(this.y, r.y);
+    return new Rectangle(
+      x,
+      y,
+      Math.max(this.right, r.right) - x,
+      Math.max(this.bottom, r.bottom) - y,
+    );
+  }
+}
+function moveDrag(root) {
+  const drag = root._drag;
+  if (!drag) return;
+  const { clip, dx, dy, bounds } = drag;
+  if (clip.stage !== root) {
+    root._drag = null;
+    return;
+  }
+  const point = clip.parent.globalToLocal(root._pointer);
+  clip.x = point.x + dx;
+  clip.y = point.y + dy;
+  if (bounds) {
+    clip.x = Math.max(bounds.left, Math.min(bounds.right, clip.x));
+    clip.y = Math.max(bounds.top, Math.min(bounds.bottom, clip.y));
+  }
+}
+Sprite.prototype.startDrag = function (lockCenter = false, bounds = null) {
+  if (!this.parent || !this.stage) return;
+  const root = this.stage;
+  const pos = this.parent.globalToLocal(root._pointer);
+  root._drag = {
+    clip: this,
+    dx: lockCenter ? 0 : this.x - pos.x,
+    dy: lockCenter ? 0 : this.y - pos.y,
+    bounds: bounds?.clone(),
+  };
+  moveDrag(root);
+};
+Sprite.prototype.stopDrag = function () {
+  if (this.stage) this.stage._drag = null;
+};
 export function sceneList(def) {
   const entries = Object.entries({ 1: "Scene 1", ...def.sceneStarts });
   return entries.map(([key, name], i) => {
@@ -359,6 +490,16 @@ Object.defineProperties(DisplayObjectContainer.prototype, {
   },
 });
 Object.defineProperties(DisplayObject.prototype, {
+  mouseX: {
+    get() {
+      return this.globalToLocal(this.root._pointer ?? new Point()).x;
+    },
+  },
+  mouseY: {
+    get() {
+      return this.globalToLocal(this.root._pointer ?? new Point()).y;
+    },
+  },
   stage: {
     get() {
       return this.root._stage ?? null;
@@ -893,6 +1034,7 @@ function linkDocument(link, timers) {
           "flash.display.Sprite",
           "flash.display.Stage",
           "flash.display.Graphics",
+          "flash.geom.Rectangle",
           "flash.geom.Matrix",
           "flash.display.GradientType",
           "flash.geom.Point",
@@ -929,7 +1071,7 @@ function linkDocument(link, timers) {
         Timer: timerClass(timers),
         getTimer: () => Math.floor(performance.now() - start),
       },
-      geom: { Point, Matrix },
+      geom: { Point, Matrix, Rectangle },
       display: {
         GradientType,
         MovieClip,
@@ -1333,6 +1475,7 @@ export async function createPlayer({
     }
   }
   root._stage = root;
+  root._pointer = new Point();
   root.stageWidth = scene.width;
   root.stageHeight = scene.height;
   broadcastStage(root, Event.ADDED_TO_STAGE);
@@ -1362,6 +1505,8 @@ export async function createPlayer({
       ((e.clientX - rect.left) * scene.width) / rect.width,
       ((e.clientY - rect.top) * scene.height) / rect.height,
     );
+    root._pointer = stage;
+    if (e.type === "mousemove") moveDrag(root);
     const target =
       e.type === "mouseleave"
         ? null

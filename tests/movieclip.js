@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
 import {
+  Rectangle,
   MovieClip,
   Event,
   MouseEvent,
   KeyboardEvent,
 } from "../packages/runtime/index.js";
 export function movieclip() {
+  const rect = new Rectangle(2, 2, 8, 8);
+  rect.left = 1;
+  rect.top = 1;
+  rect.right = 11;
+  rect.bottom = 11;
+  assert(rect.containsPoint({ x: 1, y: 1 }));
+  assert(!rect.contains(11, 10));
+  const next = new Rectangle(9, 9, 3, 3);
+  assert(rect.intersection(next).equals(new Rectangle(9, 9, 2, 2)));
+  assert(rect.intersects(next));
+  assert(rect.union(next).containsRect(next));
+  rect.inflate(1, 1);
+  assert(rect.equals(new Rectangle(0, 0, 12, 12)));
+  next.setEmpty();
+  assert(!rect.intersects(next));
+  assert(next.union(rect).equals(rect) && rect.union(next).equals(rect));
   const empty = new KeyboardEvent("keyDown");
   assert.equal(empty.clone().keyCode, 0);
   const key = new KeyboardEvent(

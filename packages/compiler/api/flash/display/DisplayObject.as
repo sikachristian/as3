@@ -7,6 +7,8 @@ package flash.display {
         public function hitTestPoint(x:Number,y:Number,shapeFlag:Boolean=false):Boolean {throw "native";}
         public var mask:DisplayObject;
         public var blendMode:String;
+        public function get mouseX():Number {throw "native";}
+        public function get mouseY():Number {throw "native";}
         public var x:Number;
         public var y:Number;
         public var name:String;

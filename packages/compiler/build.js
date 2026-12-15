@@ -159,6 +159,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.display.Sprite",
       "flash.display.Stage",
       "flash.display.Graphics",
+      "flash.geom.Rectangle",
       "flash.geom.Matrix",
       "flash.display.GradientType",
       "flash.geom.Point",

@@ -26,6 +26,11 @@ export async function checkStudio(map) {
     probe.actions[1] = `stop();
       import flash.display.Scene;
       import flash.geom.Matrix;
+      import flash.geom.Rectangle;
+      var limits:Rectangle=new Rectangle(0,0,100,100);
+      east.startDrag(false,limits);
+      east.stopDrag();
+      var pointerX:Number=east.mouseX;
       import flash.display.GradientType;
       import flash.display.Shape;
       var ramp:Matrix = new Matrix();

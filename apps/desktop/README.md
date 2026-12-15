@@ -100,3 +100,5 @@ Open **Reach** from Animation Labs and choose Test Movie. Play moves the wrist f
 ### Motion curves
 
 Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. The graph shows progress over time. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
+
+In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call startDrag(). Pass true to align its registration point with the pointer, or false to retain the grab offset. An optional flash.geom.Rectangle constrains position in parent coordinates. Listen for MouseEvent.MOUSE_UP on the stage and call stopDrag(). Pointer tracking is limited to the player.

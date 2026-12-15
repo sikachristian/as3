@@ -117,6 +117,43 @@ export async function nested(map) {
         ])
       )
         throw Error("mouse transitions " + JSON.stringify(hoverLog));
+      player.root.removeEventListener("mouseMove", record);
+      const { Rectangle } = await import("./player.js");
+      const parentClip = new MovieClip(),
+        child = new MovieClip();
+      child.startDrag();
+      child.stopDrag();
+      if (child.mouseX !== 0 || child.mouseY !== 0)
+        throw Error("detached mouse");
+      parentClip.x = 100;
+      parentClip.scaleX = parentClip.scaleY = 2;
+      parentClip.addChild(child);
+      child.startDrag();
+      player.root.addChild(parentClip);
+      const moveTo = (x, y) =>
+        canvas.dispatchEvent(
+          new MouseEvent("mousemove", {
+            clientX: box.left + (x * box.width) / 800,
+            clientY: box.top + (y * box.height) / 360,
+          }),
+        );
+      const near = (a, b) => Math.abs(a - b) < 1.5;
+      moveTo(120, 80);
+      if (!near(child.mouseX, 10) || !near(child.mouseY, 40))
+        throw Error("local mouse");
+      child.startDrag();
+      moveTo(160, 100);
+      if (!near(child.x, 20) || !near(child.y, 10)) throw Error("offset drag");
+      child.stopDrag();
+      moveTo(320, 160);
+      if (!near(child.x, 20)) throw Error("stopped drag");
+      child.startDrag(true, new Rectangle(10, 15, 40, 50));
+      if (child.x !== 50 || child.y !== 65) throw Error("bounded snap");
+      moveTo(50, 10);
+      if (child.x !== 10 || child.y !== 15) throw Error("bounded drag");
+      player.root.removeChild(parentClip);
+      moveTo(120, 80);
+      if (child.x !== 10 || child.y !== 15) throw Error("detached drag");
       player.pause();
       const m = new Matrix(),
         brush = new Graphics();
