@@ -115,6 +115,9 @@ export async function editor(origin, map) {
     await (
       await import("./reverse.js")
     ).checkReverse(page, upload, click, download);
+    await (
+      await import("./ranges.js")
+    ).checkRanges(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],

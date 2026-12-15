@@ -2165,14 +2165,22 @@ function place(id, save = true, x = 32, y = 32) {
 }
 // Flash CS6, Frames and keyframes. Keep source keys intact until drop.
 let keySelection = [],
+  selectedRows = [],
   frameClipboard;
 const interval = (a, b) =>
   Array.from({ length: Math.abs(b - a) + 1 }, (_, j) => Math.min(a, b) + j);
-function selectFrames(numbers) {
+function selectFrames(numbers, indices = [selected]) {
   keySelection = numbers;
-  const row = $("rows").children[selected + 1];
-  for (const [n, cell] of Array.from(row.children).entries())
-    cell.classList.toggle("keySelected", numbers.includes(n));
+  selectedRows = indices.filter((i) => !items[i].locked);
+  const match = new Set(numbers);
+  $("rows")
+    .querySelectorAll(".keySelected")
+    .forEach((cell) => cell.classList.remove("keySelected"));
+  for (const i of selectedRows) {
+    const row = $("rows").children[i + 1];
+    for (const [n, cell] of Array.from(row.children).entries())
+      cell.classList.toggle("keySelected", match.has(n));
+  }
 }
 function selectSpan() {
   const keys = [
@@ -2288,40 +2296,54 @@ function frameOperation(op) {
   const p = current();
   if (op === "paste") {
     if (!frameClipboard) return note("Copy frames first.");
-    const { layer, keys, length } = frameClipboard;
-    if (!symbol(layer) || recursive(layer.symbol))
+    const { tracks, length } = frameClipboard;
+    if (tracks.some(({ layer }) => !symbol(layer) || recursive(layer.symbol)))
       return note("Cannot paste a missing or recursive symbol.");
     const end = frame + length - 1;
     if (p?.locked || end > (root.stateButton ? 4 : 2000))
       return note("Choose an unlocked destination with enough frames.");
     checkpoint();
     root.frames = Math.max(root.frames, end);
-    pasteLayer(p, layer, end, keys);
+    for (const { layer, keys } of tracks)
+      pasteLayer(tracks.length === 1 ? p : null, layer, end, keys);
     return refresh();
   }
-  if (!p || p.locked) return note("Select an unlocked layer.");
-  if (op === "span") return selectSpan();
-  if (op === "all") return selectFrames(interval(1, root.frames));
+  if (op === "timeline")
+    return selectFrames(
+      interval(1, root.frames),
+      items.map((_, i) => i),
+    );
+  const layers = selectedRows.length ? selectedRows.map((i) => items[i]) : [p];
+  if (!layers[0] || layers[0].locked) return note("Select an unlocked layer.");
+  if (op === "span" || op === "all") {
+    if (!p || p.locked) return note("Choose an unlocked layer first.");
+    if (op === "span") return selectSpan();
+    return selectFrames(interval(1, root.frames));
+  }
   const range = keySelection.length ? keySelection : [frame];
   const a = Math.min(...range),
     b = Math.max(...range);
   if (range.length !== b - a + 1)
     return note("Choose a contiguous range with Shift-click.");
   if (op === "reverse") {
-    if (!(a === 1 || p.keys?.[a]) || !p.keys?.[b])
+    if (layers.some((p) => !(a === 1 || p.keys?.[a]) || !p.keys?.[b]))
       return note("Reverse requires keys at both ends.");
     checkpoint();
-    replaceFrames(p, a, b, reverseFrames(p, a, b));
+    for (const layer of layers)
+      replaceFrames(layer, a, b, reverseFrames(layer, a, b));
   } else {
     frameClipboard = {
-      layer: clone(p),
-      keys: captureFrames(p, a, b),
+      tracks: layers.map((layer) => ({
+        layer: clone(layer),
+        keys: captureFrames(layer, a, b),
+      })),
       length: b - a + 1,
     };
     note("Copied " + (b - a + 1) + " frames.");
     if (op === "copy") return;
     checkpoint();
-    replaceFrames(p, a, b, { 0: { visible: false } });
+    for (const layer of layers)
+      replaceFrames(layer, a, b, { 0: { visible: false } });
   }
   refresh();
 }
@@ -2337,11 +2359,13 @@ $("spanSelection").onchange = () =>
 function frameMenu(event, p, i, f) {
   event.preventDefault();
   stop();
-  const range = selected === i && keySelection.includes(f) ? keySelection : [f];
+  const inside = selectedRows.includes(i) && keySelection.includes(f);
+  const range = inside ? keySelection : [f],
+    indices = inside ? selectedRows : [i];
   selected = i;
   frame = f;
   refresh();
-  selectFrames(range);
+  selectFrames(range, indices);
   $("frameLocation").textContent = p.name + " · " + f;
   const commands = $("frameCommands");
   commands.replaceChildren();
@@ -2367,10 +2391,7 @@ function frameMenu(event, p, i, f) {
 }
 function keyControls(row, p, i) {
   const cells = [...row.children];
-  const mark = () =>
-    cells.forEach((cell, f) =>
-      cell.classList.toggle("keySelected", keySelection.includes(f)),
-    );
+
   for (let f = 1; f < cells.length; f++) {
     const cell = cells[f];
 
@@ -2378,15 +2399,14 @@ function keyControls(row, p, i) {
     const click = cell.onclick;
     cell.onclick = (event) => {
       const group = selected === i && keySelection.length;
-      if (group && event.shiftKey) {
+      if (selected >= 0 && keySelection.length && event.shiftKey) {
         const anchor = keySelection[0];
-        keySelection = interval(anchor, f);
-        mark();
+        selectFrames(interval(anchor, f), interval(selected, i));
       } else if (group && (event.ctrlKey || event.metaKey)) {
         keySelection = keySelection.includes(f)
           ? keySelection.filter((n) => n !== f)
           : [...keySelection, f];
-        mark();
+        selectFrames(keySelection);
       } else {
         click();
         if (event.detail === 2 || $("spanSelection").checked) selectSpan();
@@ -2434,6 +2454,12 @@ function keyControls(row, p, i) {
         cell.onpointerup = cell.onpointercancel = cell.onpointermove = null;
         clear();
         if (up.type === "pointercancel" || (dest === f && target === i)) return;
+        if (
+          selectedRows.length > 1 &&
+          selectedRows.includes(i) &&
+          keySelection.includes(f)
+        )
+          return note("Use Cut or Copy frames for multiple layers.");
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
         if (target !== i) {
@@ -2626,6 +2652,7 @@ function updatePreviews() {
 $("framePreview").onchange = updatePreviews;
 function timeline() {
   keySelection = [];
+  selectedRows = [];
   const rows = $("rows"),
     sx = rows.scrollLeft,
     sy = rows.scrollTop;
