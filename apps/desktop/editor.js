@@ -1,4 +1,4 @@
-import { createPlayer, pose, decodeBitmap } from "./player.js";
+import { createPlayer, pose, decodeBitmap, placementMatrix } from "./player.js";
 const $ = (id) => document.getElementById(id);
 const [station, form, ink] = await (await fetch("/examples")).json();
 const clone = structuredClone;
@@ -145,9 +145,10 @@ function bounds(p) {
     d = symbol(p);
   const w = d.w ?? scene.width * 0.22,
     h = d.h ?? scene.height * 0.15;
-  const matrix = new DOMMatrix().rotate(v.rotation).scale(v.scaleX, v.scaleY);
+  const matrix = placementMatrix(v, p);
   const delta = matrix.transformPoint({ x: d.left ?? 0, y: d.top ?? 0 });
-  return { ...v, w, h, matrix, x: v.x + delta.x, y: v.y + delta.y };
+  matrix.e = matrix.f = 0;
+  return { ...v, w, h, matrix, x: delta.x, y: delta.y };
 }
 function offset(axis) {
   return path.length === 1 ? 0 : Math.round(scene[axis] / 4);
@@ -428,6 +429,21 @@ function inspect() {
       "number",
     );
   }
+  field("Pivot X", p.pivotX ?? 0, (n) => (p.pivotX = n), "number");
+  field("Pivot Y", p.pivotY ?? 0, (n) => (p.pivotY = n), "number");
+  button(box, "Center pivot", () => {
+    checkpoint();
+    const b = bounds(p);
+    p.pivotX = (d.left ?? 0) + b.w / 2;
+    p.pivotY = (d.top ?? 0) + b.h / 2;
+    refresh();
+  });
+  button(box, "Reset pivot", () => {
+    checkpoint();
+    delete p.pivotX;
+    delete p.pivotY;
+    refresh();
+  });
   button(box, "Copy pose", () => {
     copiedPose = clone(v);
     refresh();

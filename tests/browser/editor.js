@@ -360,6 +360,13 @@ export async function editor(origin, map) {
       "90",
     );
     await page.getByLabel("Blend mode").selectOption("multiply");
+    await prop("Pivot X", 21);
+    await prop("Pivot Y", 32);
+    await layer("Center pivot");
+    assert.equal(await page.getByLabel("Pivot X").inputValue(), "44");
+    await draw("select", 282, 54, 0, 0);
+    assert.equal(await page.getByLabel("Pivot Y").inputValue(), "44");
+    await layer("Reset pivot");
     await prop("Instance", "aperture");
     await page.click('[title="panel · 1"]');
     await page.getByLabel("Mask layer").selectOption("aperture");

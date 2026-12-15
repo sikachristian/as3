@@ -176,6 +176,10 @@ export interface Player {
   setMuted(muted: boolean): void;
   destroy(): void;
 }
+export function placementMatrix(
+  v: Pick<DisplayObject, "x" | "y" | "rotation" | "scaleX" | "scaleY">,
+  p: { pivotX?: number; pivotY?: number },
+): DOMMatrix;
 export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
 export function createPlayer(options: {
   images?: Map<string, ImageBitmap>;

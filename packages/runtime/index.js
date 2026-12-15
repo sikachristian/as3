@@ -473,14 +473,19 @@ export class Point {
     return Math.hypot(this.x, this.y);
   }
 }
+export function placementMatrix(v, p) {
+  const px = p.pivotX ?? 0,
+    py = p.pivotY ?? 0;
+  return new DOMMatrix()
+    .translate(v.x + px, v.y + py)
+    .rotate(v.rotation)
+    .scale(v.scaleX, v.scaleY)
+    .translate(-px, -py);
+}
 function world(clip) {
   let result = new DOMMatrix();
   for (let c = clip; c; c = c.parent) {
-    const m = new DOMMatrix()
-      .translate(c.x, c.y)
-      .rotate(c.rotation)
-      .scale(c.scaleX, c.scaleY);
-    result.preMultiplySelf(m);
+    result.preMultiplySelf(placementMatrix(c, c.placement));
   }
   return result;
 }
@@ -512,13 +517,7 @@ function maskPath(mask) {
   for (const item of mask.graphics.paths)
     if (item.fill) path.addPath(item.path);
   const result = new Path2D();
-  result.addPath(
-    path,
-    new DOMMatrix()
-      .translate(mask.x, mask.y)
-      .rotate(mask.rotation)
-      .scale(mask.scaleX, mask.scaleY),
-  );
+  result.addPath(path, placementMatrix(mask, mask.placement));
   return result;
 }
 function isMask(clip) {
@@ -1078,9 +1077,8 @@ export async function createPlayer({
       ancestorShown && clip.visible && clip._shown !== false && !isMask(clip);
     ctx.save();
     if (clip.mask && clip.parent) ctx.clip(maskPath(clip.mask));
-    ctx.translate(clip.x, clip.y);
-    ctx.rotate((clip.rotation * Math.PI) / 180);
-    ctx.scale(clip.scaleX, clip.scaleY);
+    const m = placementMatrix(clip, clip.placement);
+    ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
     if (clip.button) {
       const style = clip.button.style;

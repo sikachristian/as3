@@ -94,8 +94,12 @@ export async function nested(map) {
         throw Error("point math");
       clip.visible = true;
       clip.scaleX = -2;
+      clip.placement.pivotX = 3;
+      clip.placement.pivotY = 4;
       clip.rotation = 32;
       clip.y = 40;
+      if (clip.localToGlobal(pos).subtract(new Point(3, 44)).length > 1e-6)
+        throw Error("pivot moved");
       player.root.west.addChild(clip);
       if (
         clip.globalToLocal(clip.localToGlobal(pos)).subtract(pos).length > 1e-6
