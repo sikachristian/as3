@@ -1746,12 +1746,46 @@ function inspect() {
     }
     options("Mask layer", p.mask ?? "", masks, (name) => (p.mask = name));
   }
+  if (!p.guide) {
+    const guides = items.filter((g) => g.guide && symbol(g).points);
+    if (guides.length) {
+      options(
+        "Motion guide",
+        p.motionGuide ?? "",
+        {
+          "": "No path",
+          ...Object.fromEntries(guides.map((g) => [g.name, g.name])),
+        },
+        (name) => {
+          delete p.motionPath;
+          p.motionGuide = name;
+        },
+      );
+      if (p.motionGuide) {
+        for (const [key, label] of [
+          ["orientPath", "Orient to path"],
+          ["reversePath", "Reverse path"],
+        ])
+          button(
+            box,
+            label,
+            () => {
+              checkpoint();
+              p[key] = !p[key];
+              refresh();
+            },
+            p[key],
+          );
+      }
+    }
+  }
   filters(box, p);
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");
     for (const layer of items) {
       if (layer.mask === p.name) layer.mask = n;
+      if (layer.motionGuide === p.name) layer.motionGuide = n;
       if (layer.ik?.lower === p.name) layer.ik.lower = n;
       if (layer.ik?.target === p.name) layer.ik.target = n;
     }
@@ -2527,7 +2561,63 @@ function filterLibrary() {
     item.hidden = !item.textContent.toLowerCase().includes(q);
 }
 $("search").oninput = filterLibrary;
+// Follow the same midpoint quadratic segments as the pencil artwork.
+function guideTable(guide, def) {
+  const m = placementMatrix(pose(guide, 1), guide);
+  const points = def.points.map(([x, y]) =>
+    m.transformPoint({ x: x * def.w, y: y * def.h }),
+  );
+  const path = [];
+  function append({ x, y }) {
+    if (!path.length) {
+      path.push([x, y, 0]);
+      return;
+    }
+    const [px, py, d] = path.at(-1),
+      length = Math.hypot(x - px, y - py);
+    if (length) path.push([x, y, d + length]);
+  }
+  let start = points[0];
+  append(start);
+  for (let i = 1; i < points.length - 1; i++) {
+    const c = points[i],
+      b = points[i + 1];
+    const end = { x: (c.x + b.x) / 2, y: (c.y + b.y) / 2 };
+    for (let j = 1; j <= 16; j++) {
+      const t = j / 16,
+        s = 1 - t;
+      append({
+        x: s * s * start.x + 2 * s * t * c.x + t * t * end.x,
+        y: s * s * start.y + 2 * s * t * c.y + t * t * end.y,
+      });
+    }
+    start = end;
+  }
+  append(points.at(-1));
+  return path;
+}
+function updateGuides() {
+  const tables = new Map();
+  for (const p of items) {
+    if (!p.motionGuide) continue;
+    const source = items.find(
+      (layer) =>
+        layer.name === p.motionGuide && layer.guide && symbol(layer).points,
+    );
+    if (!source) {
+      delete p.motionGuide;
+      delete p.motionPath;
+      continue;
+    }
+    if (!tables.has(source))
+      tables.set(source, guideTable(source, symbol(source)));
+    const path = tables.get(source);
+    if (path.length > 1) p.motionPath = path;
+    else delete p.motionPath;
+  }
+}
 function refresh() {
+  updateGuides();
   if (root.autoBounds && items.length) {
     const { x, y, w, h } = layerBounds(items);
     Object.assign(root, { left: x, top: y, w, h });
@@ -2921,7 +3011,12 @@ $("symbolForm").onsubmit = (event) => {
   if (layers.length > 1) {
     const names = new Set(layers.map((p) => p.name));
     for (const layer of items) {
-      for (const ref of [layer.mask, layer.ik?.lower, layer.ik?.target]) {
+      for (const ref of [
+        layer.mask,
+        layer.motionGuide,
+        layer.ik?.lower,
+        layer.ik?.target,
+      ]) {
         if (ref && names.has(layer.name) !== names.has(ref)) {
           $("groupError").textContent =
             "Include the entire rig or mask in the selection.";

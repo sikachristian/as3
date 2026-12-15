@@ -224,3 +224,7 @@ Choose an Effect in Properties, then Add effect. Select a numbered filter to edi
 Expand Filter presets to save the complete stack. Applying a preset replaces the destination stack and supports Undo. Save, rename, import and delete operate on the browser's local library across projects. Export XML produces a StudioPreset file for sharing with another Studio installation.
 
 Motion presets capture a layer's keyed transform animation, including easing, property curves and path bends. Select an instance and open Motion presets. Apply starts the motion at the current frame and position. Shift-apply anchors the end position instead. Later keys outside the pasted span stay intact. Use Undo for document changes. XML exchange uses StudioPreset.
+
+## Motion guides
+
+Draw with Pencil or Line and choose Make guide. On a different layer with two or more keys, select that stroke under Motion guide. Its registration point follows the path from the first key through the last. Orient to path rotates the layer along the tangent. Reverse path changes direction. Choose No path to recover the original positions. Multiple instances can share a guide. Guide artwork stays out of publication.

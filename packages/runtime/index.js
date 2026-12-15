@@ -1414,6 +1414,35 @@ export function easeAt(mode, t) {
   if (mode === "smooth") return t * t * (3 - 2 * t);
   return t;
 }
+// Link the entire keyed span to an arc-length table baked by the editor.
+// No guide artwork has to be published with the movie.
+function guidePose(v, p, frames, f) {
+  if (frames.length < 2 || f < frames[0]) return;
+  const first = frames[0],
+    end = frames.at(-1);
+  const t = easeAt(
+    p.keys[first].ease,
+    Math.min(1, (f - first) / (end - first)),
+  );
+  const path = p.motionPath;
+  const distance =
+    Math.max(0, Math.min(1, p.reversePath ? 1 - t : t)) * path.at(-1)[2];
+  let lo = 1,
+    hi = path.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid][2] < distance) lo = mid + 1;
+    else hi = mid;
+  }
+  const [x, y, start] = path[lo - 1],
+    [a, b, finish] = path[lo];
+  const u = (distance - start) / (finish - start);
+  v.x = x + (a - x) * u;
+  v.y = y + (b - y) * u;
+  if (p.orientPath)
+    v.rotation =
+      (Math.atan2(b - y, a - x) * 180) / Math.PI + (p.reversePath ? 180 : 0);
+}
 export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
@@ -1475,6 +1504,7 @@ export function pose(p, f) {
         }
       }
     }
+    if (p.motionPath) guidePose(value, p, frames, f);
   }
   return value;
 }

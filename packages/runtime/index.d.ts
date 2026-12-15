@@ -375,6 +375,10 @@ export interface Keyframe extends Partial<Transform>, JointPose {
 }
 export interface Placement extends Partial<Transform>, JointPose {
   guide?: boolean;
+  motionGuide?: string;
+  orientPath?: boolean;
+  reversePath?: boolean;
+  motionPath?: [number, number, number][];
   hidden?: boolean;
   locked?: boolean;
   name?: string;

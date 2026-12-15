@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  pose,
   Point,
   Rectangle,
   MovieClip,
@@ -8,6 +9,18 @@ import {
   KeyboardEvent,
 } from "../packages/runtime/index.js";
 export function movieclip() {
+  const path = [
+    [0, 0, 0],
+    [30, 0, 30],
+    [30, 40, 70],
+  ];
+  const guided = { x: 12, keys: { 3: { visible: true } }, motionPath: path };
+  assert.equal(pose(guided, 3).x, 12);
+  guided.keys[10] = { visible: true };
+  assert.equal(pose(guided, 1).x, 12);
+  assert.equal(pose(guided, 8).x, 30);
+  assert.equal(pose(guided, 8).y, 20);
+
   const origin = new Point(),
     p = new Point(3, 4);
   assert.equal(Point.distance(origin, p), 5);

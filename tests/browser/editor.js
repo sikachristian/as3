@@ -104,6 +104,9 @@ export async function editor(origin, map) {
     await (
       await import("./motion.js")
     ).checkMotion(page, upload, click, download);
+    await (
+      await import("./guides.js")
+    ).checkGuides(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
