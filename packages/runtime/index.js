@@ -1220,7 +1220,8 @@ export function draw(
     ctx.fillText(b, x, y);
   } else throw Error("Unsupported artwork " + kind);
 }
-const properties = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
+const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
+const properties = [...transforms, "shoulder", "flex"];
 // The time axis of a cubic Bezier is monotone when both control times are in [0,1].
 export function easeAt(mode, t) {
   if (Array.isArray(mode)) {
@@ -1246,6 +1247,9 @@ export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
     rotation: p.rotation ?? 0,
+    fk: p.fk ?? false,
+    shoulder: p.shoulder ?? 0,
+    flex: p.flex ?? 0,
     scaleX: p.scaleX ?? 1,
     scaleY: p.scaleY ?? 1,
     alpha: p.alpha ?? 1,
@@ -1325,15 +1329,26 @@ export function solveBones(children) {
     const a = rig.a,
       b = rig.b;
     const cosine = (dx * dx + dy * dy - a * a - b * b) / (2 * a * b);
-    const elbow =
-      (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine)));
-    const angle =
-      Math.atan2(dy, dx) -
-      Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow));
+    const elbow = upper.fk
+      ? (upper.flex * Math.PI) / 180
+      : (rig.reverse ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, cosine)));
+    const angle = upper.fk
+      ? (upper.shoulder * Math.PI) / 180
+      : Math.atan2(dy, dx) -
+        Math.atan2(b * Math.sin(elbow), a + b * Math.cos(elbow));
     upper.rotation = (angle * 180) / Math.PI + (rig.upperOffset ?? 0);
     lower.rotation = ((angle + elbow) * 180) / Math.PI + (rig.lowerOffset ?? 0);
     lower.x = x + a * Math.cos(angle) - (lower.placement.pivotX ?? 0);
-    lower.y = y + a * Math.sin(angle) - (lower.placement.pivotY ?? 0);
+    const jx = x + a * Math.cos(angle),
+      jy = y + a * Math.sin(angle);
+    lower.y = jy - (lower.placement.pivotY ?? 0);
+    const tx = jx + b * Math.cos(angle + elbow),
+      ty = jy + b * Math.sin(angle + elbow);
+    if (upper.fk) {
+      target.x = tx - (target.placement.pivotX ?? 0);
+      target.y = ty - (target.placement.pivotY ?? 0);
+    }
+    upper._chain = { x, y, jx, jy, tx, ty, angle, elbow, lower, target };
   }
 }
 function applyFrame(clip) {
@@ -1341,9 +1356,14 @@ function applyFrame(clip) {
     const p = child.placement;
     const v = pose(p, clip._frame);
     child._shown = v.visible;
+    if (p.ik) {
+      child.fk = v.fk;
+      child.shoulder = v.shoulder;
+      child.flex = v.flex;
+    }
     child._shape = v.shape;
     if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
-    if (p.keys) for (const k of properties) child[k] = v[k];
+    if (p.keys) for (const k of transforms) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
   solveBones(clip.children);

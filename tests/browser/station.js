@@ -240,6 +240,15 @@ export async function exercise(coverage) {
           arm.hand.x = 0;
           rigPlayer.resize();
           checkArm(0, 0, 90);
+          arm.gotoAndStop(1);
+          arm.upper.placement.keys = {
+            1: { fk: true, shoulder: 0, flex: 0, tween: true },
+            3: { visible: true, fk: true, shoulder: 180, flex: -180 },
+          };
+          arm.gotoAndStop(2);
+          checkArm(60, 60, 90);
+          if (Math.hypot(arm.hand.x - 60, arm.hand.y - 60) > 0.001)
+            throw Error("FK target");
           rigPlayer.destroy();
           const morphContainer = document.createElement("div");
           const changing = await createPlayer({

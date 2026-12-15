@@ -332,7 +332,12 @@ export type Easing =
   "linear" | "in" | "out" | "smooth" | [number, number, number, number];
 export type Channel = "x" | "y" | "rotation" | "alpha" | "scaleX" | "scaleY";
 export type Transform = Pick<DisplayObject, Channel>;
-export interface Keyframe extends Partial<Transform> {
+export interface JointPose {
+  fk?: boolean;
+  shoulder?: number;
+  flex?: number;
+}
+export interface Keyframe extends Partial<Transform>, JointPose {
   visible?: boolean;
   tween?: boolean;
   ease?: Easing;
@@ -341,7 +346,7 @@ export interface Keyframe extends Partial<Transform> {
   bendY?: number;
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
-export interface Placement extends Partial<Transform> {
+export interface Placement extends Partial<Transform>, JointPose {
   name?: string;
   symbol?: string;
   pivotX?: number;

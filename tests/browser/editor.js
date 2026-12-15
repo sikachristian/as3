@@ -120,6 +120,49 @@ export async function editor(origin, map) {
     await page
       .locator('[title="rigRightHand · 1"]')
       .waitFor({ state: "attached" });
+    const joint = (part) => page.getByLabel("rigRightArm " + part);
+    const dragBone = async (part, dx, dy, cancel = false) => {
+      const b = await joint(part).boundingBox();
+      const x = b.x + b.width / 2,
+        y = b.y + b.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 3 });
+      if (cancel) await page.dispatchEvent("#joints", "pointercancel");
+      await page.mouse.up();
+    };
+    await click("bones");
+    assert.equal(await joint("tip").isVisible(), false);
+    await click("bones");
+    const tip = () => joint("tip").getAttribute("cx");
+    const original = await tip();
+    await dragBone("tip", 35, -14, true);
+    assert.equal(await tip(), original);
+    await dragBone("root", 24, -8);
+    assert.equal(Number(await tip()), Number(original) + 24);
+    await click("undo");
+    await dragBone("tip", -32, 8);
+    assert.equal(Number(await tip()), Number(original) - 32);
+    const kinematics = page.getByLabel("Kinematics");
+    assert.equal(await kinematics.inputValue(), "ik");
+    await kinematics.selectOption("fk");
+    assert.ok(Math.abs(Number(await tip()) - Number(original) + 32) < 0.001);
+    await prop("Upper angle", 0);
+    await prop("Bend angle", -90);
+    const fkTip = Number(await tip());
+    await dragBone("tip", 32, 0);
+    assert.ok(Number(await tip()) > fkTip);
+    await dragBone("bend", 0, 32);
+    assert.ok(Number(await page.getByLabel("Upper angle").inputValue()) > 0);
+    await kinematics.selectOption("ik");
+    assert.equal(await kinematics.inputValue(), "ik");
+    await frame(2);
+    await dragBone("bend", -16, 24);
+    assert.equal(await kinematics.inputValue(), "fk");
+    await frame(1);
+    assert.equal(await kinematics.inputValue(), "ik");
+    for (let i = 0; i < 8; i++) await click("undo");
+    assert.equal(await tip(), original);
     await click("test");
     const bones = page.frameLocator("iframe").locator("canvas");
     await bones.waitFor({ timeout: 15000 });

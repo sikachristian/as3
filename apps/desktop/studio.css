@@ -616,3 +616,28 @@ pre:empty {
   background: #29323c;
   border: 1px solid #3b4955;
 }
+
+#joints {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+#joints circle {
+  pointer-events: all;
+  cursor: grab;
+  touch-action: none;
+  stroke: #122533;
+  stroke-width: 2;
+}
+#joints circle:hover {
+  fill: #fff;
+}
+#joints path {
+  stroke: #12253399;
+  stroke-width: 3;
+  fill: none;
+}

@@ -52,6 +52,8 @@ $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
 function choose(t) {
   tool = t;
+  $("joints").style.display =
+    t === "select" && $("bones").checked ? "block" : "none";
   document
     .querySelectorAll("[data-tool]")
     .forEach((el) => el.classList.toggle("active", el.dataset.tool === t));
@@ -422,6 +424,102 @@ function resolvedPoses() {
   solveBones(poses);
   return poses;
 }
+$("bones").onchange = () => choose(tool);
+function keyJoint(layer, patch) {
+  if (frame > 1 || layer.keys) {
+    layer.keys ??= { 1: pose(layer, 1) };
+    layer.keys[frame] = { ...pose(layer, frame), ...patch };
+  } else Object.assign(layer, patch);
+}
+const degrees = (a) => (a * 180) / Math.PI;
+function jointOverlay() {
+  const svg = $("joints");
+  svg.replaceChildren();
+  svg.setAttribute(
+    "viewBox",
+    [-offset("width"), -offset("height"), scene.width, scene.height].join(" "),
+  );
+  function element(tag, attrs) {
+    const el = document.createElementNS(svg.namespaceURI, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    svg.append(el);
+    return el;
+  }
+  for (const u of resolvedPoses()) {
+    const c = u._chain;
+    if (
+      !c ||
+      [u, c.lower, c.target].some(
+        (v) => v.placement.locked || v.placement.hidden || !v.visible,
+      )
+    )
+      continue;
+    const { x, y, jx, jy, tx, ty, angle, elbow, target } = c;
+    const goalX = target.x + (target.placement.pivotX ?? 0),
+      goalY = target.y + (target.placement.pivotY ?? 0);
+    element("path", {
+      d: `M${x} ${y} L${jx} ${jy} L${tx} ${ty} L${goalX} ${goalY}`,
+    });
+    for (const [part, cx, cy] of [
+      ["root", x, y],
+      ["bend", jx, jy],
+      ["tip", goalX, goalY],
+    ]) {
+      const p = u.placement;
+      const handle = element("circle", {
+        cx,
+        cy,
+        r: 7,
+        fill: u.fk ? "#ffb65f" : "#36d9e6",
+        "aria-label": u.name + " " + part,
+      });
+      handle.onpointerdown = (event) => {
+        event.stopPropagation();
+        stop();
+        svg.setPointerCapture(event.pointerId);
+        const start = point(event),
+          before = snapshot();
+        selected = items.indexOf(p);
+        svg.onpointermove = (move) => {
+          const end = point(move),
+            dx = end.x - start.x,
+            dy = end.y - start.y;
+          if (part === "root") keyJoint(p, { x: u.x + dx, y: u.y + dy });
+          if (part === "root" || (part === "tip" && !u.fk)) {
+            keyJoint(target.placement, { x: target.x + dx, y: target.y + dy });
+          } else {
+            const bend = part === "bend";
+            const direction = Math.atan2(
+              cy + dy - (bend ? y : jy),
+              cx + dx - (bend ? x : jx),
+            );
+            const delta = direction - angle - (bend ? 0 : elbow);
+            const turn = degrees(Math.atan2(Math.sin(delta), Math.cos(delta)));
+            keyJoint(p, {
+              fk: true,
+              shoulder: degrees(angle) + (bend ? turn : 0),
+              flex: degrees(elbow) + (bend ? 0 : turn),
+            });
+          }
+          paint();
+        };
+        svg.onpointerup = svg.onpointercancel = (end) => {
+          end.stopPropagation();
+          svg.onpointermove = svg.onpointerup = svg.onpointercancel = null;
+          if (end.type === "pointercancel") {
+            ({ doc, selected, frame, path } = before);
+            bind();
+          } else {
+            past.push(before);
+            past = past.slice(-100);
+            future = [];
+          }
+          refresh();
+        };
+      };
+    }
+  }
+}
 function bounds(p, v = resolvedPoses()[items.indexOf(p)]) {
   const d = symbol(p);
   const w = d.w ?? scene.width * 0.22,
@@ -494,6 +592,7 @@ function paint() {
       players.push(player);
     });
   }
+  jointOverlay();
   highlight(current() && !current().hidden && bounds(current()));
 }
 function button(parent, text, click, active = false) {
@@ -892,6 +991,41 @@ function inspect() {
       );
       if (p.ik) {
         const rig = p.ik;
+        const c = resolvedPoses()[selected]._chain;
+        if (c) {
+          options(
+            "Kinematics",
+            v.fk ? "fk" : "ik",
+            { ik: "IK · reach", fk: "FK · rotate" },
+            (mode) => {
+              if (mode === "fk")
+                keyJoint(p, {
+                  fk: true,
+                  shoulder: degrees(c.angle),
+                  flex: degrees(c.elbow),
+                });
+              else {
+                keyJoint(p, { fk: false });
+                rig.reverse = Math.sin(c.elbow) < 0;
+                keyJoint(c.target.placement, { x: c.target.x, y: c.target.y });
+              }
+            },
+          );
+          if (v.fk) {
+            field(
+              "Upper angle",
+              v.shoulder,
+              (n) => keyJoint(p, { shoulder: n }),
+              "number",
+            );
+            field(
+              "Bend angle",
+              v.flex,
+              (n) => keyJoint(p, { flex: n }),
+              "number",
+            );
+          }
+        }
         options(
           "IK target",
           rig.target,
