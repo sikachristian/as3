@@ -128,6 +128,38 @@ export async function exercise(coverage) {
             }
             throw Error("Expected " + re);
           }
+          let Timer;
+          const isolated = await make({
+            link: (bindings) => {
+              Timer = bindings.flash.utils.Timer;
+              return project.link(bindings);
+            },
+          });
+          await fails(() => new Timer(-1), /Invalid delay/);
+          const firstTimer = new Timer(0, 1),
+            canceled = new Timer(0, 1);
+          firstTimer.addEventListener("timer", () => canceled.stop());
+          firstTimer.start();
+          canceled.start();
+          isolated.play();
+          await new Promise(requestAnimationFrame);
+          if (canceled.currentCount || firstTimer.currentCount !== 1)
+            throw Error("timer order");
+          const timer = new Timer(100);
+          timer.start();
+          timer.advance(1);
+          if (!timer.running || timer.currentCount !== 0)
+            throw Error("timer early");
+          timer.advance(100);
+          timer.repeatCount = 1;
+          if (timer.running) throw Error("repeat cap");
+          timer.reset();
+          timer.delay = 25;
+          if (timer.currentCount !== 0 || timer.delay !== 25)
+            throw Error("timer reset");
+          timer.start();
+          isolated.destroy();
+          if (timer.running) throw Error("timer cleanup");
           const other = await make();
           const r = other.root;
           for (const [key, binding] of Object.entries(

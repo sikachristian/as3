@@ -102,12 +102,16 @@ export function MovieClip() {
   this.x = this.y = 0;
   this.scaleX = this.scaleY = this.alpha = 1;
   this.enabled = this.useHandCursor = this.visible = true;
-  this.listeners = new Map();
+  EventDispatcher.call(this);
   this.children = [];
   this.playing = true;
   this.rotation = 0;
 }
 
+export function EventDispatcher() {
+  this.listeners = new Map();
+}
+Object.setPrototypeOf(MovieClip.prototype, EventDispatcher.prototype);
 Object.defineProperties(MovieClip.prototype, {
   currentFrame: {
     get() {
@@ -230,7 +234,7 @@ Object.assign(MovieClip.prototype, {
     if (this.currentFrame > 1) this.enter(this.currentFrame - 1);
   },
 });
-MovieClip.prototype.addEventListener = function (
+EventDispatcher.prototype.addEventListener = function (
   type,
   fn,
   capture = false,
@@ -243,7 +247,11 @@ MovieClip.prototype.addEventListener = function (
     list.sort((a, b) => b.priority - a.priority);
   }
 };
-MovieClip.prototype.removeEventListener = function (type, fn, capture = false) {
+EventDispatcher.prototype.removeEventListener = function (
+  type,
+  fn,
+  capture = false,
+) {
   const list = this.listeners.get(type);
   if (list)
     this.listeners.set(
@@ -251,42 +259,42 @@ MovieClip.prototype.removeEventListener = function (type, fn, capture = false) {
       list.filter((e) => e.fn !== fn || e.capture !== capture),
     );
 };
-MovieClip.prototype.hasEventListener = function (type) {
+EventDispatcher.prototype.hasEventListener = function (type) {
   return !!this.listeners.get(type)?.length;
 };
-MovieClip.prototype.willTrigger = function (type) {
+EventDispatcher.prototype.willTrigger = function (type) {
   for (let n = this; n; n = n.parent) if (n.hasEventListener(type)) return true;
   return false;
 };
-MovieClip.prototype.dispatch = MovieClip.prototype.dispatchEvent = function (
-  event,
-) {
-  if (event.target) event = event.clone();
-  event.target = this;
-  const path = [];
-  if (event.bubbles) for (let n = this.parent; n; n = n.parent) path.push(n);
-  function fire(node, phase) {
-    const list = node.listeners.get(event.type);
-    if (!list) return;
-    event.currentTarget = node;
-    event.eventPhase = phase;
-    for (const listener of [...list]) {
-      if (
-        listener.capture === (phase === 1) &&
-        node.listeners.get(event.type).includes(listener)
-      )
-        listener.fn.call(node, event);
-      if (event.immediate) break;
+EventDispatcher.prototype.dispatch = EventDispatcher.prototype.dispatchEvent =
+  function (event) {
+    if (event.target) event = event.clone();
+    event.target = this;
+    const path = [];
+    if (event.bubbles) for (let n = this.parent; n; n = n.parent) path.push(n);
+    function fire(node, phase) {
+      const list = node.listeners.get(event.type);
+      if (!list) return;
+      event.currentTarget = node;
+      event.eventPhase = phase;
+      for (const listener of [...list]) {
+        if (
+          listener.capture === (phase === 1) &&
+          node.listeners.get(event.type).includes(listener)
+        )
+          listener.fn.call(node, event);
+        if (event.immediate) break;
+      }
     }
-  }
-  for (let i = path.length - 1; i >= 0 && !event.stopped; i--) fire(path[i], 1);
-  if (!event.stopped) fire(this, 2);
-  for (const node of path) {
-    if (event.stopped) break;
-    fire(node, 3);
-  }
-  return !event.defaultPrevented;
-};
+    for (let i = path.length - 1; i >= 0 && !event.stopped; i--)
+      fire(path[i], 1);
+    if (!event.stopped) fire(this, 2);
+    for (const node of path) {
+      if (event.stopped) break;
+      fire(node, 3);
+    }
+    return !event.defaultPrevented;
+  };
 MovieClip.prototype.stop = function () {
   this.playing = false;
 };
@@ -479,7 +487,63 @@ MovieClip.prototype.hitTestPoint = function (x, y, shapeFlag = false) {
   return !!hit(this, new Point(x, y), shapeFlag);
 };
 
-function linkDocument(link) {
+export class TimerEvent extends Event {
+  static TIMER = "timer";
+  static TIMER_COMPLETE = "timerComplete";
+}
+function timerClass(timers) {
+  return class Timer extends EventDispatcher {
+    constructor(delay, repeatCount = 0) {
+      super();
+      this.currentCount = 0;
+      this.delay = delay;
+      this.repeatCount = repeatCount;
+    }
+    get running() {
+      return timers.has(this);
+    }
+    get delay() {
+      return this._delay;
+    }
+    set delay(value) {
+      if (!Number.isFinite(value) || value < 0)
+        throw new RangeError("Invalid delay");
+      this._delay = value;
+      this.elapsed = 0;
+    }
+    get repeatCount() {
+      return this._repeat;
+    }
+    set repeatCount(value) {
+      this._repeat = value;
+      if (value > 0 && value <= this.currentCount) this.stop();
+    }
+    start() {
+      timers.add(this);
+    }
+    stop() {
+      timers.delete(this);
+      this.elapsed = 0;
+    }
+    reset() {
+      this.stop();
+      this.currentCount = 0;
+    }
+    advance(ms) {
+      this.elapsed += ms;
+      if (this.elapsed < this.delay) return;
+      this.elapsed %= Math.max(this.delay, 1);
+      this.currentCount++;
+      this.dispatchEvent(new TimerEvent(TimerEvent.TIMER));
+      if (this.repeatCount && this.currentCount >= this.repeatCount) {
+        this.stop();
+        this.dispatchEvent(new TimerEvent(TimerEvent.TIMER_COMPLETE));
+      }
+    }
+  };
+}
+
+function linkDocument(link, timers) {
   const bound = new WeakMap();
   const Language = {
     closure(fn, owner) {
@@ -502,6 +566,9 @@ function linkDocument(link) {
           "flash.display.Graphics",
           "flash.geom.Point",
           "flash.utils.getTimer",
+          "flash.utils.Timer",
+          "flash.events.TimerEvent",
+          "flash.events.EventDispatcher",
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
@@ -527,10 +594,13 @@ function linkDocument(link) {
     },
     goog,
     flash: {
-      utils: { getTimer: () => Math.floor(performance.now() - start) },
+      utils: {
+        Timer: timerClass(timers),
+        getTimer: () => Math.floor(performance.now() - start),
+      },
       geom: { Point },
       display: { MovieClip, Graphics },
-      events: { Event, MouseEvent, KeyboardEvent },
+      events: { Event, MouseEvent, KeyboardEvent, EventDispatcher, TimerEvent },
     },
     org: { apache: { royale: { utils: { Language } } } },
   });
@@ -610,7 +680,8 @@ function applyFrame(clip) {
 export async function createPlayer({ container, project, autoplay = false }) {
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
-  const Main = linkDocument(link);
+  const timers = new Set();
+  const Main = linkDocument(link, timers);
   const host = document.createElement("div");
   host.style.cssText =
     "position:relative;width:100%;container-type:inline-size;overflow:hidden";
@@ -866,6 +937,8 @@ export async function createPlayer({ container, project, autoplay = false }) {
     for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }
   function loop(now) {
+    for (const timer of [...timers])
+      if (timer.running) timer.advance(now - last);
     elapsed += now - last;
     last = now;
     const step = 1000 / scene.fps;
@@ -899,6 +972,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
   function destroy() {
     if (dead) return;
     dead = true;
+    timers.clear();
     running = false;
     cancelAnimationFrame(request);
     document.removeEventListener("visibilitychange", schedule);

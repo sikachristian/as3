@@ -1,7 +1,7 @@
 package flash.display {
-    import flash.events.Event;
+    import flash.events.EventDispatcher;
     import flash.geom.Point;
-    public class MovieClip {
+    public class MovieClip extends EventDispatcher {
         public function globalToLocal(p:Point):Point {throw "native";}
         public function localToGlobal(p:Point):Point {throw "native";}
         public function hitTestPoint(x:Number,y:Number,shapeFlag:Boolean=false):Boolean {throw "native";}
@@ -44,10 +44,5 @@ package flash.display {
         public function play():void { throw "native"; }
         public function gotoAndPlay(frame:Object):void { throw "native"; }
         public function gotoAndStop(frame:Object):void { throw "native"; }
-        public function dispatchEvent(event:Event):Boolean { throw "native"; }
-        public function hasEventListener(type:String):Boolean { throw "native"; }
-        public function willTrigger(type:String):Boolean { throw "native"; }
-        public function addEventListener(type:String, listener:Function, useCapture:Boolean=false, priority:int=0):void { throw "native"; }
-        public function removeEventListener(type:String, listener:Function, useCapture:Boolean=false):void { throw "native"; }
     }
 }

@@ -5,8 +5,8 @@ export declare class Event {
   readonly type: string;
   readonly bubbles: boolean;
   readonly cancelable: boolean;
-  readonly target: Clip | undefined;
-  readonly currentTarget: Clip | undefined;
+  readonly target: EventDispatcher | undefined;
+  readonly currentTarget: EventDispatcher | undefined;
   readonly eventPhase: number | undefined;
   clone(): Event;
   stopPropagation(): void;
@@ -84,12 +84,11 @@ export declare class Point {
   add(p: Point): Point;
   subtract(p: Point): Point;
 }
-export interface Clip {
-  localToGlobal(p: Point): Point;
-  globalToLocal(p: Point): Point;
-  hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
-  mask: Clip | null;
-  readonly graphics: Graphics;
+export declare class TimerEvent extends Event {
+  static readonly TIMER: string;
+  static readonly TIMER_COMPLETE: string;
+}
+export declare class EventDispatcher {
   addEventListener(
     type: string,
     fn: (event: Event) => void,
@@ -104,6 +103,13 @@ export interface Clip {
   hasEventListener(type: string): boolean;
   willTrigger(type: string): boolean;
   dispatchEvent(event: Event): boolean;
+}
+export interface Clip extends EventDispatcher {
+  localToGlobal(p: Point): Point;
+  globalToLocal(p: Point): Point;
+  hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
+  mask: Clip | null;
+  readonly graphics: Graphics;
   readonly parent: Clip | null;
   readonly root: Clip;
   readonly numChildren: number;

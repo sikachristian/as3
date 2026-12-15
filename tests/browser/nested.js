@@ -23,6 +23,18 @@ export async function nested(map) {
       }),
     );
     await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.evaluate(async () => {
+      window.samplePlayer = (await import("./app.js")).player;
+    });
+    await page.waitForFunction(
+      () => samplePlayer.root.signal.scaleY === 2,
+      null,
+      { timeout: 4000 },
+    );
+    assert.equal(
+      await page.evaluate(() => samplePlayer.root.signal.rotation),
+      20,
+    );
     assert.deepEqual(errors, []);
     const state = await page.evaluate(async () => {
       const { player } = await import("./app.js");

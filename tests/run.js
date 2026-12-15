@@ -71,6 +71,19 @@ const hash = () =>
     .digest("hex");
 const map = coverageLib.createCoverageMap({});
 fs.cpSync("examples/station", "coverage/nested", { recursive: true });
+fs.appendFileSync(
+  "coverage/nested/frames/start.as",
+  `
+import flash.utils.Timer;
+import flash.events.TimerEvent;
+var clockTimer:Timer=new Timer(20,2);
+clockTimer.addEventListener(TimerEvent.TIMER, increment);
+clockTimer.addEventListener(TimerEvent.TIMER_COMPLETE, finish);
+function increment(e:TimerEvent):void { signal.rotation += 10; }
+function finish(e:TimerEvent):void { signal.scaleY = 2; }
+clockTimer.start();
+`,
+);
 const nestedScene = structuredClone(scene);
 nestedScene.symbols.station.children[1].sync = "loop";
 validateScene(nestedScene);
