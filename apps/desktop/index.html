@@ -199,14 +199,56 @@
             aria-label="Sound cue"
             title="Sound after a click in Test Movie"
           >
+            <option value="custom" disabled>Audio file</option>
             <option value="0">No cue</option>
             <option value="440">Bell A</option>
-            <option value="660">Bell E</option>
-          </select>
+            <option value="660">Bell E</option></select
+          ><button id="audio">Audio…</button>
         </div>
         <div id="rows"></div>
       </section>
     </div>
+    <dialog id="soundDialog">
+      <div class="bar">
+        <b>Frame audio</b>
+        <div class="space"></div>
+        <button id="assignSound">Assign cue</button
+        ><button data-close>Cancel</button>
+      </div>
+      <div class="audioFields">
+        <label
+          >Import <input type="file" id="soundFile" accept=".mp3,.wav"
+        /></label>
+        <label
+          >Library
+          <select id="sounds"></select
+        ></label>
+        <canvas id="wave" width="512" height="100"></canvas>
+        <label
+          >Playback
+          <select id="sound-mode">
+            <option value="event">Event</option>
+            <option value="start">Start</option>
+            <option value="stop">Stop</option>
+          </select></label
+        >
+        <label
+          >Gain
+          <input id="sound-volume" type="number" min="0" max="1" step="0.05"
+        /></label>
+        <label
+          >Trim start (s) <input type="number" id="sound-start" step="any"
+        /></label>
+        <label
+          >Trim end (s) <input type="number" id="sound-end" step="any"
+        /></label>
+        <label
+          >Plays <input id="sound-plays" type="number" min="1" max="99"
+        /></label>
+        <div id="soundStatus" role="status"></div>
+      </div>
+    </dialog>
+
     <dialog id="code">
       <div class="bar">
         <b>Actions · AS3</b

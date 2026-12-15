@@ -798,7 +798,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
     if (volume) volume.gain.value = muted ? 0 : 1;
   }
   function unlock() {
-    if (scene.symbols[scene.root].cues && !sound) {
+    if (!sound && Object.values(scene.symbols).some((data) => data.cues)) {
       sound = new AudioContext();
       volume = sound.createGain();
       volume.connect(sound.destination);
@@ -807,6 +807,38 @@ export async function createPlayer({ container, project, autoplay = false }) {
     }
   }
   host.addEventListener("click", unlock, true);
+  const buffers = new Map(),
+    voices = new Map();
+  for (const [id, data] of Object.entries(scene.sounds ?? {})) {
+    const bytes = Uint8Array.from(atob(data.bytes), (c) => c.charCodeAt(0));
+    buffers.set(
+      id,
+      await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.buffer),
+    );
+    voices.set(id, new Set());
+  }
+  function playCue(cue) {
+    if (typeof cue === "number") return chime(cue);
+    const active = voices.get(cue.id);
+    if (cue.mode === "stop") {
+      for (const source of active) source.stop();
+      active.clear();
+      return;
+    }
+    if (cue.mode === "start" && active.size) return;
+    const source = sound.createBufferSource(),
+      gain = sound.createGain();
+    source.buffer = buffers.get(cue.id);
+    source.loop = cue.plays > 1;
+    source.loopStart = cue.start;
+    source.loopEnd = cue.end;
+    gain.gain.value = cue.volume;
+    source.connect(gain).connect(volume);
+    active.add(source);
+    source.onended = () => active.delete(source);
+    source.start(0, cue.start, (cue.end - cue.start) * cue.plays);
+  }
+
   function chime(hz) {
     const tone = sound.createOscillator(),
       gain = sound.createGain(),
@@ -844,7 +876,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip._frame = frame;
       applyFrame(clip);
       if (!p.sync && sound && running && def.cues?.[frame])
-        chime(def.cues[frame]);
+        playCue(def.cues[frame]);
       if (!p.sync && def.scripts?.[frame]) {
         depth++;
         try {

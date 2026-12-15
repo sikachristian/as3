@@ -1,3 +1,4 @@
+import { soundPlayer } from "../audio.js";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { instrument } from "../collect.js";
@@ -113,6 +114,7 @@ export async function exercise(coverage) {
         .press("Enter", { timeout: 3000 });
       assert.equal((await state())[0], 1);
       if (measured) {
+        await soundPlayer(page);
         await page.evaluate(async () => {
           const { createPlayer } = await import("./player.js");
           const { default: project } = await import("./project.js");

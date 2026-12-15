@@ -187,7 +187,7 @@ function paint() {
       ? [frame - 1, frame]
       : [frame];
   for (const f of frames) {
-    const copy = clone(scene);
+    const copy = clone({ ...scene, sounds: undefined });
     copy.root = path.at(-1);
     const def = copy.symbols[copy.root];
     for (const data of Object.values(copy.symbols)) {
@@ -649,7 +649,8 @@ function refresh() {
   });
   $("surface").classList.toggle("isolated", path.length > 1);
   $("name").value = doc.name;
-  $("cue").value = root.cues?.[frame] ?? 0;
+  const soundCue = root.cues?.[frame];
+  $("cue").value = soundCue?.id ? "custom" : (soundCue ?? 0);
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
@@ -684,6 +685,103 @@ $("label").onchange = (e) => {
   if (e.target.value) root.labels[e.target.value] = frame;
   refresh();
 };
+let pendingSound;
+function showAudio(id) {
+  const asset = pendingSound ?? scene.sounds[id];
+  const cue = root.cues?.[frame];
+  const config =
+    cue?.id === id
+      ? cue
+      : { mode: "event", volume: 1, plays: 1, start: 0, end: asset.duration };
+  for (const key of ["mode", "volume", "plays", "start", "end"])
+    $("sound-" + key).value = config[key];
+  const ctx = $("wave").getContext("2d");
+  ctx.clearRect(0, 0, 512, 100);
+  ctx.fillStyle = "#7fe7da";
+  asset.peaks.forEach((v, i) =>
+    ctx.fillRect(i * 4, 50 - 49 * v, 3, Math.max(1, 98 * v)),
+  );
+  $("soundStatus").textContent =
+    asset.name + "  ·  " + asset.duration.toFixed(2) + " s";
+  $("assignSound").disabled = false;
+}
+$("audio").onclick = () => {
+  stop();
+  pendingSound = null;
+  $("soundStatus").textContent =
+    "Choose a WAV or MP3 file. Click inside Test Movie to enable playback.";
+  $("wave").getContext("2d").clearRect(0, 0, 512, 100);
+  $("assignSound").disabled = true;
+  $("sounds").replaceChildren();
+  for (const [id, data] of Object.entries(scene.sounds ?? {}))
+    $("sounds").add(new Option(data.name, id));
+  if ($("sounds").length) {
+    $("sounds").value = root.cues?.[frame]?.id ?? $("sounds").value;
+    showAudio($("sounds").value);
+  }
+  $("soundDialog").showModal();
+};
+$("sounds").onchange = () => {
+  pendingSound = null;
+  showAudio($("sounds").value);
+};
+$("soundFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  try {
+    if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
+      throw Error("Audio exceeds the local project size limit.");
+    const bytes = await file.arrayBuffer();
+    const buffer = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(
+      bytes.slice(0),
+    );
+    const samples = buffer.getChannelData(0),
+      peaks = Array(128).fill(0);
+    for (let i = 0; i < samples.length; i++) {
+      const index = Math.floor((128 * i) / samples.length);
+      peaks[index] = Math.max(peaks[index], Math.abs(samples[i]));
+    }
+    let raw = "";
+    for (let i = 0; i < bytes.byteLength; i += 32768)
+      raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
+    pendingSound = {
+      name: file.name,
+      duration: buffer.duration,
+      peaks,
+      bytes: btoa(raw),
+    };
+    $("sounds").selectedIndex = -1;
+    showAudio("");
+  } catch (error) {
+    $("soundStatus").textContent = "Import failed. " + error.message;
+  }
+};
+$("assignSound").onclick = () => {
+  const id = pendingSound ? crypto.randomUUID() : $("sounds").value;
+  const asset = pendingSound ?? scene.sounds[id];
+  const start = Math.max(0, +$("sound-start").value),
+    end = Math.min(asset.duration, +$("sound-end").value);
+  if (start >= end) {
+    $("soundStatus").textContent = "Trim end must follow start.";
+    return;
+  }
+
+  checkpoint();
+  scene.sounds ??= {};
+  scene.sounds[id] = asset;
+  root.cues ??= {};
+  root.cues[frame] = {
+    id,
+    mode: $("sound-mode").value,
+    start,
+    end,
+    volume: Math.max(0, Math.min(1, +$("sound-volume").value)),
+    plays: Math.max(1, Math.min(99, Math.round(+$("sound-plays").value))),
+  };
+  $("soundDialog").close();
+  refresh();
+};
+
 $("cue").onchange = (e) => {
   checkpoint();
   root.cues ??= {};

@@ -1,3 +1,4 @@
+import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { instrument } from "../collect.js";
@@ -115,6 +116,8 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("station");
+    await frame(25);
+    await soundEditor(page);
     await frame(25);
     assert.equal(await page.evaluate(() => window.tones), 0);
     await frame(1);
