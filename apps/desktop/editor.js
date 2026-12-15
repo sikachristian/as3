@@ -1,4 +1,5 @@
 import { gallery, requestArchive, thumbnail } from "./gallery.js";
+import { movieAudio } from "./movie-audio.js";
 import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   paintPath,
@@ -40,7 +41,7 @@ const note = (message) => {
   clearTimeout(toastTimer);
   status.classList.toggle(
     "toast",
-    /Saved to projects|Saved locally|exported|already exists|failed|Rendering PNG|Encoding WebM/i.test(
+    /Saved to projects|Saved locally|exported|already exists|failed|Rendering PNG|Encoding WebM|MP4/i.test(
       message,
     ),
   );
@@ -451,6 +452,75 @@ function webMovie(width, height, fps, frames) {
     [header, element([0x18, 0x53, 0x80, 0x67], info, tracks, ...clusters)],
     { type: "video/webm" },
   );
+}
+$("exportMp4").onclick = exportMP4;
+async function exportMP4() {
+  if (missingVideo()) return;
+  const copy = canvasScene(true);
+  const { width, height, fps } = copy;
+  const main = copy.symbols[copy.root];
+  const count = main.frames;
+  const name = doc.name;
+  const container = document.createElement("div");
+  let player;
+  try {
+    if (
+      Math.max(width, height) > 8192 ||
+      width * height > 16777216 ||
+      count > 2000 ||
+      count * width * height > 2e9 ||
+      count / fps > 600 ||
+      fps > 120
+    )
+      throw Error("Reduce the MP4 length, dimensions or frame rate.");
+    const soundScene = { ...copy, sounds: scene.sounds };
+    note("Preparing MP4 audio…");
+    player = await createPlayer({
+      container,
+      images,
+      project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+    });
+    if (
+      container.querySelector("input,textarea,output,button[data-as3-button]")
+    )
+      throw Error(
+        "MP4 needs canvas layers. Use Publish for native text and buttons.",
+      );
+    const audio = await movieAudio(soundScene);
+    const header = new DataView(new ArrayBuffer(24));
+    [width, height, count, audio.length].forEach((n, i) =>
+      header.setUint32(i * 4, n),
+    );
+    header.setFloat64(16, fps);
+    const parts = [header, audio];
+    let size = 24 + audio.length;
+    const tile = document.createElement("canvas");
+    tile.width = width;
+    tile.height = height;
+    const ctx = tile.getContext("2d");
+    for (let i = 0; i < count; i++) {
+      if (i) player.step();
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(container.querySelector("canvas"), 0, 0, width, height);
+      const png = await new Promise((resolve) => tile.toBlob(resolve));
+      if (!png || (size += png.size) > 256 * 1024 * 1024)
+        throw Error("Reduce the MP4 render size or duration.");
+      parts.push(png);
+      note("Rendering MP4 " + (i + 1) + " / " + count);
+    }
+    note("Encoding MP4 with local FFmpeg…");
+    const response = await fetch("/export-mp4", {
+      method: "POST",
+      body: new Blob(parts, { type: "application/octet-stream" }),
+    });
+    if (!response.ok) throw Error(await response.text());
+    download(await response.blob(), ".mp4", name);
+    note("MP4 exported with canvas artwork and main timeline audio only.");
+  } catch (error) {
+    note("MP4 export failed. " + error.message);
+  } finally {
+    player?.destroy();
+  }
 }
 async function renderMovie() {
   if (missingVideo()) return;
@@ -923,11 +993,11 @@ async function rasterize(swf = false, settings = null, createJS = false) {
     player.destroy();
   }
 }
-function download(content, extension) {
+function download(content, extension, name = doc.name) {
   const link = document.createElement("a");
   const type = extension === ".html" ? "text/html;charset=utf-8" : "application/octet-stream";
   link.href = URL.createObjectURL(new Blob([content], { type }));
-  link.download = doc.name + extension;
+  link.download = name + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -2661,6 +2731,7 @@ function inspect() {
       button(box, "SWF bitmap frames", () => rasterize(true)).id = "swfExport";
       button(box, "XFL beta", () => saveLegacy(".xfl")).id = "xflExport";
       button(box, "FLA beta", () => saveLegacy(".fla")).id = "flaExport";
+      button(box, "Export MP4", exportMP4).id = "mp4Export";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
       options(
         "Publish hidden layers",

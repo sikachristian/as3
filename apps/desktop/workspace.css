@@ -824,12 +824,17 @@ dialog::backdrop {
     rotate: 360deg;
   }
 }
+@media (max-width: 1340px) {
+  header {
+    gap: 2px;
+  }
+  #work header > button {
+    padding-inline: 7px;
+  }
+}
 @media (max-width: 1160px) {
   #work {
     --dock: 286px;
-  }
-  header {
-    gap: 2px;
   }
   header button:has(.uiIcon):not(#ask, #publish) span {
     display: none;
@@ -2041,7 +2046,7 @@ dialog.contextPopup:not([open]) {
 }
 #saveOptions {
   padding: 7px 5px;
-  margin-left: -6px;
+  margin-left: -2px;
 }
 #saveMenu {
   margin: 0;

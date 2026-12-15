@@ -8,6 +8,7 @@ fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
 await (await import("./format.js")).checkFormat();
 await (await import("./recover-video.js")).checkRecoverVideo();
+await import("./export-mp4.js");
 await import("./collect.js");
 (await import("./binary-text.js")).checkBinaryText();
 await import("./binary-actions.js");

@@ -106,6 +106,7 @@ The player supports nested timelines, named children, library class instances, t
 | HTML | Interactive playback, compiled AS3, controls and audio in a standalone file. Audio starts after user interaction. |
 | PNG sequence and sprite sheet | Transparent frames with JSON timing, offsets and rectangles. Optional MaxRects packing, trimming, stacking, padding and extrusion. Scripts, native controls and audio are omitted. |
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
+| [MP4](apps/desktop/README.md#mp4-video) | H.264 video with optional AAC stereo sound from the main timeline. Requires local FFmpeg. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
@@ -150,7 +151,7 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
-Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
+Install FFmpeg with libx264, AAC and FFprobe on your PATH for video export tests. Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
 
 [Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Flash Professional CC 2015 authoring checks](docs/flash-authoring.md)
 

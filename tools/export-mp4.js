@@ -1,0 +1,189 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { crc32 } from "node:zlib";
+
+const limit = 256 * 1024 * 1024;
+const signature = Buffer.from("89504e470d0a1a0a", "hex");
+const run = promisify(execFile);
+function check(ok) {
+  if (!ok) throw Error("Invalid or oversized MP4 export data");
+}
+
+// Accept canvas RGB/RGBA PNGs only. Check every frame before handing the
+// stream to a decoder. Skip ancillary metadata, including color profiles.
+function frames(body, offset, width, height, count) {
+  const pieces = [];
+  let chunks = 0;
+  for (let n = 0; n < count; n++) {
+    check(body.subarray(offset, offset + 8).equals(signature));
+    pieces.push(signature);
+    offset += 8;
+    let first = true,
+      pixels = false;
+    for (;;) {
+      check(++chunks <= 100000 && offset + 12 <= body.length);
+      const size = body.readUInt32BE(offset);
+      const end = offset + 12 + size;
+      check(
+        end <= body.length &&
+          crc32(body.subarray(offset + 4, end - 4)) ===
+            body.readUInt32BE(end - 4),
+      );
+      const kind = body.toString("latin1", offset + 4, offset + 8);
+      const data = offset + 8;
+      if (first) {
+        check(
+          kind === "IHDR" &&
+            size === 13 &&
+            body.readUInt32BE(data) === width &&
+            body.readUInt32BE(data + 4) === height &&
+            body[data + 8] === 8 &&
+            [2, 6].includes(body[data + 9]) &&
+            body.readUIntBE(data + 10, 3) === 0,
+        );
+        first = false;
+      } else if (kind === "IDAT") {
+        pixels ||= size > 0;
+      } else if (kind === "IEND") {
+        check(size === 0 && pixels);
+      } else {
+        check(
+          /^[a-z][A-Za-z]{3}$/.test(kind) &&
+            !["acTL", "fcTL", "fdAT"].includes(kind),
+        );
+        offset = end;
+        continue;
+      }
+      pieces.push(body.subarray(offset, end));
+      offset = end;
+      if (kind === "IEND") break;
+    }
+  }
+  check(offset === body.length);
+  return pieces;
+}
+
+// One local export at a time bounds aggregate encoder CPU and temporary disk.
+let running = false;
+export async function encodeMP4(body) {
+  if (running) throw Error("An MP4 export is already running");
+  check(Buffer.isBuffer(body) && body.length >= 24 && body.length <= limit);
+  const width = body.readUInt32BE(0),
+    height = body.readUInt32BE(4);
+  const count = body.readUInt32BE(8),
+    audio = body.readUInt32BE(12);
+  const fps = body.readDoubleBE(16);
+  check(
+    width &&
+      height &&
+      width <= 8192 &&
+      height <= 8192 &&
+      width * height <= 16777216 &&
+      count &&
+      count <= 2000 &&
+      width * height * count <= 2e9 &&
+      fps >= 1 &&
+      fps <= 120 &&
+      count / fps <= 600,
+  );
+  check(
+    24 + audio < body.length &&
+      audio % 4 === 0 &&
+      (!audio || Math.abs(audio / 4 - (count * 44100) / fps) <= 1),
+  );
+  const images = frames(body, 24 + audio, width, height, count);
+  running = true;
+  let dir;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "as3-mp4-"));
+    await writeFile(join(dir, "frames.png"), images);
+    if (audio)
+      await writeFile(join(dir, "audio.pcm"), body.subarray(24, 24 + audio));
+    // Fixed private filenames, demuxers and decoders. No URLs, shell,
+    // playlists, imported paths or user-supplied options reach FFmpeg.
+    await run(
+      "ffmpeg",
+      [
+        "-nostdin",
+        "-v",
+        "error",
+        "-xerror",
+        "-filter_threads",
+        "1",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "image2pipe",
+        "-c:v",
+        "png",
+        "-threads",
+        "1",
+        "-max_pixels",
+        String(Math.ceil(width / 16) * Math.ceil(height / 16) * 256),
+        "-framerate",
+        String(fps),
+        "-i",
+        "frames.png",
+        ...(audio
+          ? [
+              "-protocol_whitelist",
+              "file",
+              "-f",
+              "s16le",
+              "-ar",
+              "44100",
+              "-ac",
+              "2",
+              "-i",
+              "audio.pcm",
+            ]
+          : []),
+        "-map",
+        "0:v:0",
+        ...(audio ? ["-map", "1:a:0", "-c:a", "aac", "-b:a", "160k"] : ["-an"]),
+        "-vf",
+        "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:black",
+        "-c:v",
+        "libx264",
+        "-threads:v",
+        "2",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "-fs",
+        String(limit),
+        "-f",
+        "mp4",
+        "movie.mp4",
+      ],
+      {
+        cwd: dir,
+        timeout: 120000,
+        killSignal: "SIGKILL",
+        maxBuffer: 65536,
+        windowsHide: true,
+      },
+    );
+    const file = join(dir, "movie.mp4");
+    const { size } = await stat(file);
+    check(size > 0 && size < limit);
+    return await readFile(file);
+  } catch (error) {
+    if (error.code === "ENOENT")
+      throw Error("Install FFmpeg with libx264 and AAC to export MP4");
+    throw Error(
+      "MP4 encoding failed. Check FFmpeg support, input frames and export limits.",
+    );
+  } finally {
+    running = false;
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+}

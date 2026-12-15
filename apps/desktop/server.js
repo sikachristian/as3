@@ -1,4 +1,5 @@
 import { proxyArchive } from "./archive.js";
+import { encodeMP4 } from "../../tools/export-mp4.js";
 import { generate } from "./agent.js";
 import { formatAS3 } from "./format.js";
 import { createServer } from "node:http";
@@ -83,6 +84,18 @@ export function studio(config) {
       res.setHeader("X-Frame-Options", "DENY");
       if (req.method === "POST") {
         assert.equal(req.headers.origin, "http://" + host);
+        if (req.url === "/export-mp4") {
+          assert.equal(req.headers["content-type"], "application/octet-stream");
+          assert(
+            +req.headers["content-length"] <= 256 * 1024 * 1024,
+            "MP4 input exceeds 256 MiB",
+          );
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const movie = await encodeMP4(Buffer.concat(chunks));
+          res.writeHead(200, { "Content-Type": "video/mp4" }).end(movie);
+          return;
+        }
         assert(["/compile", "/assistant", "/format", "/archive"].includes(req.url));
         assert.equal(req.headers["content-type"], "application/json");
         // Binary FLA imports include embedded bitmaps and expanded vector paths.
@@ -133,6 +146,7 @@ export function studio(config) {
         "/studio.css": "apps/desktop/studio.css",
         "/help.js": "apps/desktop/help.js",
         "/gallery.js": "apps/desktop/gallery.js",
+        "/movie-audio.js": "apps/desktop/movie-audio.js",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
         "/xfl-text.js": "apps/desktop/xfl-text.js",

@@ -122,7 +122,7 @@ export async function editor(origin, map) {
         ),
       }),
     );
-    for (const name of ["xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
+    for (const name of ["movie-audio.js", "xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
       await page.route("**/" + name, (r) =>
         r.fulfill({
           contentType: "text/javascript",
@@ -1169,6 +1169,8 @@ export async function editor(origin, map) {
     await page.getByText(/Use Publish for text fields/).waitFor();
     await click("videoExport");
     await page.getByText(/WebM needs canvas layers/).waitFor();
+    await click("exportMp4");
+    await page.getByText(/MP4 needs canvas layers/).waitFor();
     await page.click('[title="titleField · 1"]');
     await click("cutFrame");
     assert.equal(
@@ -1508,7 +1510,16 @@ export async function editor(origin, map) {
       assert.deepEqual(await rgb(), [0, 0, 255, 255]);
       await click("projects");
     }
+    const longMovie = structuredClone(videoDoc);
+    longMovie.scene.symbols.app.frames = 601;
+    longMovie.scene.fps = 1;
+    await upload(longMovie);
+    await click("exportMp4");
+    await page.getByText(/Reduce the MP4 length/).waitFor();
+    await click("projects");
     await upload(videoDoc);
+    await (await import("./movie-audio.js")).checkMovieAudio(page);
+    await (await import("./mp4.js")).checkMP4(page, download);
     const sequence = await download("sheet");
     const batch = await readFile(await sequence.path());
     assert.equal(batch.readUInt16LE(batch.length - 12), 14);

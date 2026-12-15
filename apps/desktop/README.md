@@ -139,6 +139,16 @@ In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call start
 
 Draw with Pencil using a stylus to record pressure and tilt samples. After release, choose Pressure and tilt to widen the brush as the pen leans. Width profile also offers Taper and Thin ends for mouse-drawn paths. Switch to Uniform for dashed or dotted lines. The live sketch is a centerline. The finished profile appears on release.
 
+### MP4 video
+
+Choose **Export MP4** next to Test Movie, or deselect everything on the main stage and open Export in the inspector. The browser downloads a movie named after the project. Install FFmpeg with libx264 and AAC on the local server’s PATH and restart Studio if needed. On macOS with Homebrew, run `brew install ffmpeg`. No cloud encoding service is involved.
+
+Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
+
+Place audio on the **main timeline**. The mixer handles Event, Start, Stop and Stream cues, gain, trim and repeats. It creates 44.1 kHz stereo AAC when cues are present. A project without cues produces a video-only MP4. Nested and scripted sounds are omitted. Imported video frames are silent, so add a separate sound cue if needed.
+
+Each export is limited to 2,000 frames, 10 minutes, 1–120 fps, 8,192 pixels per side, 16,777,216 pixels per frame and two billion pixels in total. The assembled PNG frames and PCM audio must fit in 256 MiB. FFmpeg runs one job at a time for up to two minutes. Relink missing video before exporting. For large projects, save a copy and shorten the timeline or reduce the stage size.
+
 ### Silent WebM
 
 With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and honors Publish hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).

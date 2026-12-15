@@ -201,7 +201,7 @@ export async function checkVideo(page, upload, click, download) {
   await click("projects");
   await upload(external);
   await page.getByText(/Missing linked video linked.webm/).waitFor();
-  for (const id of ["sheet", "videoExport"]) {
+  for (const id of ["sheet", "videoExport", "mp4Export"]) {
     await (await reveal(page, page.locator("#" + id))).click();
     await page.getByText(/Missing linked video linked.webm/).waitFor();
   }
