@@ -295,6 +295,20 @@ export function placementMatrix(
   p: { pivotX?: number; pivotY?: number },
 ): DOMMatrix;
 export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
+export function connectCue(
+  source: AudioBufferSourceNode,
+  output: AudioNode,
+  cue: {
+    start: number;
+    end: number;
+    volume: number;
+    plays: number;
+    pan?: number;
+    envelope?: [number, number, number][];
+  },
+  when: number,
+  offset: number,
+): void;
 export function createPlayer(options: {
   images?: Map<string, ImageBitmap>;
   container: HTMLElement;

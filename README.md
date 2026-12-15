@@ -41,18 +41,18 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 
 | Area | What you can do |
 | --- | --- |
-| Stage and artwork | Draw primitives and pencil strokes, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
-| Timeline | Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and edit poses with onion skinning. |
+| Stage and artwork | Edit individual rectangle corners, oval arcs, rings, polygons and stars. Draw pencil strokes, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
+| Timeline | Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and transform poses across onion markers. Loop a selected interval. |
 | Layers | Nest folders, Shift-select ranges, Command-click or Ctrl-click separate names, drag groups and copy branches. Toggle visibility, lock and colored outlines. Use animated masks and nonprinting guides. |
 | Symbols | Convert artwork with a registration point, edit linked definitions in place, make independent copies, and author MovieClip, Graphic and four-state Button symbols. |
 | Motion | Insert property keys, split and join motion spans, edit easing by property, follow a curved guide, orient to a path and exchange motion presets. Pair up to 26 shape hints to control outline correspondence. |
 | Character animation | Pose two- or three-bone chains with IK targets or FK rotation handles. Set joint limits, lock an angle, reverse the bend and bind individual limb mesh points. |
 | Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
 | Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
-| Video | Import a short silent clip as sampled frames, replace or relink its source and seek with the timeline. |
+| Video | Place video on the stage or in the Library. Sample FLV and browser video, extract an editable stereo track, resize, relink and scrub. |
 | Accessibility | Set names, descriptions, tab order and keyboard navigation inside containers. Hide decorative objects from the published accessibility tree. |
 | AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
-| Sound | Import short WAV or MP3 clips, inspect a waveform, trim, set gain and repeat count, and choose Event, Start, Stop or Stream cues. |
+| Sound | Import short WAV or MP3 clips, audition trims, set pan, stereo envelopes and repeat count, and choose Event, Start, Stop or Stream cues. |
 | Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
 
 ## AS3 Assistant
@@ -107,6 +107,7 @@ The player supports nested timelines, named children, library class instances, t
 | PNG sequence and sprite sheet | Transparent frames with JSON timing, offsets and rectangles. Optional MaxRects packing, trimming, stacking, padding and extrusion. Scripts, native controls and audio are omitted. |
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | [MP4](apps/desktop/README.md#mp4-video) | H.264 video with optional AAC stereo sound from the main timeline. Requires local FFmpeg. |
+| QuickTime MOV | Lossless PNG frames with alpha and optional stereo PCM. Right-click Export MP4 for range and duration controls. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |

@@ -136,7 +136,7 @@
         <button id="ask">✦ AS3 Assistant</button
         ><button id="actions">ƒx　Actions</button
         ><button id="test">▷　Test Movie</button
-        ><button id="exportMp4" title="Export the stage timeline as MP4">Export MP4</button
+        ><button id="exportMp4" title="Export MP4 · Right-click for frame range and QuickTime">Export MP4</button
         ><button id="publish" class="primary">Publish ↗</button>
       </header>
       <nav aria-label="Stage tools">
@@ -157,6 +157,8 @@
         </button>
         <button data-tool="line" title="Line">╱</button>
         <button data-tool="rect" title="Rectangle">□</button
+        ><button data-tool="ellipse" title="Oval Primitive">⬭</button
+        ><button data-tool="polystar" title="PolyStar">☆</button
         ><button data-tool="circle" title="Circle">○</button
         ><button data-tool="output" title="Text">T</button
         ><button data-tool="input" title="Input field">I₋</button
@@ -188,7 +190,7 @@
           ><button id="anchorOnion" title="Anchor onion markers">Pin</button
           ><button
             id="editRange"
-            title="Move selected unlocked layers across the marked frames"
+            title="Edit multiple frames · Drag artwork to move it or right-click for transforms"
           >
             Edit range
           </button>
@@ -216,6 +218,7 @@
                   stroke-linejoin="round"
                   stroke-linecap="round"
                 />
+                <polygon id="polyPreview" stroke-linejoin="round" />
               </svg>
             </div>
           </div>
@@ -266,11 +269,11 @@
             <div class="space"></div>
             <button
               id="importVideo"
-              title="Import silent video at document frame rate"
+              title="Import video at document frame rate"
             >
               Video…
             </button>
-            <input hidden type="file" id="videoFile" accept="video/*" />
+            <input hidden type="file" id="videoFile" accept="video/*,.flv,.f4v" />
             <button id="importImage" title="Import PNG or JPEG">Image…</button
             ><input
               hidden
@@ -285,6 +288,24 @@
             <input type="checkbox" id="linkVideo" /> Link video instead of
             embedding
           </label>
+          <details id="videoOptions">
+            <summary>Video import options</summary>
+            <label>Playback
+              <select id="videoMode">
+                <option value="once">Embedded · play once</option>
+                <option value="loop">Graphic · loop</option>
+                <option value="movie">Movie Clip · independent</option>
+              </select>
+            </label>
+            <label><input type="checkbox" id="videoPlace" checked /> Place instance on stage</label>
+            <fieldset id="videoPlacement">
+              <label><input type="checkbox" id="videoAtFrame" /> Start at current frame</label>
+              <label><input type="checkbox" id="videoExtend" checked /> Extend timeline</label>
+              <label><input type="checkbox" id="videoResize" /> Match stage size to video</label>
+            </fieldset>
+            <label><input type="checkbox" id="videoAudio" /> Import soundtrack</label>
+            <small>Sound is embedded separately. Replacing or relinking footage keeps the existing sound.</small>
+          </details>
           <input
             id="search"
             type="search"
@@ -332,6 +353,8 @@
           </select>
           <label><input id="shortRows" type="checkbox" />Short</label>
           <label><input id="tintRows" type="checkbox" checked />Tint</label
+          ><button id="loopFrames" aria-label="Loop frames" aria-pressed="false"
+            title="Loop selected frames or the entire timeline">↻</button
           ><button id="play">▶ Play</button
           ><input id="frame" type="number" min="1" aria-label="Frame" /><span
             id="duration"
@@ -353,6 +376,7 @@
             <option value="copy">Copy frames</option>
             <option value="cut">Cut frames</option>
             <option value="paste">Paste frames</option>
+            <option value="transform">Transform frames…</option>
             <option value="reverse">Reverse frames</option></select
           ><label>Label <input id="label" size="11" /></label>
           <select
@@ -412,6 +436,25 @@
         <div class="dialogActions">
           <button type="button" data-close>Cancel</button>
           <button class="primary" id="confirmCopy">Save copy</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="rangeDialog" class="taskWindow" aria-label="Transform frames">
+      <form id="rangeTransform">
+        <div class="bar"><b>Transform frames</b><button type="button" data-close aria-label="Close">×</button></div>
+        <strong id="rangeDescription"></strong>
+        <div class="transformGrid">
+          <label>Move X (px)<input name="dx" type="number" required value="0" step="any" /></label>
+          <label>Move Y (px)<input name="dy" type="number" required value="0" step="any" /></label>
+          <label>Scale X (%)<input name="sx" type="number" required value="100" step="any" /></label>
+          <label>Scale Y (%)<input name="sy" type="number" required value="100" step="any" /></label>
+          <label>Rotate (°)<input name="angle" type="number" required value="0" step="any" /></label>
+          <label>Opacity (%)<input name="opacity" type="number" required value="100" min="0" step="any" /></label>
+        </div>
+        <small>Values are relative to each pose. Scale and rotation use each instance’s pivot.</small>
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button>
+          <button class="primary" id="applyRange">Apply</button>
         </div>
       </form>
     </dialog>
@@ -540,6 +583,23 @@
         </div>
       </form>
     </dialog>
+    <dialog id="movieOptions" class="taskWindow" aria-label="Video export options">
+      <form id="movieForm">
+        <div class="bar"><b>Video export</b><button type="button" data-close aria-label="Close">×</button></div>
+        <label>Format
+          <select id="movieFormat">
+            <option value="mp4">MP4 · H.264</option>
+            <option value="mov">QuickTime · PNG with alpha</option>
+          </select>
+        </label>
+        <label>First frame <input id="movieFirst" type="number" min="1" required /></label>
+        <label>Frame count <input id="movieCount" type="number" min="1" max="2000" required /></label>
+        <label><input id="movieSound" type="checkbox" checked /> Include timeline sound</label>
+        <small id="movieSummary"></small>
+        <small>Longer exports repeat the timeline. QuickTime removes the stage background. Scripts and interactive controls are omitted.</small>
+        <div class="dialogActions"><button type="button" data-close>Cancel</button><button class="primary" id="movieRender">Export video</button></div>
+      </form>
+    </dialog>
     <dialog id="publishDialog" class="taskWindow" aria-label="Publish">
       <form method="dialog" id="publishForm">
         <div class="bar">
@@ -578,7 +638,22 @@
           >Library
           <select id="sounds"></select
         ></label>
-        <canvas id="wave" width="512" height="100"></canvas>
+        <div id="soundEdit">
+          <div id="soundTools">
+            <button id="soundPlay" type="button">Play</button>
+            <button id="soundStop" type="button" disabled>Stop</button>
+            <button id="soundSeconds" type="button" aria-pressed="true">Seconds</button>
+            <button id="soundFrames" type="button" aria-pressed="false">Frames</button>
+            <button id="soundZoomOut" type="button" aria-label="Zoom out of sound">−</button>
+            <button id="soundZoomIn" type="button" aria-label="Zoom into sound">+</button>
+          </div>
+          <div id="soundView" tabindex="0" aria-label="Sound timeline">
+            <div id="soundScale">
+              <canvas id="wave" width="512" height="100"></canvas>
+              <div id="soundRuler"></div>
+            </div>
+          </div>
+        </div>
         <label
           >Playback
           <select id="sound-mode">
@@ -593,14 +668,34 @@
           <input id="sound-volume" type="number" min="0" max="1" step="0.05"
         /></label>
         <label
-          >Trim start (s) <input type="number" id="sound-start" step="any"
+          ><span id="soundIn">Trim start (s)</span><input type="number" id="sound-start" step="any"
         /></label>
         <label
-          >Trim end (s) <input type="number" id="sound-end" step="any"
+          ><span id="soundOut">Trim end (s)</span><input type="number" id="sound-end" step="any"
         /></label>
         <label
           >Plays <input id="sound-plays" type="number" min="1" max="99"
         /></label>
+        <label>Pan (−100 to 100)
+          <input id="sound-pan" type="number" min="-100" max="100" step="1" value="0" />
+        </label>
+        <label>Effect
+          <select id="sound-effect">
+            <option value="none">None</option>
+            <option value="left">Left Channel</option>
+            <option value="right">Right Channel</option>
+            <option value="ltr">Fade Left to Right</option>
+            <option value="rtl">Fade Right to Left</option>
+            <option value="in">Fade In</option>
+            <option value="out">Fade Out</option>
+            <option value="custom">Custom envelope</option>
+          </select>
+        </label>
+        <section id="soundEnvelope" hidden>
+          <div>Time %</div><div>Left %</div><div>Right %</div>
+          <button id="soundAdd" type="button">+ Point</button>
+          <div id="soundPoints"></div>
+        </section>
         <div id="soundStatus" role="status"></div>
       </div>
       <div class="dialogActions">

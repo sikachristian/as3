@@ -156,6 +156,18 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    for (const check of [
+      (await import("./video-more.js")).checkVideoMore,
+      (await import("./movie-range.js")).checkMovieRange,
+      (await import("./sound-more.js")).checkSoundMore,
+      (await import("./drawing-more.js")).checkDrawingMore,
+      (await import("./timeline-more.js")).checkTimelineMore,
+    ]) {
+      await check(page, upload, click, download);
+      map.merge(await page.evaluate(() => window.__coverage__));
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+    }
     await (await import("./fonts.js")).checkFonts(page);
     await (await import("./xfl-more.js")).checkXflMore(page);
     await (await import("./format.js")).checkFormatting(page, upload, click);

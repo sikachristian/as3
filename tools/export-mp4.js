@@ -68,7 +68,7 @@ function frames(body, offset, width, height, count) {
 
 // One local export at a time bounds aggregate encoder CPU and temporary disk.
 let running = false;
-export async function encodeMP4(body) {
+export async function encodeMP4(body, alpha = false) {
   if (running) throw Error("An MP4 export is already running");
   check(Buffer.isBuffer(body) && body.length >= 24 && body.length <= limit);
   const width = body.readUInt32BE(0),
@@ -145,26 +145,37 @@ export async function encodeMP4(body) {
           : []),
         "-map",
         "0:v:0",
-        ...(audio ? ["-map", "1:a:0", "-c:a", "aac", "-b:a", "160k"] : ["-an"]),
-        "-vf",
-        "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:black",
-        "-c:v",
-        "libx264",
-        "-threads:v",
-        "2",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "18",
-        "-pix_fmt",
-        "yuv420p",
+        ...(audio
+          ? [
+              "-map",
+              "1:a:0",
+              "-c:a",
+              ...(alpha ? ["pcm_s16le"] : ["aac", "-b:a", "160k"]),
+            ]
+          : ["-an"]),
+        ...(alpha
+          ? ["-c:v", "png", "-pix_fmt", "rgba", "-threads:v", "2"]
+          : [
+              "-vf",
+              "pad=ceil(iw/2)*2:ceil(ih/2)*2:0:0:black",
+              "-c:v",
+              "libx264",
+              "-threads:v",
+              "2",
+              "-preset",
+              "veryfast",
+              "-crf",
+              "18",
+              "-pix_fmt",
+              "yuv420p",
+            ]),
         "-movflags",
         "+faststart",
         "-fs",
         String(limit),
         "-f",
-        "mp4",
-        "movie.mp4",
+        alpha ? "mov" : "mp4",
+        "movie.bin",
       ],
       {
         cwd: dir,
@@ -174,7 +185,7 @@ export async function encodeMP4(body) {
         windowsHide: true,
       },
     );
-    const file = join(dir, "movie.mp4");
+    const file = join(dir, "movie.bin");
     const { size } = await stat(file);
     check(size > 0 && size < limit);
     return await readFile(file);
@@ -182,7 +193,7 @@ export async function encodeMP4(body) {
     if (error.code === "ENOENT")
       throw Error("Install FFmpeg with libx264 and AAC to export MP4");
     throw Error(
-      "MP4 encoding failed. Check FFmpeg support, input frames and export limits.",
+      "MP4 or QuickTime encoding failed. Check FFmpeg support, input frames and export limits.",
       { cause: error },
     );
   } finally {

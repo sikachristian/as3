@@ -24,6 +24,8 @@ const paths = {
     '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" />',
   slash: '<path d="M22 2 2 22" />',
   square: '<rect width="18" height="18" x="3" y="3" rx="2" />',
+  polystar: '<path d="M12 2 15 8.5 22 9.4 17 14.4 18.2 21.5 12 18 5.8 21.5 7 14.4 2 9.4 9 8.5Z" />',
+  oval: '<ellipse cx="12" cy="12" rx="10" ry="7" />',
   circle: '<circle cx="12" cy="12" r="10" />',
   type: '<path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" />',
   "text-cursor-input":
@@ -118,6 +120,8 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
     line: "slash",
     rect: "square",
     circle: "circle",
+    ellipse: "oval",
+    polystar: "polystar",
     output: "type",
     input: "text-cursor-input",
     button: "rectangle-horizontal",
@@ -129,8 +133,10 @@ function stageTooltips() {
   const descriptions = {
     select: "Click an object to select it. Drag to move it.",
     pencil: "Drag to draw a freehand stroke.",
-    line: "Drag from the start of a straight line to its end.",
-    rect: "Drag between opposite corners to draw a filled rectangle.",
+    line: "Drag to draw a line. Shift constrains the angle to 45° increments.",
+    rect: "Drag to draw a rectangle. Shift makes a square. Alt draws from the center.",
+    polystar: "Choose Polygon or Star in Properties. Drag from the center to a point to set size and angle.",
+    ellipse: "Drag to draw an oval. Shift constrains to a circle. Alt draws from the center.",
     circle: "Drag horizontally to set the diameter of a filled circle.",
     output: "Click for text that grows as you type, or drag to set a fixed text box.",
     input: "Draw a field where viewers can type when the movie runs.",
@@ -258,6 +264,7 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
   work.classList.remove("sizing"),
 );
 const groups = [
+  ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
   ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %)$/],
   ["Document", /^(Go to scene|Scene start|Frames|FPS|Background|Symbol name)$/],
   ["Instance", /^(Instance|Library name|AS3 class|Swap symbol)$/],
@@ -272,7 +279,7 @@ const groups = [
   ],
   [
     "Geometry",
-    /^(Width|Height|Corner radius|Stroke width|Width profile|Edit path|Finish path)$/,
+    /^(Width|Height|Corner radius|Top left|Top right|Bottom left|Bottom right|Lock corners|Unlock corners|Start angle|End angle|Inner radius %|Open path|Close path|Reset primitive|Convert to path|Stroke width|Width profile|Edit path|Finish path)$/,
   ],
   [
     "Appearance",
@@ -297,7 +304,7 @@ const groups = [
   ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
   ["Playback", /playback|pick frame|first frame|poses/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
-  ["Export", /PNG|Sprite sheet|CreateJS|WebM|MP4|SWF|XFL|FLA|publish hidden/i],
+  ["Export", /PNG|Sprite sheet|CreateJS|WebM|MP4|Video export|SWF|XFL|FLA|publish hidden/i],
   [
     "Accessibility",
     /^(Screen reader|Accessible name|Description|Keyboard focus|Tab children|Tab index)$/,

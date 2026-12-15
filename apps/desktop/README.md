@@ -75,6 +75,12 @@ function step(e:MouseEvent):void {
 
 [Supported APIs and limits](../../docs/compatibility.md) describe the current browser runtime.
 
+## Editable primitives
+
+With Rectangle selected, unlock the corners to edit each radius independently. Negative values cut into the corner. Use Oval to draw a sector, ring or open arc with start and end angles and an inner radius. Reset primitive returns the original size and shape settings. Conversion preserves the vector outline and removes the primitive controls. Converted SVG anchors cannot yet be edited individually.
+
+Hold Shift to constrain a line to 45° increments or draw a square or circle. Alt or Option draws rectangles and ovals from the center. For PolyStar, choose Polygon or Star and set 3–32 sides. Drag from the center toward the first point. Change the first point angle or star point size in Properties.
+
 ## Edit paths and keys
 
 Use **Pencil** (Y) for a freehand vector stroke, **Line** for a straight stroke and **Select** (V) to move a layer. Set stroke width, fill color and dimensions in Properties. **Copy pose** and **Paste pose** transfer the current transform and key properties between instances. **Shift-F6** clears the selected key. The blend selector composites a vector subtree with the layers behind it.
@@ -85,7 +91,9 @@ Select a uniform Line and open **Geometry → Edit path**. Drag the gold midpoin
 
 Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range in seconds. The waveform shows the first channel. Gain ranges from zero to one. Plays includes the first pass. Event allows overlap, Start ignores an already playing instance of that asset and Stop ends matching voices. Assign the cue. Choose the same sound from the dialog library to reuse it on another frame. Select **No cue** to remove the assignment.
 
-Click inside the running movie to unlock audio before reaching the cue. Scrubbing stays silent. The file is embedded in the project and published HTML, so short clips work best. The import screen checks the estimated project size against a 3.5 MB budget. Volume, looping and trim apply to file cues. The two synthesized bells remain available from the timeline.
+Use **Play** in the sound editor to audition changes before assigning the cue. Switch between frames and seconds for trim values. Zoom magnifies the saved waveform up to 8×. Scroll horizontally to inspect a shorter interval. Set pan between −100 and 100 or select a channel, fade or custom envelope. Each custom point sets time and both channel levels as percentages. Use two to eight points in ascending order, starting at 0% and ending at 100%.
+
+Editor playback mixes the active timeline. Scrubbing stays silent. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
 
 ## Import a bitmap
 
@@ -153,9 +161,15 @@ Choose **Export MP4** next to Test Movie, or deselect everything on the main sta
 
 Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
 
-Place audio on the **main timeline**. The mixer handles Event, Start, Stop and Stream cues, gain, trim and repeats. It creates 44.1 kHz stereo AAC when cues are present. A project without cues produces a video-only MP4. Nested and scripted sounds are omitted. Imported video frames are silent, so add a separate sound cue if needed.
+Place audio on the **main timeline**. The mixer handles Event, Start, Stop and Stream cues, gain, trim and repeats. It creates 44.1 kHz stereo AAC when cues are present. A project without cues produces a video-only MP4. Nested and scripted sounds are omitted. Use Import soundtrack to create an editable Stream cue when importing video.
 
 Each export is limited to 2,000 frames, 10 minutes, 1–120 fps, 8,192 pixels per side, 16,777,216 pixels per frame and two billion pixels in total. The assembled PNG frames and PCM audio must fit in 256 MiB. FFmpeg runs one job at a time for up to two minutes. Relink missing video before exporting. For large projects, save a copy and shorten the timeline or reduce the stage size.
+
+### QuickTime, frame ranges and duration
+
+Right-click **Export MP4** or choose **Video export options…** in the document inspector. Choose the first frame and the number of frames to render. The dialog shows duration at the project frame rate. An active loop on the main timeline supplies the initial range. A count extending past the end repeats the timeline, including its audio mix. Deselect Include timeline sound for a silent file.
+
+QuickTime MOV stores lossless PNG frames with transparency and optional uncompressed stereo PCM. The exporter removes the stage background. Other opaque artwork remains visible. MP4 keeps the stage background. Both formats use the same local render limits.
 
 ### Silent WebM
 
@@ -247,6 +261,10 @@ Double-click an unlocked visible instance with the Select tool. The selected ins
 
 Turn on Onion skin to see neighboring canvas artwork. The range menu shows one, two or five frames on each side, or the entire timeline. Drag either amber endpoint in the timeline header to adjust the interval. Pin keeps the endpoints in place while you scrub. Lock a static layer to leave it out of the preview.
 
+Right-click **Edit range** or choose **Transform frames…** from a frame menu. Select frames first or use the onion markers. Enter relative movement, rotation, scale and opacity. Transforms use each instance’s pivot and skip blank poses and hidden or locked layers. A single undo restores the prior poses.
+
+Select a frame interval and enable **Loop frames**. Drag the ruler markers to adjust the interval. With no selection, the loop spans the whole timeline. The loop controls editor playback and does not change published timing.
+
 Enable Edit range, then drag a visible instance with Select. Its poses across the highlighted interval move by the same distance, including position keys between the endpoints. Undo reverses the range move. Turn off Edit range to drag one pose again. Native controls stay interactive only in playback and are omitted from onion imagery.
 
 Toggle the square in a Timeline row for a colored outline. Change its color under Properties. Use the column header for all layers or Option-click a square for the other layers. Outlines in the onion toolbar affects adjacent frames. Native controls and images use bounding boxes. These previews leave Test Movie and publish fills intact.
@@ -331,7 +349,11 @@ In Test Movie, expand **Simulate device input**. Send a numeric key code, accele
 
 ## Media and sprite sheets
 
-Import a short browser-decodable video as sampled PNG frames. The importer limits a clip to 240 frames and 32 million total pixels, and the document size limit still applies. Audio is omitted. Linking stores the filename and leaves sampled pixels out of the saved project. After reopening, relink the file before exporting or convert it to embedded media for a portable project.
+Open the Library and expand **Video import options** before choosing **Video…**. Place a clip at the beginning or at the current frame. The timeline extends by default. The stage keeps its size unless you choose Match stage size to video. Deselect Place instance on stage to add only a library item. Embedded plays once, Graphic repeats in sync with the timeline, and Movie Clip advances independently during playback.
+
+For FLV, F4V and soundtrack imports, Studio uses local FFmpeg. Select **Import soundtrack** for video with sound. The editor embeds a stereo 44.1 kHz WAV and assigns a Stream cue on the placement frame. If there is already a cue there, choose another frame or import to the Library and assign the sound separately. Relinking and replacing the picture leave existing audio edits intact. Silent MP4 and WebM imports normally use the browser decoder.
+
+The importer samples up to 1,200 frames and 128 million pixels total. The local decoder accepts source files up to 64 MiB. Sampled PNG frames, sound and the rest of the project share a 64 MiB import budget. Linking stores only the picture filename on save. Relink after reopening before publishing. Extracted audio remains embedded.
 
 Use **Sprite sheet options** to choose Basic or MaxRects packing, set padding and extrude edges. Trimming removes transparent margins from the sheet. Stacking lets identical frames share a rectangle. Restore each frame on a transparent canvas of `sourceW` by `sourceH` at `offsetX`, `offsetY` from the JSON. The individual PNG sequence retains full stage dimensions.
 

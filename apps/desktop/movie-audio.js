@@ -1,9 +1,10 @@
+import { connectCue } from "./player.js";
+
 // Render one linear pass of the document timeline. Offline rendering keeps
 // sample timing independent of the time spent drawing and encoding each frame.
-export async function movieAudio(scene) {
+export async function mixTimeline(scene) {
   const { frames, cues } = scene.symbols[scene.root];
-  const times = Object.keys(cues ?? {}).map(Number);
-  if (!times.length) return new Uint8Array();
+  const times = Object.keys(cues).map(Number);
   const rate = 44100;
   const length = Math.round((frames * rate) / scene.fps);
   if (length * 4 > 128 * 1024 * 1024)
@@ -48,9 +49,7 @@ export async function movieAudio(scene) {
     source.loop = cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;
-    const gain = context.createGain();
-    gain.gain.value = cue.volume;
-    source.connect(gain).connect(context.destination);
+    connectCue(source, context.destination, cue, when, 0);
     // A stream ends at the next key with a sound, even one for another asset.
     let until = when + (cue.end - cue.start) * cue.plays;
     if (cue.mode === "stream")
@@ -59,7 +58,13 @@ export async function movieAudio(scene) {
     source.stop(until);
     active.push({ source, until, id: cue.id });
   }
-  const mix = await context.startRendering();
+  return context.startRendering();
+}
+
+export async function movieAudio(scene) {
+  if (!Object.keys(scene.symbols[scene.root].cues ?? {}).length) return new Uint8Array();
+  const mix = await mixTimeline(scene);
+  const length = mix.length;
   const pcm = new Uint8Array(length * 4);
   const view = new DataView(pcm.buffer);
   let audible = false;

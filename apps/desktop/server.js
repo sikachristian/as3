@@ -1,3 +1,4 @@
+import { importVideo } from "../../tools/import-video.js";
 import { fontFiles, families, fontSheet, embeddedFonts } from "./fonts.js";
 import { proxyArchive } from "./archive.js";
 import { encodeMP4 } from "../../tools/export-mp4.js";
@@ -87,6 +88,19 @@ export function studio(config) {
       res.setHeader("X-Frame-Options", "DENY");
       if (req.method === "POST") {
         assert.equal(req.headers.origin, "http://" + host);
+        if (req.url === "/import-video") {
+          assert.equal(req.headers["content-type"], "application/octet-stream");
+          assert(+req.headers["content-length"] <= 64 * 1024 * 1024, "Video exceeds 64 MiB");
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const result = await importVideo(
+            Buffer.concat(chunks),
+            Number(req.headers["x-frame-rate"]),
+            req.headers["x-soundtrack"] === "true",
+          );
+          res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result));
+          return;
+        }
         if (req.url === "/export-mp4") {
           assert.equal(req.headers["content-type"], "application/octet-stream");
           assert(
@@ -95,8 +109,9 @@ export function studio(config) {
           );
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
-          const movie = await encodeMP4(Buffer.concat(chunks));
-          res.writeHead(200, { "Content-Type": "video/mp4" }).end(movie);
+          const alpha = req.headers["x-video-format"] === "MOV";
+          const movie = await encodeMP4(Buffer.concat(chunks), alpha);
+          res.writeHead(200, { "Content-Type": alpha ? "video/quicktime" : "video/mp4" }).end(movie);
           return;
         }
         assert(["/compile", "/assistant", "/format", "/archive"].includes(req.url));

@@ -1424,6 +1424,17 @@ dialog .closeWindow,
 #soundDialog .audioFields {
   gap: 12px;
 }
+#soundEnvelope:not([hidden]) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 80px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#soundPoints {
+  display: contents;
+}
 #soundDialog .fileChoice {
   display: flex;
   justify-content: center;
@@ -1435,7 +1446,40 @@ dialog .closeWindow,
 #soundDialog .fileChoice:is(:hover, :focus-within) {
   background: var(--hover);
 }
-#soundDialog:has(#assignSound:disabled) #wave {
+#soundEdit {
+  grid-column: 1 / -1;
+}
+#soundTools,
+#soundRuler {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+#soundTools {
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+#soundTools button {
+  padding-inline: 9px;
+}
+#soundTools [aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--fg);
+}
+#soundView {
+  overflow-x: auto;
+}
+#soundScale canvas {
+  display: block;
+}
+#soundRuler {
+  font-size: 11px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  padding-block: 4px;
+}
+#soundDialog:has(#assignSound:disabled) #soundEdit {
   display: none;
 }
 #soundStatus {
@@ -2269,7 +2313,7 @@ dialog.contextPopup:not([open]) {
 }
 
 /* Keep the frame controls on one row when the full labels will fit. */
-@media (min-width: 1341px) and (max-width: 1620px) {
+@media (min-width: 1341px) and (max-width: 1660px) {
   #work .timeline > .bar {
     gap: 2px;
   }
@@ -2280,4 +2324,108 @@ dialog.contextPopup:not([open]) {
   #work .timeline > .bar #audio span {
     display: none;
   }
+}
+
+/* Authoring-only playback markers sit below the onion markers. */
+#rows .track:first-child .loopSpan {
+  border-bottom: 3px solid var(--selected);
+}
+#rows .track:first-child .loopEdge {
+  box-shadow: inset 0 -5px #72e8e1;
+  cursor: ew-resize;
+}
+#rangeTransform .transformGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#rangeTransform input {
+  width: 100%;
+  margin-top: 5px;
+}
+#rangeDescription {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#videoOptions {
+  flex: none;
+  margin: 4px 12px;
+}
+#videoOptions summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+#videoOptions label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-block: 3px;
+}
+#videoPlacement {
+  border: 0;
+  margin: 0;
+  padding: 0 0 0 16px;
+}
+#videoPlacement:disabled {
+  opacity: 0.55;
+}
+#videoOptions small {
+  display: block;
+  line-height: 1.45;
+  color: var(--dim);
+}
+#movieForm {
+  display: grid;
+  gap: 12px;
+  width: min(390px, 78vw);
+}
+#movieForm label:not(:has([type="checkbox"])) {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+}
+#movieForm small {
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+#soundDialog[open] {
+  width: min(600px, 94vw);
+  max-height: 94dvh;
+  min-height: min(460px, 94dvh);
+}
+#soundDialog .audioFields {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  row-gap: 8px;
+}
+#soundDialog .dialogActions {
+  flex: none;
+}
+@media (min-width: 820px) {
+  #soundDialog:has(#soundEnvelope:not([hidden])) {
+    width: min(860px, 94vw);
+  }
+  .audioFields:has(#soundEnvelope:not([hidden])) {
+    grid-template-columns: 122px minmax(150px, 1fr) minmax(350px, 1.7fr);
+  }
+  .audioFields:has(#soundEnvelope:not([hidden])) #soundEdit ~ label {
+    grid-column: 1 / 3;
+  }
+  #soundEnvelope:not([hidden]) {
+    grid-column: 3;
+    grid-row: 4 / span 7;
+    margin-left: 12px;
+    align-self: start;
+  }
+  #soundDialog #wave {
+    height: 76px;
+  }
+}
+#videoOptions small, #movieForm small {
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
 }

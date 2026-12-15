@@ -25,7 +25,13 @@ export async function soundEditor(page) {
       buffer,
     });
   await page.click("#audio");
-  await upload(Buffer.alloc(3000000));
+  await page.evaluate(() => {
+    const input = document.getElementById("soundFile");
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(48 * 1024 * 1024)], "large.wav"));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change"));
+  });
   await page.getByText(/Audio exceeds/).waitFor();
   await upload(Buffer.alloc(8));
   await page.getByText(/Import failed. (?!Audio exceeds)/).waitFor();

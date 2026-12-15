@@ -1,5 +1,5 @@
 import { gallery, requestArchive, thumbnail } from "./gallery.js";
-import { movieAudio } from "./movie-audio.js";
+import { movieAudio, mixTimeline } from "./movie-audio.js";
 import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   paintPath,
@@ -8,6 +8,7 @@ import {
   extendingWidth,
   solveBones,
   contour,
+  connectCue,
   sceneList,
   createPlayer,
   pose,
@@ -45,7 +46,7 @@ const note = (message) => {
   clearTimeout(toastTimer);
   status.classList.toggle(
     "toast",
-    /Saved to projects|Saved locally|exported|already exists|failed|Rendering PNG|Encoding WebM|MP4/i.test(
+    /Saved to projects|Saved locally|exported|already exists|failed|Rendering PNG|Encoding WebM|MP4|MOV/i.test(
       message,
     ),
   );
@@ -60,6 +61,7 @@ function checkpoint() {
   future = [];
 }
 function bind() {
+  setPlaybackRange(null);
   scene = doc.scene;
   root = scene.symbols[path.at(-1)];
   root.labels ??= {};
@@ -75,7 +77,10 @@ function history(from, to) {
 $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
 function choose(t) {
+  const wasPolyStar = tool === "polystar";
   tool = t;
+  if (tool === "polystar") $("propertiesTab").click();
+  if (wasPolyStar || tool === "polystar") showInspector();
   if (t !== "select") {
     editingStroke = null;
     $("pathHandles").replaceChildren();
@@ -141,6 +146,10 @@ async function openProject(data, entry = null) {
   drag = null;
   $("sketch").setAttribute("hidden", "");
   $("linkVideo").checked = false;
+  $("videoPlace").checked = $("videoExtend").checked = true;
+  $("videoResize").checked = $("videoAtFrame").checked = $("videoAudio").checked = false;
+  $("videoPlacement").disabled = false;
+  $("videoMode").value = "once";
   zoom = null;
   images = cache;
   $("onionSize").value = "2";
@@ -148,6 +157,14 @@ async function openProject(data, entry = null) {
   $("editRange").classList.remove("active");
   $("onion").classList.remove("active");
   $("anchorOnion").classList.remove("active");
+  primitiveDefaults.clear();
+  polyTool = {
+    style: "polygon",
+    sides: 5,
+    pointSize: 0.5,
+    outline: 0,
+    lineColor: "#000000",
+  };
   copiedPose = null;
   frameClipboard = null;
   layerClipboard = null;
@@ -459,13 +476,67 @@ function webMovie(width, height, fps, frames) {
     { type: "video/webm" },
   );
 }
-$("exportMp4").onclick = exportMP4;
-async function exportMP4() {
+$("exportMp4").onclick = quickMovie;
+function quickMovie() {
+  return exportMovie(1, scene.symbols[scene.root].frames, true, false);
+}
+function movieSummary() {
+  const count = $("movieCount").valueAsNumber;
+  $("movieSummary").textContent =
+    scene.width +
+    " × " +
+    scene.height +
+    " · " +
+    scene.fps +
+    " fps · " +
+    (count / scene.fps).toFixed(2) +
+    " s";
+}
+function chooseMovie() {
+  $("movieForm").reset();
+  const length = scene.symbols[scene.root].frames;
+  $("movieFirst").max = length;
+  const [first, last] =
+    path.length === 1 && playbackRange ? playbackRange : [1, length];
+  $("movieFirst").value = first;
+  $("movieCount").value = last - first + 1;
+  movieSummary();
+  $("movieOptions").showModal();
+}
+$("exportMp4").oncontextmenu = (e) => {
+  e.preventDefault();
+  chooseMovie();
+};
+$("movieCount").oninput = movieSummary;
+$("movieForm").onsubmit = (event) => {
+  event.preventDefault();
+  $("movieOptions").close();
+  exportMovie(
+    $("movieFirst").valueAsNumber,
+    $("movieCount").valueAsNumber,
+    $("movieSound").checked,
+    $("movieFormat").value === "mov",
+  );
+};
+function sliceAudio(pcm, first, count, fps) {
+  if (!pcm.length) return pcm;
+  const output = new Uint8Array(Math.round((count * 44100) / fps) * 4);
+  let from = (Math.round(((first - 1) * 44100) / fps) * 4) % pcm.length;
+  for (let to = 0; to < output.length;) {
+    const part = pcm.subarray(from, from + output.length - to);
+    output.set(part, to);
+    to += part.length;
+    from = 0;
+  }
+  return output;
+}
+async function exportMovie(first, count, sound, alpha) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
   const { width, height, fps } = copy;
   const main = copy.symbols[copy.root];
-  const count = main.frames;
+  const format = alpha ? "MOV" : "MP4";
+  if (alpha && main.art?.[0]?.[0] === "rect") main.art.shift();
   const name = doc.name;
   const container = document.createElement("div");
   let player;
@@ -478,9 +549,11 @@ async function exportMP4() {
       count / fps > 600 ||
       fps > 120
     )
-      throw Error("Reduce the MP4 length, dimensions or frame rate.");
+      throw Error(
+        "Reduce the " + format + " length, dimensions or frame rate.",
+      );
     const soundScene = { ...copy, sounds: scene.sounds };
-    note("Preparing MP4 audio…");
+    note("Preparing " + format + " audio…");
     player = await createPlayer({
       container,
       images,
@@ -490,9 +563,13 @@ async function exportMP4() {
       container.querySelector("input,textarea,output,button[data-as3-button]")
     )
       throw Error(
-        "MP4 needs canvas layers. Use Publish for native text and buttons.",
+        format +
+          " needs canvas layers. Use Publish for native text and buttons.",
       );
-    const audio = await movieAudio(soundScene);
+    const audio = sound
+      ? sliceAudio(await movieAudio(soundScene), first, count, fps)
+      : new Uint8Array();
+    for (let n = 1; n < first; n++) player.step();
     const header = new DataView(new ArrayBuffer(24));
     [width, height, count, audio.length].forEach((n, i) =>
       header.setUint32(i * 4, n),
@@ -510,20 +587,27 @@ async function exportMP4() {
       ctx.drawImage(container.querySelector("canvas"), 0, 0, width, height);
       const png = await new Promise((resolve) => tile.toBlob(resolve));
       if (!png || (size += png.size) > 256 * 1024 * 1024)
-        throw Error("Reduce the MP4 render size or duration.");
+        throw Error("Reduce the " + format + " render size or duration.");
       parts.push(png);
-      note("Rendering MP4 " + (i + 1) + " / " + count);
+      note("Rendering " + format + " " + (i + 1) + " / " + count);
     }
-    note("Encoding MP4 with local FFmpeg…");
+    note("Encoding " + format + " with local FFmpeg…");
     const response = await fetch("/export-mp4", {
       method: "POST",
+      headers: { "X-Video-Format": format },
       body: new Blob(parts, { type: "application/octet-stream" }),
     });
     if (!response.ok) throw Error(await response.text());
-    download(await response.blob(), ".mp4", name);
-    note("MP4 exported with canvas artwork and main timeline audio only.");
+    download(await response.blob(), "." + format.toLowerCase(), name);
+    note(
+      format +
+        " exported · " +
+        count +
+        " frames" +
+        (audio.length ? " with stereo sound." : " without sound."),
+    );
   } catch (error) {
-    note("MP4 export failed. " + error.message);
+    note(format + " export failed. " + error.message);
   } finally {
     player?.destroy();
   }
@@ -1099,9 +1183,9 @@ $("name").onchange = (e) => {
   doc.name = e.target.value;
   refresh();
 };
-function resolvedPoses() {
+function resolvedPoses(at = frame) {
   const poses = items.map((layer) => ({
-    ...pose(layer, frame),
+    ...pose(layer, at),
     placement: layer,
     name: layer.name,
   }));
@@ -1743,7 +1827,8 @@ function markerStart(event) {
   stop();
   const cell = event.currentTarget,
     header = cell.parentNode;
-  const [a, b] = onionRange(),
+  const loop = cell.classList.contains("loopEdge") && !cell.classList.contains("ghostEdge");
+  const [a, b] = loop ? playbackRange : onionRange(),
     f = Array.from(header.children).indexOf(cell);
   const width = framePitch(cell);
   cell.setPointerCapture(event.pointerId);
@@ -1756,6 +1841,10 @@ function markerStart(event) {
       : frame;
     const left = f === a ? Math.max(1, Math.min(a + delta, b)) : a;
     const right = f === b ? Math.min(root.frames, Math.max(b + delta, a)) : b;
+    if (loop) {
+      setPlaybackRange([left, right]);
+      return paint();
+    }
     customRange = [left - center, right - center];
     $("onionSize").value = "custom";
     refresh();
@@ -1872,7 +1961,10 @@ function paint() {
     cell.classList.toggle("ghostSpan", enabled && f >= first && f <= last);
     const edge = enabled && (f === first || f === last);
     cell.classList.toggle("ghostEdge", edge);
-    cell.onpointerdown = edge ? markerStart : scrubStart;
+    const loopEdge = playbackRange?.includes(f);
+    cell.classList.toggle("loopSpan", !!playbackRange && f >= playbackRange[0] && f <= playbackRange[1]);
+    cell.classList.toggle("loopEdge", !!loopEdge);
+    cell.onpointerdown = edge || loopEdge ? markerStart : scrubStart;
   }
   for (const ghost of enabled ? [false, true] : [false]) {
     const levels = contextStack();
@@ -1943,13 +2035,11 @@ function field(title, value, change, type = "text") {
   input.type = type;
   input.value = value;
   label.classList.toggle("wide", type === "text");
-  input.onchange = () => {
-    checkpoint();
-    change(type === "number" ? Number(input.value) : input.value);
-    refresh();
-  };
+  input.onchange = () =>
+    editInspector(change, type === "number" ? Number(input.value) : input.value);
   label.append(input);
   $("properties").append(label);
+  return input;
 }
 const numeric = (obj, key, title) =>
   field(
@@ -2110,7 +2200,264 @@ function mergePaint(p, d) {
   }
   if (joined.length > 1) paintShape(p, joined, d.fill);
 }
+// Keep primitive parameters editable while storing ordinary vector paths for
+// masks, playback and conversion. Positive radii round out, negative ones cut in.
+const primitiveDefaults = new Map();
+// One set of vertices drives the draft polygon, final path and inspector.
+let polyTool;
+function polyGeometry({ style, sides, pointSize }, phase) {
+  sides = Math.max(3, Math.min(32, Math.round(sides)));
+  const count = style === "star" ? 2 * sides : sides;
+  const points = Array.from({ length: count }, (_, i) => {
+    const t = (phase * Math.PI) / 180 + (i * 2 * Math.PI) / count;
+    const r = style === "star" && i % 2 ? pointSize : 1;
+    return [r * Math.cos(t), r * Math.sin(t)];
+  });
+  const xs = points.map(([x]) => x),
+    ys = points.map(([, y]) => y);
+  const left = Math.min(...xs),
+    top = Math.min(...ys);
+  return {
+    points,
+    left,
+    top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
+  };
+}
+function polyControls(d, p) {
+  function change(key, value) {
+    const next = { ...d, [key]: value };
+    if (p) {
+      // Preserve the drag center, including when an odd number of sides
+      // changes the distance from the center to the bounding box.
+      const before = polyGeometry(d, d.phase),
+        after = polyGeometry(next, next.phase);
+      const rx = d.w / before.width,
+        ry = d.h / before.height;
+      const pos = pose(p, frame);
+      const delta = placementMatrix(pos, p).transformPoint({
+        x: rx * (after.left - before.left),
+        y: ry * (after.top - before.top),
+        w: 0,
+      });
+      move(p, pos.x + delta.x, pos.y + delta.y);
+      d.w = rx * after.width;
+      d.h = ry * after.height;
+      Object.assign(polyTool, {
+        style: next.style,
+        sides: next.sides,
+        pointSize: next.pointSize,
+      });
+    }
+    d[key] = value;
+    if (p) updateArt(d);
+  }
+  options(
+    "PolyStar style",
+    d.style,
+    { polygon: "Polygon", star: "Star" },
+    (v) => change("style", v),
+  );
+  const sides = field(
+    "Number of sides",
+    d.sides,
+    (n) => change("sides", Math.max(3, Math.min(32, Math.round(n)))),
+    "number",
+  );
+  Object.assign(sides, { min: 3, max: 32 });
+  if (d.style === "star") {
+    const depth = field(
+      "Star point size",
+      d.pointSize,
+      (v) => change("pointSize", Math.max(0, Math.min(1, v))),
+      "number",
+    );
+    Object.assign(depth, { min: 0, max: 1, step: 0.01 });
+  }
+  if (p)
+    field(
+      "First point angle",
+      d.phase,
+      (n) => change("phase", n % 360),
+      "number",
+    );
+}
+function polyBox(e) {
+  const { x, y } = point(e);
+  const radius = Math.max(4, Math.hypot(x - drag.x, y - drag.y));
+  const phase = (Math.atan2(y - drag.y, x - drag.x) * 180) / Math.PI;
+  const { points, left, top, width, height } = polyGeometry(polyTool, phase);
+  return {
+    x: drag.x + left * radius,
+    y: drag.y + top * radius,
+    w: width * radius,
+    h: height * radius,
+    phase,
+    preview: points
+      .map(([u, v]) => [drag.x + u * radius, drag.y + v * radius])
+      .join(" "),
+  };
+}
+function primitiveSvg(d) {
+  if (d.kind === "polystar") {
+    const { points, left, top, width, height } = polyGeometry(d, d.phase);
+    return (
+      "M" +
+      points
+        .map(([x, y]) => [
+          ((x - left) * d.w) / width,
+          ((y - top) * d.h) / height,
+        ])
+        .join("L") +
+      "Z"
+    );
+  }
+  const { w, h } = d;
+  if (d.corners) {
+    const [a, b, c, z] = d.corners.map((n) =>
+      Math.min(Math.abs(n), w / 2, h / 2),
+    );
+    const bend = (i, r, x, y) =>
+      "A" + [r, r, 0, 0, +(d.corners[i] > 0), x, y].join(" ");
+    return (
+      "M" +
+      a +
+      " 0L" +
+      (w - b) +
+      " 0" +
+      bend(1, b, w, b) +
+      "L" +
+      w +
+      " " +
+      (h - c) +
+      bend(2, c, w - c, h) +
+      "L" +
+      z +
+      " " +
+      h +
+      bend(3, z, 0, h - z) +
+      "L0 " +
+      a +
+      bend(0, a, a, 0) +
+      "Z"
+    );
+  }
+  const { start, end, inner } = d.oval;
+  const span = (end - start + 360) % 360 || 360;
+  const x = w / 2,
+    y = h / 2;
+  // Two arcs allow a full ellipse without a seam. Reverse the inner
+  // contour so the nonzero winding rule also works for masks.
+  function arc(scale, reverse) {
+    const rx = x * scale,
+      ry = y * scale;
+    const at = (t) => {
+      const angle = ((start + span * t) * Math.PI) / 180;
+      return [x + rx * Math.cos(angle), y + ry * Math.sin(angle)].join(" ");
+    };
+    const step = "A" + [rx, ry, 0, 0, 1 - reverse].join(" ") + " ";
+    return at(reverse) + step + at(0.5) + step + at(1 - reverse);
+  }
+  let svg = "M" + arc(1, 0);
+  const separate = d.openPath || span === 360;
+  if (inner) svg += (separate ? "M" : "L") + arc(inner / 100, 1);
+  else if (!separate) svg += "L" + x + " " + y;
+  return d.openPath ? svg : svg + "Z";
+}
+function primitiveControls(box, d) {
+  const rect = d.kind === "rect";
+  const store = () => {
+    const params = rect
+      ? { corners: d.corners, independent: d.independent }
+      : { oval: d.oval, openPath: d.openPath };
+    primitiveDefaults.set(d.kind, clone(params));
+    updateArt(d);
+  };
+  if (rect) {
+    const corners = d.corners ?? Array(4).fill(d.radius ?? 0);
+    const names = d.independent
+      ? ["Top left", "Top right", "Bottom right", "Bottom left"]
+      : ["Corner radius"];
+    names.forEach((name, i) =>
+      field(
+        name,
+        corners[i],
+        (n) => {
+          if (d.independent) corners[i] = n;
+          else corners.fill(n);
+          d.corners = corners;
+          store();
+        },
+        "number",
+      ),
+    );
+    button(box, d.independent ? "Lock corners" : "Unlock corners", () => {
+      checkpoint();
+      d.independent = !d.independent;
+      d.corners = d.independent ? corners : corners.fill(corners[0]);
+      store();
+      refresh();
+    });
+  } else {
+    const oval = d.oval ?? { start: 0, end: 360, inner: 0 };
+    for (const [key, title, max] of [
+      ["start", "Start angle", 360],
+      ["end", "End angle", 360],
+      ["inner", "Inner radius %", 99],
+    ])
+      field(
+        title,
+        oval[key],
+        (n) => {
+          oval[key] = Math.max(0, Math.min(max, n));
+          d.oval = oval;
+          store();
+        },
+        "number",
+      );
+    button(box, d.openPath ? "Close path" : "Open path", () => {
+      checkpoint();
+      d.oval = oval;
+      d.openPath = !d.openPath;
+      if (d.openPath && !d.outline) d.outline = 1;
+      store();
+      refresh();
+    });
+  }
+  button(box, "Reset primitive", () => {
+    checkpoint();
+    if (d.primitiveSize) [d.w, d.h] = d.primitiveSize;
+    delete d.primitiveSize;
+    delete d.corners;
+    delete d.independent;
+    delete d.radius;
+    delete d.oval;
+    delete d.openPath;
+    primitiveDefaults.delete(d.kind);
+    updateArt(d);
+    refresh();
+  });
+  button(box, "Convert to path", () => {
+    checkpoint();
+    if (rect) d.corners ??= Array(4).fill(d.radius ?? 0);
+    else d.oval ??= { start: 0, end: 360, inner: 0 };
+    updateArt(d);
+    d.kind = "path";
+    delete d.primitiveSize;
+    delete d.radius;
+    delete d.corners;
+    delete d.independent;
+    delete d.oval;
+    refresh();
+  });
+}
 function updateArt(d) {
+  if (d.kind === "path") d.art[0][5] = d.fill;
+  if (d.corners || d.oval || d.kind === "polystar") {
+    d.art = [["vector", 0, 0, d.w, d.h, d.fill, primitiveSvg(d)]];
+    return;
+  }
   if (d.kind === "paint")
     d.art = [
       [
@@ -2167,11 +2514,7 @@ function options(title, initial, choices, apply) {
   }
   select.setAttribute("aria-label", title);
   select.value = initial;
-  select.onchange = () => {
-    checkpoint();
-    apply(select.value);
-    refresh();
-  };
+  select.onchange = () => editInspector(apply, select.value);
   label.append(select);
   $("properties").append(label);
 }
@@ -2704,9 +3047,44 @@ function bitmapTools(box, p, d) {
     refresh();
   });
 }
+function showInspector() {
+  inspect();
+  organizeInspector(
+    tool === "polystar" ? "PolyStar" : current()?.name,
+    path.length,
+    current() && symbol(current()),
+  );
+}
+function editInspector(change, value) {
+  if (tool === "polystar") {
+    change(value);
+    showInspector();
+    return;
+  }
+  checkpoint();
+  change(value);
+  refresh();
+}
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
+  if (tool === "polystar") {
+    polyControls(polyTool);
+    field("Fill", $("paint").value, (v) => ($("paint").value = v), "color");
+    field(
+      "Outline",
+      polyTool.outline,
+      (n) => (polyTool.outline = Math.max(0, n)),
+      "number",
+    );
+    field(
+      "Outline color",
+      polyTool.lineColor,
+      (c) => (polyTool.lineColor = c),
+      "color",
+    );
+    return;
+  }
   const p = current();
   $("convert").disabled = !p || !!p.locked;
   if (!p) {
@@ -2743,7 +3121,8 @@ function inspect() {
       button(box, "SWF bitmap frames", () => rasterize(true)).id = "swfExport";
       button(box, "XFL beta", () => saveLegacy(".xfl")).id = "xflExport";
       button(box, "FLA beta", () => saveLegacy(".fla")).id = "flaExport";
-      button(box, "Export MP4", exportMP4).id = "mp4Export";
+      button(box, "Export MP4", quickMovie).id = "mp4Export";
+      button(box, "Video export options…", chooseMovie).id = "movieSettings";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
       options(
         "Publish hidden layers",
@@ -3308,11 +3687,16 @@ function inspect() {
     field("Bend X", key.bendX ?? 0, (n) => (key.bendX = n), "number");
     field("Bend Y", key.bendY ?? 0, (n) => (key.bendY = n), "number");
   }
-  if (d.w && !d.children) {
+  if (d.w && !d.children && d.kind !== "path") {
+    const rememberSize = () => {
+      if (["rect", "ellipse", "circle"].includes(d.kind))
+        d.primitiveSize ??= [d.w, d.h];
+    };
     field(
       "Width",
       d.w,
       (w) => {
+        rememberSize();
         d.w = Math.max(1, w);
         if (d.field) d.extending = false;
         if (d.kind === "circle") d.h = d.w;
@@ -3325,6 +3709,7 @@ function inspect() {
         "Height",
         d.h,
         (h) => {
+          rememberSize();
           d.h = Math.max(1, h);
           updateArt(d);
         },
@@ -3479,7 +3864,7 @@ function inspect() {
       field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
     }
   }
-  if (d.points || ["rect", "ellipse", "circle"].includes(d.kind)) {
+  if (d.points || ["rect", "ellipse", "circle", "path", "polystar"].includes(d.kind)) {
     options(
       "Paint style",
       d.bitmapFill ? "bitmap" : (d.gradient ?? ""),
@@ -3526,16 +3911,8 @@ function inspect() {
         { "": "Solid", dash: "Dashed", dot: "Dotted" },
         (v) => (d.pattern = v),
       );
-    if (d.kind === "rect")
-      field(
-        "Corner radius",
-        d.radius ?? 0,
-        (n) => {
-          d.radius = Math.max(0, n);
-          updateArt(d);
-        },
-        "number",
-      );
+    if (d.kind === "polystar") polyControls(d, p);
+    else if (!d.points && d.kind !== "path") primitiveControls(box, d);
   }
   if (d.fill && !d.bitmapFill)
     field(
@@ -3654,10 +4031,12 @@ $("surface").ondblclick = () => {
     editInPlace();
   else if (!p && contexts[path.length - 1]) navigate(path.slice(0, -1));
 };
-function place(id, save = true, x = 32, y = 32) {
+function place(id, save = true, x = 32, y = 32, start = 1) {
   if (save) checkpoint();
   const name = instanceName(scene.symbols[id].title || "Artwork", items);
-  items.push({ name, symbol: id, x, y, ...scene.symbols[id].registration });
+  items.push({ name, symbol: id, x, y, ...scene.symbols[id].registration,
+    ...(start > 1 ? { show: [start, root.frames] } : {}),
+  });
   selected = items.length - 1;
   refresh();
 }
@@ -3793,8 +4172,52 @@ function pasteLayer(p, layer, end, keys) {
     items.splice(++selected, 0, copy);
   }
 }
+function transformFrames() {
+  const layers = selectedRows.length
+    ? selectedRows.map((i) => items[i])
+    : Array.from(selectedLayers);
+  const targets = layers.filter((p) => !p.locked && !p.hidden);
+  if (!targets.length) return note("Select a visible, unlocked layer.");
+  const [first, last] = keySelection.length > 1
+    ? [Math.min(...keySelection), Math.max(...keySelection)]
+    : onionRange();
+  const form = $("rangeTransform");
+  form.reset();
+  $("rangeDescription").textContent =
+    "Frames " + first + "–" + last + " · " + targets.map((p) => p.name).join(", ");
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const read = (key) => form.elements.namedItem(key).valueAsNumber;
+    const dx = read("dx"), dy = read("dy"), angle = read("angle");
+    const sx = read("sx") / 100, sy = read("sy") / 100;
+    const opacity = read("opacity") / 100;
+    checkpoint();
+    for (const p of targets) {
+      const keys = captureFrames(p, first, last);
+      for (const v of Object.values(keys)) {
+        if (!v.visible) continue;
+        v.x += dx;
+        v.y += dy;
+        v.rotation += angle;
+        v.scaleX *= sx;
+        v.scaleY *= sy;
+        v.alpha = Math.min(1, v.alpha * opacity);
+      }
+      replaceFrames(p, first, last, keys);
+    }
+    $("rangeDialog").close();
+    refreshPlayhead();
+  };
+  $("rangeDialog").showModal();
+}
+$("editRange").oncontextmenu = (event) => {
+  event.preventDefault();
+  stop();
+  transformFrames();
+};
 function frameOperation(op) {
   stop();
+  if (op === "transform") return transformFrames();
   const p = current();
   if (op === "paste") {
     if (!frameClipboard) return note("Copy frames first.");
@@ -4639,6 +5062,8 @@ function folderRows(rows) {
 // headers in the DOM for ordering and render cells near the viewport only.
 let visibleTracks;
 function timeline() {
+  if (playbackRange && playbackRange[1] > root.frames)
+    setPlaybackRange([Math.min(playbackRange[0], root.frames), root.frames]);
   visibleTracks?.disconnect();
   keySelection = [];
   selectedRows = [];
@@ -4954,12 +5379,7 @@ function refresh() {
       placeComponent(component),
     ).dataset.kit = "true";
   filterLibrary();
-  inspect();
-  organizeInspector(
-    current()?.name,
-    path.length,
-    current() && symbol(current()),
-  );
+  showInspector();
   timeline();
   paint();
   autosave();
@@ -4976,7 +5396,166 @@ $("label").onchange = (e) => {
   refresh();
 };
 let pendingSound;
+const soundEffects = {
+  none: [
+    [0, 1, 1],
+    [1, 1, 1],
+  ],
+  left: [
+    [0, 1, 0],
+    [1, 1, 0],
+  ],
+  right: [
+    [0, 0, 1],
+    [1, 0, 1],
+  ],
+  ltr: [
+    [0, 1, 0],
+    [1, 0, 1],
+  ],
+  rtl: [
+    [0, 0, 1],
+    [1, 1, 0],
+  ],
+  in: [
+    [0, 0, 0],
+    [1, 1, 1],
+  ],
+  out: [
+    [0, 1, 1],
+    [1, 0, 0],
+  ],
+};
+let soundPoints = soundEffects.none;
+let soundZoom = 1,
+  soundUnit = 1,
+  audition;
+function trimSeconds(key) {
+  return +$("sound-" + key).value / soundUnit;
+}
+function soundTime(frames) {
+  const start = trimSeconds("start"),
+    end = trimSeconds("end");
+  soundUnit = frames ? scene.fps : 1;
+  $("sound-start").value = start * soundUnit;
+  $("sound-end").value = end * soundUnit;
+  $("soundSeconds").setAttribute("aria-pressed", String(!frames));
+  $("soundFrames").setAttribute("aria-pressed", String(frames));
+  $("soundIn").textContent = frames ? "Trim start (fr)" : "Trim start (s)";
+  $("soundOut").textContent = frames ? "Trim end (fr)" : "Trim end (s)";
+  paintEnvelope();
+}
+function zoomSound(factor) {
+  const viewport = $("soundView");
+  const center = viewport.scrollLeft + viewport.clientWidth / 2;
+  soundZoom *= factor;
+  paintEnvelope();
+  viewport.scrollLeft = center * factor - viewport.clientWidth / 2;
+}
+$("soundSeconds").onclick = () => soundTime(false);
+$("soundFrames").onclick = () => soundTime(true);
+$("soundZoomIn").onclick = () => zoomSound(2);
+$("soundZoomOut").onclick = () => zoomSound(0.5);
+
+function paintEnvelope() {
+  const asset = pendingSound ?? scene.sounds?.[$("sounds").value];
+  if (!asset) return;
+  $("soundScale").style.width = soundZoom * 100 + "%";
+  $("soundZoomOut").disabled = soundZoom === 1;
+  $("soundZoomIn").disabled = soundZoom === 8;
+  const ticks = soundZoom * 4;
+  $("soundRuler").replaceChildren(
+    ...Array.from({ length: ticks + 1 }, (_, i) => {
+      const mark = document.createElement("span");
+      mark.textContent = String(
+        +((i / ticks) * asset.duration * soundUnit).toFixed(3),
+      );
+      return mark;
+    }),
+  );
+  $("wave").width = 512 * soundZoom;
+  const ctx = $("wave").getContext("2d");
+  ctx.scale(soundZoom, 1);
+  ctx.fillStyle = "#7fe7da";
+  asset.peaks.forEach((v, i) =>
+    ctx.fillRect(i * 4, 50 - 49 * v, 3, Math.max(1, 98 * v)),
+  );
+  const start = trimSeconds("start"),
+    end = trimSeconds("end");
+  ctx.fillStyle = "#0007";
+  ctx.fillRect(0, 0, (512 * start) / asset.duration, 100);
+  ctx.fillRect((512 * end) / asset.duration, 0, 512, 100);
+  ctx.lineWidth = 3;
+  const pan = +$("sound-pan").value / 100;
+  for (const index of [1, 2]) {
+    ctx.beginPath();
+    ctx.strokeStyle = index === 1 ? "#ffb863" : "#c3a6ff";
+    const level = Math.min(1, 1 + (index === 1 ? -pan : pan));
+    for (const point of soundPoints)
+      ctx.lineTo(
+        (512 * (start + (end - start) * point[0])) / asset.duration,
+        index === 1 ? 48 - 45 * point[1] * level : 52 + 45 * point[2] * level,
+      );
+    ctx.stroke();
+  }
+}
+function editEnvelope() {
+  const rows = $("soundPoints");
+  rows.replaceChildren();
+  $("soundEnvelope").hidden = $("sound-effect").value !== "custom";
+  $("soundAdd").disabled = soundPoints.length >= 8;
+  soundPoints.forEach((point, i) => {
+    const fixed = i === 0 || i === soundPoints.length - 1;
+    point.forEach((value, column) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.max = "100";
+      input.step = "any";
+      input.value = String(+(value * 100).toFixed(5));
+      input.disabled = fixed && column === 0;
+      input.setAttribute(
+        "aria-label",
+        ["Time", "Left", "Right"][column] + " percent " + (i + 1),
+      );
+      input.oninput = () => {
+        point[column] = input.valueAsNumber / 100;
+        paintEnvelope();
+      };
+      rows.append(input);
+    });
+    button(rows, "Remove", () => {
+      soundPoints.splice(i, 1);
+      editEnvelope();
+    }).disabled = fixed;
+  });
+  paintEnvelope();
+}
+$("soundAdd").onclick = () => {
+  let gap = 1;
+  for (let i = 2; i < soundPoints.length; i++)
+    if (
+      soundPoints[i][0] - soundPoints[i - 1][0] >
+      soundPoints[gap][0] - soundPoints[gap - 1][0]
+    )
+      gap = i;
+  soundPoints.splice(
+    gap,
+    0,
+    soundPoints[gap].map((v, k) => (v + soundPoints[gap - 1][k]) / 2),
+  );
+  editEnvelope();
+};
+$("sound-effect").onchange = () => {
+  soundPoints = clone(soundEffects[$("sound-effect").value] ?? soundPoints);
+  editEnvelope();
+};
+for (const id of ["sound-start", "sound-end", "sound-pan"])
+  $(id).oninput = paintEnvelope;
+
 function showAudio(id) {
+  stopAudition();
+  soundZoom = 1;
   const asset = pendingSound ?? scene.sounds[id];
   const cue = root.cues?.[frame];
   const config =
@@ -4985,12 +5564,16 @@ function showAudio(id) {
       : { mode: "event", volume: 1, plays: 1, start: 0, end: asset.duration };
   for (const key of ["mode", "volume", "plays", "start", "end"])
     $("sound-" + key).value = config[key];
-  const ctx = $("wave").getContext("2d");
-  ctx.clearRect(0, 0, 512, 100);
-  ctx.fillStyle = "#7fe7da";
-  asset.peaks.forEach((v, i) =>
-    ctx.fillRect(i * 4, 50 - 49 * v, 3, Math.max(1, 98 * v)),
-  );
+  soundUnit = 1;
+  soundTime(false);
+  $("sound-pan").value = (config.pan ?? 0) * 100;
+  soundPoints = clone(config.envelope ?? soundEffects.none);
+  $("sound-effect").value =
+    Object.keys(soundEffects).find(
+      (key) =>
+        JSON.stringify(soundEffects[key]) === JSON.stringify(soundPoints),
+    ) ?? "custom";
+  editEnvelope();
   $("soundStatus").textContent =
     asset.name + "  ·  " + asset.duration.toFixed(2) + " s";
   $("assignSound").disabled = false;
@@ -5001,6 +5584,10 @@ $("audio").onclick = () => {
   $("soundStatus").textContent = "";
   $("wave").getContext("2d").clearRect(0, 0, 512, 100);
   $("assignSound").disabled = true;
+  $("soundEnvelope").hidden = true;
+  $("sound-effect").value = "none";
+  $("sound-pan").value = 0;
+  soundPoints = clone(soundEffects.none);
   $("sounds").replaceChildren();
   for (const [id, data] of Object.entries(scene.sounds ?? {}))
     $("sounds").add(new Option(data.name, id));
@@ -5009,6 +5596,7 @@ $("audio").onclick = () => {
     showAudio($("sounds").value);
   }
   $("soundDialog").showModal();
+  $("soundView").scrollLeft = 0;
 };
 $("sounds").onchange = () => {
   pendingSound = null;
@@ -5018,7 +5606,10 @@ $("soundFile").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   try {
-    if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
+    if (
+      4 * Math.ceil(file.size / 3) + new Blob([serializeProject()]).size >
+      64 * 1024 * 1024
+    )
       throw Error("Audio exceeds the local project size limit.");
     const bytes = await file.arrayBuffer();
     const buffer = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(
@@ -5045,28 +5636,83 @@ $("soundFile").onchange = async (e) => {
     $("soundStatus").textContent = "Import failed. " + error.message;
   }
 };
-$("assignSound").onclick = () => {
-  const id = pendingSound ? crypto.randomUUID() : $("sounds").value;
-  const asset = pendingSound ?? scene.sounds[id];
-  const start = Math.max(0, +$("sound-start").value),
-    end = Math.min(asset.duration, +$("sound-end").value);
+function draftCue(asset) {
+  const start = Math.max(0, trimSeconds("start")),
+    end = Math.min(asset.duration, trimSeconds("end"));
   if (start >= end) {
     $("soundStatus").textContent = "Trim end must follow start.";
     return;
   }
 
-  checkpoint();
-  scene.sounds ??= {};
-  scene.sounds[id] = asset;
-  root.cues ??= {};
-  root.cues[frame] = {
-    id,
+  const pan = +$("sound-pan").value / 100;
+  if (
+    Math.abs(pan) > 1 ||
+    soundPoints.some(
+      (p, i) =>
+        p.some((v) => !Number.isFinite(v) || v < 0 || v > 1) ||
+        (i && p[0] <= soundPoints[i - 1][0]),
+    )
+  ) {
+    $("soundStatus").textContent =
+      "Use increasing times and levels from 0 to 100%. Pan must be between −100 and 100.";
+    return;
+  }
+  return {
     mode: $("sound-mode").value,
+    ...(pan ? { pan } : {}),
+    ...($("sound-effect").value === "none" ? {} : { envelope: soundPoints }),
     start,
     end,
     volume: Math.max(0, Math.min(1, +$("sound-volume").value)),
     plays: Math.max(1, Math.min(99, Math.round(+$("sound-plays").value))),
   };
+}
+function stopAudition() {
+  audition?.close();
+  audition = null;
+  $("soundPlay").disabled = false;
+  $("soundStop").disabled = true;
+}
+$("soundDialog").addEventListener("close", stopAudition);
+$("soundStop").onclick = stopAudition;
+$("soundPlay").onclick = async () => {
+  const asset = pendingSound ?? scene.sounds[$("sounds").value];
+  const cue = draftCue(asset);
+  if (!cue) return;
+  const context = (audition = new AudioContext());
+  $("soundPlay").disabled = true;
+  $("soundStop").disabled = false;
+  try {
+    const bytes = Uint8Array.from(atob(asset.bytes), (c) => c.charCodeAt(0));
+    const buffer = await context.decodeAudioData(bytes.buffer);
+    if (audition !== context) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = cue.plays > 1;
+    source.loopStart = cue.start;
+    source.loopEnd = cue.end;
+    connectCue(source, context.destination, cue, context.currentTime, 0);
+    source.onended = () => {
+      if (audition === context) stopAudition();
+    };
+    source.start(0, cue.start, (cue.end - cue.start) * cue.plays);
+  } catch (error) {
+    if (audition === context) {
+      stopAudition();
+      $("soundStatus").textContent = "Sound preview failed. " + error.message;
+    }
+  }
+};
+$("assignSound").onclick = () => {
+  const id = pendingSound ? crypto.randomUUID() : $("sounds").value;
+  const asset = pendingSound ?? scene.sounds[id];
+  const cue = draftCue(asset);
+  if (!cue) return;
+  checkpoint();
+  scene.sounds ??= {};
+  scene.sounds[id] = asset;
+  root.cues ??= {};
+  root.cues[frame] = { id, ...cue };
   $("soundDialog").close();
   refresh();
 };
@@ -5437,7 +6083,64 @@ document.onkeydown = (e) => {
     else insert(mode);
   }
 };
+let previewAudio;
+function syncPreviewAudio() {
+  if (!previewAudio?.mix) return;
+  const { context, mix, voice, epoch } = previewAudio;
+  const position = (frame - 1) / scene.fps;
+  const previous = previewAudio.position;
+  previewAudio.position = position;
+  if (
+    voice &&
+    position > previous &&
+    Math.abs(context.currentTime - epoch - position) < 0.08
+  )
+    return;
+  voice?.stop();
+  const source = context.createBufferSource();
+  source.buffer = mix;
+  source.connect(context.destination);
+  source.start(0, position);
+  previewAudio.voice = source;
+  previewAudio.epoch = context.currentTime - position;
+}
+async function startPreviewAudio() {
+  if (!Object.keys(root.cues ?? {}).length) return;
+  const current = (previewAudio = { context: new AudioContext() });
+  try {
+    await current.context.resume();
+    current.mix = await mixTimeline({ ...scene, root: path.at(-1) });
+    if (previewAudio === current) syncPreviewAudio();
+  } catch (error) {
+    if (previewAudio === current)
+      note("Audio preview failed. " + error.message);
+  }
+}
+
+// Loop marks are authoring state only. They never change published timing.
+let playbackRange;
+function setPlaybackRange(range) {
+  playbackRange = range;
+  $("loopFrames").setAttribute("aria-pressed", String(!!range));
+  $("loopFrames").title = range
+    ? "Loop " + range.join("–") + " · Drag the end markers to adjust"
+    : "Loop selected frames or the entire timeline";
+}
+$("loopFrames").onclick = () => {
+  stop();
+  const limits = keySelection.length > 1
+    ? [Math.min(...keySelection), Math.max(...keySelection)]
+    : [1, root.frames];
+  setPlaybackRange(playbackRange ? null : limits);
+  paint();
+};
+function nextPlaybackFrame() {
+  const [a, b] = playbackRange ?? [1, root.frames];
+  return frame < a || frame >= b ? a : frame + 1;
+}
 function stop() {
+  previewAudio?.context.close();
+  previewAudio=null;
   clearInterval(timer);
   timer = null;
   $("play").textContent = "▶ Play";
@@ -5449,8 +6152,10 @@ $("play").onclick = () => {
     return;
   }
   $("play").textContent = "Ⅱ Pause";
+  startPreviewAudio();
   timer = setInterval(() => {
-    frame = (frame % root.frames) + 1;
+    frame = nextPlaybackFrame();
+    syncPreviewAudio();
     $("frame").value = frame;
     paint();
     document.querySelectorAll(".track").forEach((row) => {
@@ -5597,13 +6302,23 @@ $("mat").oncontextmenu = (e) => {
   command("Test Movie", () => compile(false));
   showContext(stageMenu, e);
 };
-function stageIndex(x,y) {
-    const poses = resolvedPoses();
+function stageIndex(x,y, at = frame) {
+    const poses = resolvedPoses(at);
     return items.findLastIndex((p, i) => {
       if (p.locked || p.hidden) return false;
       const b = bounds(p, poses[i]),
         local = b.matrix.inverse().transformPoint({ x: x - b.x, y: y - b.y });
       const d = symbol(p);
+      if (!b.shape && (d.oval || d.corners || d.kind === "path" || d.kind === "polystar")) {
+        const probe = document.createElement("canvas").getContext("2d");
+        const path = new Path2D(d.art[0][6]);
+        probe.lineWidth = d.outline;
+        return (
+          b.visible &&
+          ((!d.openPath && probe.isPointInPath(path, local.x, local.y)) ||
+            (d.outline && probe.isPointInStroke(path, local.x, local.y)))
+        );
+      }
       if (b.shape || d.kind === "paint") {
         const polygons = b.shape
           ? [b.shape.points.map(([x, y]) => [x * d.w, y * d.h])]
@@ -5635,10 +6350,24 @@ function stageIndex(x,y) {
 $("surface").onpointerdown = (e) => {
   stop();
   const { x, y } = point(e);
-  let group;
+  let group, originFrame = frame;
   if (tool === "select") {
+    const editing = $("editRange").classList.contains("active");
     selected = stageIndex(x,y);
-    if (selected >= 0 && $("editRange").classList.contains("active")) {
+    // An exposed onion skin can be the only visible drawing at this point.
+    // Test the most recently painted skin first. Leave the playhead in place.
+    if (editing && selected < 0) {
+      const [first, last] = onionRange();
+      for (let at = last; at >= first; at--) {
+        if (at === frame) continue;
+        selected = stageIndex(x, y, at);
+        if (selected >= 0) {
+          originFrame = at;
+          break;
+        }
+      }
+    }
+    if (selected >= 0 && editing) {
       const targets = selectedRows.includes(selected)
         ? selectedRows.map((i) => items[i])
         : Array.from(selectedLayers);
@@ -5655,6 +6384,8 @@ $("surface").onpointerdown = (e) => {
     drag.points = [[x, y]];
     if (tool === "pencil" && e.pointerType === "pen")
       drag.samples = [penSample(e)];
+  }
+  if (drag.points || tool === "polystar") {
     $("sketch").setAttribute(
       "viewBox",
       [-offset("width"), -offset("height"), scene.width, scene.height].join(
@@ -5662,21 +6393,40 @@ $("surface").onpointerdown = (e) => {
       ),
     );
     $("sketch").firstElementChild.setAttribute("stroke", $("paint").value);
-    $("sketch").firstElementChild.setAttribute("points", x + "," + y);
+    $("sketch").firstElementChild.setAttribute("points", drag.points ? x + "," + y : "");
+    const preview = $("polyPreview");
+    preview.setAttribute("points", "");
+    preview.setAttribute("fill", $("paint").value);
+    preview.setAttribute("stroke", polyTool.lineColor);
+    preview.setAttribute("stroke-width", polyTool.outline);
     $("sketch").removeAttribute("hidden");
   }
-  if (tool === "select") drag.origin = pose(current(), frame);
+  if (tool === "select") drag.origin = pose(current(), originFrame);
 };
 function penSample(e) {
   return [e.pressure, Math.min(1, Math.hypot(e.tiltX, e.tiltY) / 90)];
 }
 function extendStroke(e) {
-  const { x, y } = point(e);
-  if (tool === "line") drag.points.length = 1;
+  let { x, y } = point(e);
+  if (tool === "line") {
+    drag.points.length = 1;
+    if (e.shiftKey) {
+      const dx = x - drag.x, dy = y - drag.y;
+      const step = Math.PI / 4;
+      const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+      const length = Math.hypot(dx, dy);
+      x = drag.x + Math.round(length * Math.cos(angle));
+      y = drag.y + Math.round(length * Math.sin(angle));
+    }
+  }
   drag.points.push([x, y]);
   if (drag.samples) drag.samples.push(penSample(e));
 }
 function boxAt(e) {
+  if (tool === "polystar") {
+    $("sketch").setAttribute("hidden", "");
+    return polyBox(e);
+  }
   if (drag.points) {
     extendStroke(e);
     $("sketch").setAttribute("hidden", "");
@@ -5695,6 +6445,18 @@ function boxAt(e) {
   const { x, y } = point(e);
   const w = Math.max(8, Math.abs(x - drag.x)),
     h = tool === "circle" ? w : Math.max(8, Math.abs(y - drag.y));
+  if (["rect", "ellipse", "circle"].includes(tool)) {
+    const a = e.shiftKey ? Math.max(w, h) : w;
+    const b = e.shiftKey ? a : h;
+    const centered = e.altKey;
+    return {
+      x: centered || x < drag.x ? drag.x - a : drag.x,
+      y: centered || y < drag.y ? drag.y - b : drag.y,
+      w: centered ? 2 * a : a,
+      h: centered ? 2 * b : b,
+      visible: true,
+    };
+  }
   return {
     x: Math.min(x, drag.x),
     y: Math.min(y, drag.y),
@@ -5705,6 +6467,10 @@ function boxAt(e) {
 }
 $("surface").onpointermove = (e) => {
   if (!drag) return;
+  if (tool === "polystar") {
+    $("polyPreview").setAttribute("points", polyBox(e).preview);
+    return;
+  }
   if (drag.points) {
     extendStroke(e);
     $("sketch").firstElementChild.setAttribute("points", drag.points.join(" "));
@@ -5712,7 +6478,7 @@ $("surface").onpointermove = (e) => {
   }
   if (tool === "select") {
     const pos = point(e),
-      b = bounds(current());
+      b = bounds(current(), drag.group ? drag.origin : undefined);
     highlight({ ...b, x: b.x + pos.x - drag.x, y: b.y + pos.y - drag.y });
   } else highlight(boxAt(e));
 };
@@ -5739,7 +6505,7 @@ $("surface").onpointerup = (e) => {
     } else
       move(current(), drag.origin.x + x - drag.x, drag.origin.y + y - drag.y);
   } else {
-    const { x, y, w, h } = boxAt(e),
+    const { x, y, w, h, phase } = boxAt(e),
       id = tool + crypto.randomUUID().slice(0, 6);
     const d = { kind: tool, w, h, frames: 1, fill: $("paint").value };
     if (drag.points) {
@@ -5750,6 +6516,11 @@ $("surface").onpointerup = (e) => {
       }
       d.points = drag.points.map(([a, b]) => [(a - x) / w, (b - y) / h]);
     }
+    if (tool === "ellipse" || !mergeDrawing.classList.contains("active")) {
+      Object.assign(d, clone(primitiveDefaults.get(tool)));
+      if (d.openPath) d.outline = 1;
+    }
+    if (tool === "polystar") Object.assign(d, polyTool, { phase });
     if (tool === "button") d.button = "Button";
     if (tool === "output" || tool === "input") {
       d.field = tool;
@@ -6299,6 +7070,9 @@ $("publishForm").onsubmit = () => {
   compile(true);
 };
 
+$("videoPlace").onchange = () => {
+  $("videoPlacement").disabled = !$("videoPlace").checked;
+};
 let replacementVideo;
 function chooseVideo(id) {
   replacementVideo = id;
@@ -6322,62 +7096,104 @@ $("videoFile").onchange = async (e) => {
   const previous = scene.symbols[id];
   const linked = previous ? !!previous.videoSource : $("linkVideo").checked;
   try {
-    media.muted = true;
-    const ready = wait("onloadeddata");
-    media.src = url;
-    await ready;
-    const frames = Math.ceil(media.duration * fps);
-    const w = media.videoWidth,
-      h = media.videoHeight;
-    if (!(
-      frames >= 1 &&
-      frames <= 240 &&
-      w * h > 0 &&
-      Math.max(w, h) <= 8192 &&
-      frames * w * h <= 32000000
-    ))
-      throw Error("Use a shorter clip (240 frames and 32 megapixels total).");
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    const video = [],
-      cache = new Map();
+    const libraryOnly = !previous && !$("videoPlace").checked;
+    const mode = $("videoMode").value;
+    const start = $("videoAtFrame").checked ? frame : 1;
+    const extend = $("videoExtend").checked;
+    const resize = $("videoResize").checked;
+    const audio = !previous && $("videoAudio").checked;
+    if (audio && !libraryOnly && target.cues?.[start])
+      throw Error(
+        "A sound already starts on frame " +
+          start +
+          ". Import into the Library or choose another frame.",
+      );
+    let w, h, sound;
+    const video = [];
     let size =
       before.length - JSON.stringify(previous?.video ?? []).length + 512;
-    for (let i = 0; i < frames; i++) {
-      const sought = wait("onseeked");
-      media.currentTime = Math.min(
-        (i + 0.1) / fps,
-        (i / fps + media.duration) / 2,
-      );
-      await sought;
-      // Chromium can signal seeked before the decoded surface is drawable.
-      await new Promise(requestAnimationFrame);
-      ctx.drawImage(media, 0, 0);
-      const data = canvas.toDataURL().split(",")[1];
+    const appendFrame = async (data) => {
       size += data.length + 3;
-      if (size > 3500000)
-        throw Error("Video exceeds local project size limit.");
+      if (size > 64 * 1024 * 1024 || data.length % 4 !== 0)
+        throw Error(
+          "Video exceeds local project size limit or contains incomplete PNG data.",
+        );
       video.push(data);
       if (!cache.has(data)) cache.set(data, await decodeBitmap(data));
+    };
+    const cache = new Map();
+    if (audio || /\.(flv|f4v)$/i.test(file.name)) {
+      note("Decoding video locally…");
+      const response = await fetch("/import-video", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Frame-Rate": String(fps),
+          "X-Soundtrack": String(audio),
+        },
+        body: file,
+      });
+      if (!response.ok) throw Error(await response.text());
+      const decoded = await response.json();
+      ({ w, h, sound } = decoded);
+      size += sound?.bytes.length ?? 0;
+      for (const data of decoded.video) await appendFrame(data);
+    } else {
+      media.muted = true;
+      const ready = wait("onloadeddata");
+      media.src = url;
+      await ready;
+      const count = Math.ceil(media.duration * fps);
+      w = media.videoWidth;
+      h = media.videoHeight;
+      if (!(
+        count >= 1 &&
+        count <= 1200 &&
+        w * h > 0 &&
+        Math.max(w, h) <= 8192 &&
+        count * w * h <= 128000000
+      ))
+        throw Error(
+          "Use a shorter clip (1,200 frames and 128 megapixels total).",
+        );
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      for (let i = 0; i < count; i++) {
+        const sought = wait("onseeked");
+        media.currentTime = Math.min(
+          (i + 0.1) / fps,
+          (i / fps + media.duration) / 2,
+        );
+        await sought;
+        // Chromium can signal seeked before the decoded surface is drawable.
+        await new Promise(requestAnimationFrame);
+        ctx.drawImage(media, 0, 0);
+        await appendFrame(canvas.toDataURL().split(",")[1]);
+        note("Sampling video " + (i + 1) + " / " + count);
+      }
     }
+    const frames = video.length;
     if (target !== root || before !== JSON.stringify(doc))
       throw Error("The timeline changed during import. Try again.");
     checkpoint();
     for (const [key, image] of cache) images.set(key, image);
-    if (!previous && root === scene.symbols[scene.root]) {
-      scene.width = w;
-      scene.height = h;
-      if (root.art?.[0]?.[0] === "rect") {
-        root.art[0][3] = w;
-        root.art[0][4] = h;
-      }
-      zoom = null;
+    if (sound) {
+      const key = crypto.randomUUID();
+      (scene.sounds ??= {})[key] = { ...sound, name: file.name + ".wav" };
+      if (!libraryOnly)
+        (root.cues ??= {})[start] = {
+          id: key,
+          mode: "stream",
+          start: 0,
+          end: sound.duration,
+          volume: 1,
+          plays: 1,
+        };
     }
-    root.frames = Math.max(root.frames, frames);
     if (previous) {
-      Object.assign(previous, { video, frames, title: file.name });
+      Object.assign(previous, { video, frames, title: file.name, w, h });
       if (linked) previous.videoSource = file.name;
       for (const def of Object.values(scene.symbols))
         for (const p of def.children ?? [])
@@ -6392,18 +7208,31 @@ $("videoFile").onchange = async (e) => {
         video,
         w,
         h,
-        registration: { sync: "once" },
+        registration: mode === "movie" ? {} : { sync: mode },
       };
-      place(id, false, 0, 0);
+      if (libraryOnly) refresh();
+      else {
+        if (resize && root === scene.symbols[scene.root]) {
+          scene.width = w;
+          scene.height = h;
+          if (root.art?.[0]?.[0] === "rect") {
+            root.art[0][3] = w;
+            root.art[0][4] = h;
+          }
+          zoom = null;
+        }
+        if (extend) root.frames = Math.max(root.frames, start + frames - 1);
+        place(id, false, 0, 0, start);
+      }
     }
-    if (linked)
-      note(
-        "Linked " +
-          file.name +
-          ". Choose the file again after reopening. Published movies include its silent frames.",
-      );
-    else
-      note("Embedded " + frames + " silent video frames at " + fps + " fps.");
+    const message = linked
+      ? "Linked " + file.name + ". Relink after reopening."
+      : "Embedded " +
+        frames +
+        (sound
+          ? " video frames with stereo sound."
+          : " silent video frames at " + fps + " fps.");
+    note(message + (libraryOnly ? " Added to Library only." : ""));
   } catch (error) {
     note("Video import failed. " + error.message);
   } finally {

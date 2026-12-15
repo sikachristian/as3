@@ -70,6 +70,7 @@ export function writeXfl(doc, pose, matrix, scenes) {
       identifier(p.name) &&
         d.kind === "rect" &&
         !d.radius &&
+        !d.corners &&
         !d.gradient &&
         !d.bitmapFill &&
         !d.outline &&
