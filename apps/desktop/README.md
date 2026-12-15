@@ -106,3 +106,7 @@ In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call start
 ### Variable-width strokes
 
 Draw with Pencil using a stylus to record pressure and tilt samples. After release, choose Pressure and tilt to widen the brush as the pen leans. Width profile also offers Taper and Thin ends for mouse-drawn paths. Switch to Uniform for dashed or dotted lines. The live sketch is a centerline. The finished profile appears on release.
+
+### Silent WebM
+
+With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and skips hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).

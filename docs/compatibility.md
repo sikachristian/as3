@@ -31,7 +31,7 @@ Verified here means observed for the stated operation on the Mac with Chrome 159
 | Scene navigation | Named scene ranges, label routing and scene-local frame numbers | Shared layers and globally unique labels |
 | Shape and pose | Rectangle, ellipse and diamond morphs, sibling two-bone IK with reversible elbow | Arbitrary contour matching, longer chains, mesh and physics pending |
 | Instance effects | Blur, shadow, glow and color adjustment | One effect per placement. Filter stacks pending |
-| Export | Standalone HTML, transparent sprite sheet, JSON frame map and PNG sequence | Raster output omits scripts, audio and native controls. Video export pending |
+| Export | Standalone HTML, transparent sprite sheet, JSON frame map and PNG sequence | Raster output omits scripts, audio and native controls. Silent VP8 WebM export available in browsers with a VP8 WebCodecs encoder. Audio muxing pending |
 | Other playback | Video and complete lifecycle order | Pending |
 | Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking, SWF import/export | Excluded |
 

@@ -209,6 +209,8 @@ export async function editor(origin, map) {
     await upload(small);
     await click("sheet");
     await page.getByText(/Use Publish for text fields/).waitFor();
+    await click("videoExport");
+    await page.getByText(/WebM needs canvas layers/).waitFor();
     await page.click('[title="titleField · 1"]');
     await click("cutFrame");
     assert.equal(
@@ -246,6 +248,75 @@ export async function editor(origin, map) {
       tile: { frames: 2, art: [["rect", 0, 0, 20, 20, "red"]] },
     };
     sprites.actions = {};
+    const videoDoc = structuredClone(sprites);
+    videoDoc.scene.symbols.app.frames = 12;
+    videoDoc.scene.fps = 12;
+    await upload(videoDoc);
+    const movie = await download("videoExport");
+    await movie.saveAs("coverage/animation.webm");
+    const binary = await readFile(await movie.path());
+    const result = await page.evaluate(
+      async (url) => {
+        const el = document.createElement("video");
+        const ready = new Promise((resolve, reject) => {
+          el.onloadeddata = resolve;
+          el.onerror = reject;
+        });
+        el.src = url;
+        await ready;
+        const c = new OffscreenCanvas(80, 40).getContext("2d");
+        const red = () => {
+          c.drawImage(el, 0, 0);
+          return c.getImageData(10, 10, 1, 1).data[0];
+        };
+        const first = new Promise((resolve) => (el.onseeked = resolve));
+        el.currentTime = 0.01;
+        await first;
+        const before = red();
+        const sought = new Promise((resolve) => (el.onseeked = resolve));
+        el.currentTime = 0.65;
+        await sought;
+        return [
+          before > 200,
+          red() < 30 && c.getImageData(50, 10, 1, 1).data[0] > 200,
+          el.videoWidth,
+          el.videoHeight,
+          el.duration,
+        ];
+      },
+      "data:video/webm;base64," + binary.toString("base64"),
+    );
+    assert.deepEqual(result, [true, true, 80, 40, 1]);
+    await page.evaluate(() => {
+      window.originalEncoder = VideoEncoder;
+      window.VideoEncoder = class {
+        constructor({ error }) {
+          error(new Error("codec unavailable"));
+        }
+        configure() {
+          throw Error("closed");
+        }
+        state = "closed";
+      };
+    });
+    await click("videoExport");
+    await page.getByText(/WebM export failed. codec unavailable/).waitFor();
+    await page.evaluate(
+      () =>
+        (window.VideoEncoder = class {
+          configure() {}
+          encode() {}
+          flush() {}
+          close() {}
+        }),
+    );
+    await click("videoExport");
+    await page.getByText(/Reduce the video length/).waitFor();
+    await page.evaluate(() => {
+      window.VideoEncoder = window.originalEncoder;
+      delete window.originalEncoder;
+    });
+    await click("projects");
     await upload(sprites);
     const archive = await download("sheet");
     await archive.saveAs("coverage/frames.zip");

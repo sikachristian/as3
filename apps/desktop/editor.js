@@ -188,6 +188,136 @@ function canvasScene() {
   }
   return copy;
 }
+// EBML element IDs follow the Matroska/WebM registry. Four-byte size
+// fields and a fixed time base keep this writer limited to small movies.
+function webMovie(width, height, fps, frames) {
+  const bytes = (...args) => Uint8Array.from(args);
+  const uint = (n) => bytes(n >>> 24, n >>> 16, n >>> 8, n);
+  const text = (s) => new TextEncoder().encode(s);
+  function element(id, ...items) {
+    const data = new Blob(items);
+    return new Blob([bytes(...id), uint(0x10000000 + data.size), data]);
+  }
+  const header = element(
+    [0x1a, 0x45, 0xdf, 0xa3],
+    element([0x42, 0x86], bytes(1)),
+    element([0x42, 0xf7], bytes(1)),
+    element([0x42, 0xf2], bytes(4)),
+    element([0x42, 0xf3], bytes(8)),
+    element([0x42, 0x82], text("webm")),
+    element([0x42, 0x87], bytes(2)),
+    element([0x42, 0x85], bytes(2)),
+  );
+  const duration = new DataView(new ArrayBuffer(8));
+  duration.setFloat64(0, (1000 * frames.length) / fps);
+  const info = element(
+    [0x15, 0x49, 0xa9, 0x66],
+    element([0x2a, 0xd7, 0xb1], uint(1000000)),
+    element([0x44, 0x89], duration),
+    element([0x4d, 0x80], text("AS3 Studio")),
+    element([0x57, 0x41], text("AS3 Studio")),
+  );
+  const tracks = element(
+    [0x16, 0x54, 0xae, 0x6b],
+    element(
+      [0xae],
+      element([0xd7], bytes(1)),
+      element([0x73, 0xc5], bytes(1)),
+      element([0x83], bytes(1)),
+      element([0x86], text("V_VP8")),
+      element([0x23, 0xe3, 0x83], uint(Math.round(1e9 / fps))),
+      element(
+        [0xe0],
+        element([0xb0], uint(width)),
+        element([0xba], uint(height)),
+      ),
+    ),
+  );
+  const clusters = frames.map(({ timestamp, key, data }) =>
+    element(
+      [0x1f, 0x43, 0xb6, 0x75],
+      element([0xe7], uint(Math.round(timestamp / 1000))),
+      element([0xa3], bytes(0x81, 0, 0, key ? 128 : 0), data),
+    ),
+  );
+  return new Blob(
+    [header, element([0x18, 0x53, 0x80, 0x67], info, tracks, ...clusters)],
+    { type: "video/webm" },
+  );
+}
+async function renderMovie() {
+  const copy = canvasScene();
+  const { width, height, fps } = copy;
+  const count = copy.symbols[copy.root].frames;
+  const container = document.createElement("div");
+  const player = await createPlayer({
+    container,
+    images,
+    project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+  });
+  const frames = [];
+  let encoder,
+    problem,
+    total = 0;
+  try {
+    if (container.querySelector("input,textarea,output,button"))
+      return note(
+        "Use Publish for native text and buttons. WebM needs canvas layers.",
+      );
+    encoder = new VideoEncoder({
+      error: (e) => (problem = e),
+      output: (chunk) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        total += data.byteLength;
+        frames.push({
+          timestamp: chunk.timestamp,
+          key: chunk.type === "key",
+          data,
+        });
+      },
+    });
+    encoder.configure({
+      codec: "vp8",
+      width,
+      height,
+      framerate: fps,
+      bitrate: Math.min(
+        45000000,
+        Math.max(500000, Math.round(width * height * fps * 0.18)),
+      ),
+    });
+    const tile = document.createElement("canvas");
+    tile.width = width;
+    tile.height = height;
+    const context = tile.getContext("2d");
+    for (let i = 0; i < count; i++) {
+      if (i) player.step();
+      context.clearRect(0, 0, width, height);
+      context.drawImage(container.querySelector("canvas"), 0, 0, width, height);
+      const frame = new VideoFrame(tile, {
+        timestamp: Math.round((i * 1e6) / fps),
+      });
+      try {
+        encoder.encode(frame, { keyFrame: i % fps === 0 });
+      } finally {
+        frame.close();
+      }
+      if (i % 8 === 7) await encoder.flush();
+      note("Encoding WebM " + (i + 1) + " / " + count);
+    }
+    await encoder.flush();
+    if (total > 250000000 || frames.length !== count)
+      throw Error("Reduce the video length or dimensions.");
+    download(webMovie(width, height, fps, frames), ".webm");
+    note("WebM exported without scripts or audio.");
+  } catch (e) {
+    note("WebM export failed. " + (problem ?? e).message);
+  } finally {
+    player.destroy();
+    if (encoder && encoder.state !== "closed") encoder.close();
+  }
+}
 async function rasterize() {
   const copy = canvasScene();
   const { width: w, height: h, fps, symbols } = copy;
@@ -595,6 +725,7 @@ function inspect() {
       numeric(scene, "width", "Width");
       numeric(scene, "height", "Height");
       button(box, "PNG sequence + sheet", rasterize).id = "sheet";
+      button(box, "Silent WebM", renderMovie).id = "videoExport";
       field(
         "FPS",
         scene.fps,
