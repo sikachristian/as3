@@ -1305,9 +1305,13 @@ export async function editor(origin, map) {
     const defs = nested.scene.symbols;
     assert.equal(nested.scene.height, 400);
     assert.deepEqual(nested.actions, {});
-    assert.equal(
-      Object.values(defs).filter((d) => d.title?.startsWith("Icon ")).length,
-      20,
+    // The nested drawing "Icon 0 Shape" is not a library symbol.
+    assert.deepEqual(
+      Object.values(defs)
+        .map((d) => d.title)
+        .filter((title) => /^Icon [0-9]+$/.test(title))
+        .sort(),
+      Array.from({ length: 20 }, (_, i) => "Icon " + i).sort(),
     );
     const [first, second] = defs.scene.children;
     assert.equal(first.name, "button1");
