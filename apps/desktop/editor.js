@@ -2,7 +2,9 @@ import { createPlayer, pose } from "./player.js";
 const $ = (id) => document.getElementById(id);
 const [station, form] = await (await fetch("/examples")).json();
 const clone = structuredClone;
-let doc,
+let path = [],
+  actions,
+  doc,
   scene,
   root,
   items,
@@ -17,7 +19,7 @@ let doc,
 const note = (message) => ($("note").textContent = message);
 const symbol = (p) => scene.symbols[p.symbol];
 const current = () => items[selected];
-const snapshot = () => clone({ doc, selected, frame });
+const snapshot = () => clone({ doc, selected, frame, path });
 function checkpoint() {
   past.push(snapshot());
   past = past.slice(-100);
@@ -25,12 +27,14 @@ function checkpoint() {
 }
 function bind() {
   scene = doc.scene;
-  root = scene.symbols[scene.root];
-  items = root.children;
+  root = scene.symbols[path.at(-1)];
+  root.labels ??= {};
+  items = root.children ??= [];
+  actions = path.length > 1 ? (root.actions ??= {}) : doc.actions;
 }
 function history(from, to) {
   to.push(snapshot());
-  ({ doc, selected, frame } = from.pop());
+  ({ doc, selected, frame, path } = from.pop());
   bind();
   refresh();
 }
@@ -48,6 +52,7 @@ document
   .forEach((el) => (el.onclick = () => choose(el.dataset.tool)));
 function openProject(data) {
   doc = clone(data);
+  path = [doc.scene.root];
   bind();
   selected = -1;
   frame = 1;
@@ -133,12 +138,15 @@ function bounds(p) {
     h = d.h ?? scene.height * 0.15;
   return { ...v, w, h, x: v.x + (d.left ?? 0), y: v.y + (d.top ?? 0) };
 }
+function offset(axis) {
+  return path.length === 1 ? 0 : Math.round(scene[axis] / 4);
+}
 function highlight(b) {
   $("selection").hidden = !b?.visible;
   if (b)
     Object.assign($("selection").style, {
-      left: (100 * b.x) / scene.width + "%",
-      top: (100 * b.y) / scene.height + "%",
+      left: (100 * (b.x + offset("width"))) / scene.width + "%",
+      top: (100 * (b.y + offset("height"))) / scene.height + "%",
       width: (100 * b.w) / scene.width + "%",
       height: (100 * b.h) / scene.height + "%",
     });
@@ -172,15 +180,19 @@ function paint() {
       : [frame];
   for (const f of frames) {
     const copy = clone(scene);
+    copy.root = path.at(-1);
     const def = copy.symbols[copy.root];
-    delete def.scripts;
+    for (const data of Object.values(copy.symbols)) delete data.scripts;
     for (const p of def.children)
       p.start = (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
     createPlayer({
       container: $("art"),
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
     }).then((player) => {
+      player.root.x = offset("width");
+      player.root.y = offset("height");
       player.root.gotoAndStop(f);
+      player.resize();
       players.push(player);
     });
   }
@@ -238,28 +250,36 @@ function inspect() {
   const p = current();
   $("convert").disabled = !p;
   if (!p) {
-    numeric(scene, "width", "Width");
-    numeric(scene, "height", "Height");
-    field(
-      "FPS",
-      scene.fps,
-      (v) => (scene.fps = Math.min(120, Math.max(1, Math.round(v)))),
-      "number",
-    );
+    if (path.length === 1) {
+      numeric(scene, "width", "Width");
+      numeric(scene, "height", "Height");
+      field(
+        "FPS",
+        scene.fps,
+        (v) => (scene.fps = Math.min(120, Math.max(1, Math.round(v)))),
+        "number",
+      );
+    } else
+      field(
+        "Symbol name",
+        root.title ?? path.at(-1),
+        (title) => (root.title = title),
+      );
     field(
       "Frames",
       root.frames,
       (v) => (root.frames = Math.max(frame, Math.min(2000, Math.round(v)))),
       "number",
     );
-    field(
-      "Background",
-      root.art[0][5],
-      (v) => {
-        root.art[0] = ["rect", 0, 0, scene.width, scene.height, v];
-      },
-      "color",
-    );
+    if (path.length === 1)
+      field(
+        "Background",
+        root.art[0][5],
+        (v) => {
+          root.art[0] = ["rect", 0, 0, scene.width, scene.height, v];
+        },
+        "color",
+      );
     return;
   }
   const d = symbol(p),
@@ -271,7 +291,7 @@ function inspect() {
   });
   field("X", v.x, (x) => move(p, x, v.y), "number");
   field("Y", v.y, (y) => move(p, v.x, y), "number");
-  if (d.w) {
+  if (d.w && !d.children) {
     field(
       "Width",
       d.w,
@@ -309,6 +329,16 @@ function inspect() {
       },
       "color",
     );
+  if (!d.field && !d.button)
+    button(box, "Edit symbol", () => navigate([...path, p.symbol])).className =
+      "wide";
+  button(box, "Make unique", () => {
+    checkpoint();
+    const id = "copy" + crypto.randomUUID().slice(0, 8);
+    scene.symbols[id] = clone(d);
+    p.symbol = id;
+    refresh();
+  }).className = "wide";
   button(box, "Duplicate", () => place(p.symbol));
   button(box, "Delete", () => {
     checkpoint();
@@ -346,7 +376,7 @@ function timeline() {
     for (let f = 1; f <= root.frames; f++) {
       const mark =
         i < 0
-          ? doc.actions[f]
+          ? actions[f]
             ? "ƒ"
             : f === 1 || f % 5 === 0
               ? f
@@ -379,7 +409,33 @@ function timeline() {
   rows.scrollLeft = sx;
   rows.scrollTop = sy;
 }
+function navigate(next) {
+  stop();
+  path = next;
+  selected = -1;
+  frame = 1;
+  bind();
+  choose("select");
+  refresh();
+}
+function recursive(id) {
+  return (
+    path.includes(id) ||
+    (scene.symbols[id].children ?? []).some((child) => recursive(child.symbol))
+  );
+}
 function refresh() {
+  const crumbs = $("crumbs");
+  crumbs.replaceChildren();
+  path.forEach((id, index) => {
+    const el = button(
+      crumbs,
+      index === 0 ? "Scene 1" : "›  " + (scene.symbols[id].title ?? id),
+      () => navigate(path.slice(0, index + 1)),
+    );
+    el.disabled = index === path.length - 1;
+  });
+  $("surface").classList.toggle("isolated", path.length > 1);
   $("name").value = doc.name;
   $("cue").value = root.cues?.[frame] ?? 0;
   $("undo").disabled = !past.length;
@@ -391,7 +447,7 @@ function refresh() {
     Object.keys(root.labels).find((n) => root.labels[n] === frame) ?? "";
   $("library").replaceChildren();
   for (const id of Object.keys(scene.symbols))
-    if (id !== scene.root) {
+    if (!recursive(id)) {
       const item = button($("library"), scene.symbols[id].title ?? id, () =>
         place(id),
       );
@@ -439,7 +495,7 @@ function insert(mode) {
       if (p.show) p.show = p.show.map((f) => (f > frame ? f + 1 : f));
       if (p.track) for (const i of [1, 2]) if (p.track[i] > frame) p.track[i]++;
     }
-    shiftAfter(doc.actions);
+    shiftAfter(actions);
     if (root.cues) shiftAfter(root.cues);
     for (const n in root.labels) if (root.labels[n] > frame) root.labels[n]++;
     frame++;
@@ -448,7 +504,15 @@ function insert(mode) {
       v = pose(p, frame);
     if (mode === "convert") {
       const id = "symbol" + crypto.randomUUID().slice(0, 6);
-      scene.symbols[id] = clone(symbol(p));
+      const d = symbol(p);
+      scene.symbols[id] = {
+        frames: 1,
+        labels: {},
+        title: p.name + " clip",
+        w: d.w,
+        h: d.h,
+        children: [{ name: "content", symbol: p.symbol, x: 0, y: 0 }],
+      };
       p.symbol = id;
     } else {
       p.keys ??= { 1: pose(p, 1) };
@@ -506,10 +570,12 @@ function point(e) {
   return {
     x:
       Math.round(((e.clientX - rect.left) * scene.width) / rect.width / unit) *
-      unit,
+        unit -
+      offset("width"),
     y:
       Math.round(((e.clientY - rect.top) * scene.height) / rect.height / unit) *
-      unit,
+        unit -
+      offset("height"),
   };
 }
 $("surface").onpointerdown = (e) => {
@@ -583,11 +649,12 @@ $("surface").onpointerup = (e) => {
 };
 function loadSource() {
   $("script").value =
-    $("source").value === "main" ? doc.main : (doc.actions[frame] ?? "");
+    $("source").value === "main" ? doc.main : (actions[frame] ?? "");
 }
 $("actions").onclick = () => {
   stop();
-  $("source").options[0].text = "Frame " + frame;
+  $("source").options[0].text =
+    (root.title ?? path.at(-1)) + " · Frame " + frame;
   loadSource();
   $("code").showModal();
 };
@@ -595,8 +662,8 @@ $("source").onchange = loadSource;
 $("apply").onclick = () => {
   checkpoint();
   if ($("source").value === "main") doc.main = $("script").value;
-  else if ($("script").value.trim()) doc.actions[frame] = $("script").value;
-  else delete doc.actions[frame];
+  else if ($("script").value.trim()) actions[frame] = $("script").value;
+  else delete actions[frame];
   $("code").close();
   refresh();
 };
