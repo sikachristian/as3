@@ -656,3 +656,11 @@ Classic motion spans recover fractional project frame rates, acceleration and di
 ### Review recovered scenes
 
 The public importer accepts up to 40 MiB of project XML and original images combined, with separate audio and video limits. A missing symbol file now produces a warning in the timeline importer. Studio skips unresolved instances and keeps the available artwork. A Graphic instance with an invalid first frame starts at the last available frame and produces a warning. Review these warnings before comparing playback.
+
+### Shared curves, frame edits and capture
+
+Subselection edits both sides of a shared edge in Merge Drawing when the full segments match. Handle and vertex movements and anchor insertion or deletion form one undo step. A partial overlap or a different segmentation can still require separate edits.
+
+Drag a selected rectangle of timeline cells to move its artwork, annotations and layer sound cues. Hold Option or Alt to duplicate. You can also move an isolated sound cue on a held exposure. Reverse Frames mirrors cue starts while preserving forward audio playback. Detached and timeline-wide cues stay put.
+
+Script-free movie and sprite capture advances independent MovieClips while skipping invisible drawing work. Synchronized Graphics seek to the correct parent frame when they reappear.

@@ -3558,7 +3558,7 @@ export function solveBones(children, frame = 1, fps = 24) {
     }
   }
 }
-function applyFrame(clip) {
+function applyFrame(clip, linearExport = false) {
   for (const child of clip.children) {
     const p = child.placement;
     const v = pose(p, clip._frame);
@@ -3574,7 +3574,10 @@ function applyFrame(clip) {
     if (p.perspective) child._plane = {
       tiltX: v.tiltX ?? 0, tiltY: v.tiltY ?? 0, depth: v.depth ?? 0,
     };
-    if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
+    // During script-free capture an unexposed Graphic has no observable
+    // timeline. Seek it from the parent clock as soon as it reappears.
+    if (p.sync && (!linearExport || v.visible))
+      child.enter(graphicFrame(p, clip._frame, child.totalFrames));
     if (p.keys) for (const k of transforms) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
@@ -3796,6 +3799,7 @@ export async function createPlayer({
   container,
   project,
   autoplay = false,
+  linearExport = false,
   images = new Map(),
 }) {
   const { scene, link } = project;
@@ -4185,7 +4189,7 @@ export async function createPlayer({
           }
         }
       }
-      applyFrame(clip);
+      applyFrame(clip, linearExport);
       if (!def.stateButton && !p.sync && sound && running && audible?.[frame])
         for (const cue of [].concat(audible[frame]))
           if (cue.mode !== "stream") playCue(cue);
@@ -4726,8 +4730,11 @@ export async function createPlayer({
     target.putImageData(result, 0, 0);
   }
   const surfaces = new WeakMap();
-  let slicing = false;
+  let slicing = false, canvasOnly = false;
   function render(clip, ancestorShown = true, output = ctx) {
+    // Interactive playback still visits hidden descendants to synchronize
+    // accessibility peers, video controls and native fields.
+    if (canvasOnly && (!ancestorShown || !clip.visible || clip._shown === false)) return;
     let target = output;
     const fx = clip.placement.effect;
     const transform = clip._colorEffect?.values;
@@ -4921,7 +4928,10 @@ export async function createPlayer({
   function paint() {
     if (sound && running) for (const track of streaming) syncStream(track);
     ctx.clearRect(0, 0, scene.width, scene.height);
-    for (const clip of clips)
+    // Plain MovieClip playback has no document class updating native UI.
+    // Recheck each frame in case controls were mounted after initialization.
+    canvasOnly = linearExport || (Main === MovieClip && host.childElementCount === 2);
+    if (!canvasOnly) for (const clip of clips)
       if (clip.root !== root) {
         videoBars.get(clip)?.(ctx, false);
         if (clip.button) clip.button.style.display = "none";
@@ -4944,7 +4954,14 @@ export async function createPlayer({
     ctx.scale(scale, scale);
     paint();
   }
+  // The editor strips frame scripts for movie and sprite capture. Independent
+  // MovieClips keep ticking even when their parent is off the display list.
+  const clocks = linearExport && clips.filter(c => c.isPlaying && !c.def.stateButton);
   function tick() {
+    if (clocks) {
+      for (const clip of clocks) clip.enter(clip._frame % clip.totalFrames + 1);
+      return;
+    }
     const active = [];
     function visit(c) {
       active.push(c);

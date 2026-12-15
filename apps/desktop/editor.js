@@ -873,6 +873,7 @@ async function exportMovie(first, count, sound, alpha, gif, ms) {
     const soundScene = { ...copy, sounds: scene.sounds };
     note("Preparing " + format + " audio…");
     player = await createPlayer({
+      linearExport: true,
       container,
       images,
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
@@ -942,6 +943,7 @@ async function renderMovie(first, count, sound, ms) {
   const soundScene = { ...copy, sounds: scene.sounds };
   const container = document.createElement("div");
   const player = await createPlayer({
+    linearExport: true,
     container,
     images,
     project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
@@ -1302,6 +1304,7 @@ async function rasterize(swf = false, settings = null, createJS = false) {
   if (!swf) main.art.shift();
   const container = document.createElement("div");
   const player = await createPlayer({
+    linearExport: true,
     container,
     images,
     project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
@@ -2245,7 +2248,7 @@ function penUp() {
   if (gesture.part && !gesture.moved) return showInspector();
   if (pen.nodes.length > 1) commitPen();
 }
-function commitPen(join) {
+function commitPen(join, deleted) {
   checkpoint(join ? "Join Pen paths" : "Edit pen path");
   if (join) {
     detachSoundLayer(join);
@@ -2277,7 +2280,10 @@ function commitPen(join) {
   }
   if (pen.adding && assetRefs(pen.owner.symbol).length > 1)
     pen.owner.symbol = duplicateDefinition(pen.owner.symbol);
-  storePen(symbol(pen.owner), nodes, closed);
+  if (pen.owner.mergeDrawing && closed && symbol(pen.owner).penClosed) {
+    mirrorMergeEdit(deleted);
+    storePull(pen.owner, nodes);
+  } else storePen(symbol(pen.owner), nodes, closed);
   refresh();
 }
 function storePen(d, nodes, closed) {
@@ -2385,9 +2391,10 @@ function penControls(box, p, d) {
     ),
   );
   button(box, "Delete anchor", () => {
+    const deleted = pen.index;
     pen.nodes.splice(pen.index, 1);
     pen.index = Math.min(pen.index, pen.nodes.length - 1);
-    commitPen();
+    commitPen(undefined, deleted);
   }).disabled = pen.nodes.length <= 2;
   const n = pen.nodes[pen.index];
   if (n.smooth) {
@@ -5156,7 +5163,7 @@ function paint() {
   }
   for (const ghost of enabled ? [false, true] : [false]) {
     const levels = contextStack();
-    const preview = !ghost && !levels.length && !!doc.legacy?.importReport;
+    const preview = !ghost && !levels.length && !!(doc.legacy?.importReport || doc.legacy?.media);
     const copy = canvasScene(false, preview);
     copy.root = path.at(-1 - levels.length);
     const container = ghost ? document.createElement("div") : $("art");
@@ -9543,9 +9550,40 @@ function replaceFrames(p, start, end, keys) {
   delete p.show;
   p.keys = result;
 }
-function pasteLayer(p, layer, end, keys, start) {
+// Cues are stored on the timeline, not in the placement. Snapshot them
+// before clearing overlapping rectangles, preserving each stream segment.
+function frameSounds(p, frames) {
+  if (!root.cues) return [];
+  const result = [];
+  for (const n of frames) {
+    const cue = cueAt(n, p.name);
+    if (cue) result.push([n, clone(cue)]);
+  }
+  return result;
+}
+function captureTrack(layer, a, b) {
+  return { layer: clone(layer), keys: captureFrames(layer, a, b),
+    sounds: frameSounds(layer, interval(a, b)) };
+}
+function clearSounds(sounds) {
+  for (const [n, cue] of sounds) writeCue(n, cue.layer);
+}
+function placeSounds(sounds, layer, offset) {
+  for (const [n, cue] of sounds)
+    writeCue(n + offset, layer.name, { ...clone(cue), layer: layer.name });
+}
+function blockedSounds(sounds, offset) {
+  return sounds.some(([n, cue]) =>
+    !scene.sounds?.[cue.id] ||
+    (root.stateButton && (cue.mode === "stream" || n + offset === 4)));
+}
+const soundConflict = "Choose an empty sound frame. Buttons cannot play streams or use the Hit frame.";
+function pasteLayer(p, {layer, keys, sounds}, end, start) {
   const marks = markerRange(layer, start, start + end - frame);
-  if (p) writeMarkers(p, frame, end);
+  if (p) {
+    writeMarkers(p, frame, end);
+    clearSounds(frameSounds(p, interval(frame, end)));
+  }
   if (p && p.symbol === layer.symbol) replaceFrames(p, frame, end, clone(keys));
   else {
     if (p) replaceFrames(p, frame, end, { 0: { visible: false } });
@@ -9567,6 +9605,7 @@ function pasteLayer(p, layer, end, keys, start) {
     drawingRange(p, frame, end, n => graphicFrame(layer, start + n, symbol(layer).frames));
   }
   writeMarkers(p, frame, end, marks);
+  placeSounds(sounds, p, frame - start);
 }
 function drawingRange(p, a, b, source) {
   const defs = symbol(p), table = { ...p.drawings };
@@ -9635,10 +9674,12 @@ function frameOperation(op) {
     const end = frame + length - 1;
     if (p?.locked || end > (root.stateButton ? 4 : 2000))
       return note("Choose an unlocked destination with enough frames.");
+    if (tracks.some((track) => blockedSounds(track.sounds, frame - frameClipboard.start)))
+      return note(soundConflict);
     checkpoint("Paste frames");
     root.frames = Math.max(root.frames, end);
-    for (const { layer, keys } of tracks)
-      pasteLayer(tracks.length === 1 ? p : null, layer, end, keys, frameClipboard.start);
+    for (const track of tracks)
+      pasteLayer(tracks.length === 1 ? p : null, track, end, frameClipboard.start);
     return refresh();
   }
   if (op === "timeline")
@@ -9671,8 +9712,16 @@ function frameOperation(op) {
       })
     )
       return note("Select the full keyed span of each motion guide.");
+    // Reverse the cue starts, leaving the underlying audio samples intact.
+    const cues = layers.map((layer) => frameSounds(layer, range));
+    const reversed = cues.map((sounds) =>
+      sounds.map(([n, cue]) => [a + b - n, cue]));
+    if (reversed.some((sounds) => blockedSounds(sounds, 0)))
+      return note(soundConflict);
     checkpoint("Reverse frames");
-    for (const layer of layers) {
+    for (const [index, layer] of layers.entries()) {
+      clearSounds(cues[index]);
+      placeSounds(reversed[index], layer, 0);
       if (layer.drawings && layer.sync === "single")
         drawingRange(layer, a, b, n => graphicFrame(layer, b - n, symbol(layer).frames));
       writeMarkers(layer, a, b, markerRange(layer, a, b).map(([n,m]) => [b-a-n,m]));
@@ -9699,15 +9748,13 @@ function frameOperation(op) {
   } else {
     frameClipboard = {
       start: a,
-      tracks: layers.map((layer) => ({
-        layer: clone(layer),
-        keys: captureFrames(layer, a, b),
-      })),
+      tracks: layers.map((layer) => captureTrack(layer, a, b)),
       length: b - a + 1,
     };
     note("Copied " + (b - a + 1) + " frames.");
     if (op === "copy") return;
     checkpoint("Cut frames");
+    for (const track of frameClipboard.tracks) clearSounds(track.sounds);
     for (const layer of layers) {
       writeMarkers(layer, a, b);
       replaceFrames(layer, a, b, { 0: { visible: false } });
@@ -9839,9 +9886,11 @@ function keyControls(row, p, i) {
     };
     const markOnly = !p.keys?.[f] && (f !== 1 || p.keys);
     const drawing = p.sync === "single" && p.drawings?.[f];
-    if (markOnly && !drawing && !p.frameMarkers?.[f]) continue;
-    cell.classList.add("keyHandle");
+    const held = markOnly && !drawing && !p.frameMarkers?.[f] && !cell.classList.contains("audioKey");
+    if (!held) cell.classList.add("keyHandle");
     cell.onpointerdown = (event) => {
+      const picked = selectedRows.includes(i) && keySelection.includes(f);
+      if (held && !picked) return;
       stop();
       dragged = false;
       cell.setPointerCapture(event.pointerId);
@@ -9849,10 +9898,11 @@ function keyControls(row, p, i) {
         selected === i && keySelection.includes(f)
           ? keySelection.filter((n) => p.keys?.[n] || n === f)
           : [f];
-      const picked = selectedRows.includes(i) && keySelection.includes(f);
       const span = picked ? keySelection : [f];
       const sources = picked ? selectedRows : [i];
       const marked = span.filter((n) => p.frameMarkers?.[n]);
+      const sounds = frameSounds(p, span);
+      const rectangle = held || sources.length > 1 || (markOnly && span.length > 1);
       let dest = f,
         target = i;
       const clear = () =>
@@ -9867,7 +9917,8 @@ function keyControls(row, p, i) {
         target = timelineTracks().indexOf(hit) - 1;
         if (target < 0) target = i;
         const moving =
-          target === i && sources.length === 1 ? [...chosen, ...marked] : span;
+          target === i && !rectangle
+            ? [...chosen, ...marked, ...sounds.map(([n]) => n)] : span;
         const width = framePitch(cell);
         const delta = Math.round((move.clientX - event.clientX) / width);
         dest =
@@ -9892,21 +9943,31 @@ function keyControls(row, p, i) {
         dragged = true;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
-        if (markOnly && drawing) {
+        if (!rectangle && (target === i || markOnly)) {
+          if (blockedSounds(sounds, offset) || sounds.some(([n]) =>
+            cueAt(n + offset, items[target].name) &&
+              (copy || target !== i || !span.includes(n + offset))))
+            return note(soundConflict);
+        }
+        if (!rectangle && markOnly && drawing) {
           if (target !== i || p.drawings[dest])
             return note("Choose a frame without a drawing key on this layer.");
           checkpoint("Retime drawing");
+          if (!copy) clearSounds(sounds);
+          placeSounds(sounds, p, offset);
           if (!copy) delete p.drawings[f];
           p.drawings[dest] = drawing;
           selected = i;
           frame = dest;
           return refresh();
         }
-        if (markOnly) {
+        if (!rectangle && markOnly) {
           const layer = items[target];
           if (layer.locked || layer.frameMarkers?.[dest])
             return note("Choose an unmarked frame on an unlocked layer.");
-          checkpoint("Move frame annotation");
+          checkpoint(sounds.length ? "Move sound cue" : "Move frame annotation");
+          if (!copy) clearSounds(sounds);
+          placeSounds(sounds, layer, offset);
           const mark = markerRange(p, f, f);
           if (!copy) writeMarkers(p, f, f);
           writeMarkers(layer, dest, dest, mark);
@@ -9916,7 +9977,7 @@ function keyControls(row, p, i) {
         }
         if (p.ik && target === i && (event.metaKey || event.ctrlKey))
           return shiftArmaturePose(p, f, dest, copy);
-        if (target !== i || sources.length > 1) {
+        if (target !== i || rectangle) {
           const a = Math.min(...span),
             b = Math.max(...span);
           const destinations = sources.map(
@@ -9930,13 +9991,13 @@ function keyControls(row, p, i) {
           if (destinations[0].locked || b - a + 1 !== span.length)
             return note("Choose a continuous range and an unlocked layer.");
           // Snapshot all rows before clearing any overlapping source cells.
-          const data = sources.map((index) => ({
-            layer: clone(items[index]),
-            keys: captureFrames(items[index], a, b),
-          }));
+          const data = sources.map((index) => captureTrack(items[index], a, b));
+          if (data.some((track) => blockedSounds(track.sounds, offset)))
+            return note(soundConflict);
           checkpoint("Transfer frames");
           if (!copy)
-            for (const index of sources) {
+            for (const [j, index] of sources.entries()) {
+              clearSounds(data[j].sounds);
               writeMarkers(items[index], a, b);
               replaceFrames(items[index], a, b, { 0: { visible: false } });
             }
@@ -9944,13 +10005,7 @@ function keyControls(row, p, i) {
           // Start at the bottom so extra symbol layers preserve stacking order.
           for (let j = data.length - 1; j >= 0; j--) {
             selected = items.indexOf(destinations[j]);
-            pasteLayer(
-              destinations[j],
-              data[j].layer,
-              b + offset,
-              data[j].keys,
-              a,
-            );
+            pasteLayer(destinations[j], data[j], b + offset, a);
           }
           return refresh();
         }
@@ -9969,6 +10024,8 @@ function keyControls(row, p, i) {
           )
         ) return note("Choose an unmarked destination.");
         checkpoint("Retime keyframes");
+        if (!copy) clearSounds(sounds);
+        placeSounds(sounds, p, offset);
         retimeMarkers(p, marked, offset, copy);
         for (const n of chosen) next[n + offset] = clone(source[n]);
         if (!next[1]) next[1] = { visible: false };
@@ -13978,7 +14035,7 @@ function pullPeers(hit) {
         const reverse = same(edge[0], other[3]);
         if (reverse) other.reverse();
         if (!edge.every((a, k) => same(a, other[k]))) continue;
-        peers.push({ ...peer, index: i, t: reverse ? 1 - hit.t : hit.t });
+        peers.push({ ...peer, index: i, reverse, t: reverse ? 1 - hit.t : hit.t });
       }
       break;
     }
@@ -14022,6 +14079,113 @@ function pullPreview(e) {
   }
   selectionOutline(lines.join(""));
 }
+// Test the old geometry before committing a Subselection edit. Equal
+// endpoints alone are insufficient: a different arc can share both ends.
+function mirrorMergeEdit(deleted) {
+  const { owner, nodes, index } = pen;
+  const source = pullGeometry(owner);
+  if (!source) return;
+  const count = source.nodes.length;
+  if (deleted !== undefined) {
+    // Remove a shared anchor only if both incident segments match.
+    // At a junction a different fill may own one side of the vertex.
+    const before = pullPeers({
+      ...source,
+      index: (deleted + count - 1) % count,
+      t: 0.5,
+    });
+    for (const peer of pullPeers({ ...source, index: deleted, t: 0.5 }).slice(
+      1,
+    )) {
+      const size = peer.nodes.length;
+      const step = peer.reverse ? 1 : -1;
+      if (
+        !before.some(
+          (q) =>
+            q.p === peer.p && q.index === (peer.index + size + step) % size,
+        )
+      )
+        continue;
+      const edited = clone(peer.nodes);
+      edited.splice((peer.index + Number(peer.reverse)) % size, 1);
+      storePull(peer.p, edited);
+    }
+    return;
+  }
+  const old = source.nodes[index],
+    next = nodes[index];
+  if (nodes.length === count && old.at.some((v, i) => v !== next.at[i])) {
+    // Translate all incident tangents, including the unshared sides of
+    // adjoining contours that only meet at this vertex.
+    for (const peer of pullPeers({ ...source, index, vertex: true }).slice(1)) {
+      const edited = clone(peer.nodes);
+      const delta = peer.m
+        .inverse()
+        .multiply(source.m)
+        .transformPoint({
+          x: next.at[0] - old.at[0],
+          y: next.at[1] - old.at[1],
+          w: 0,
+        });
+      const node = edited[peer.index];
+      for (const key of ["at", "left", "right"])
+        node[key] = [node[key][0] + delta.x, node[key][1] + delta.y];
+      storePull(peer.p, edited);
+    }
+    return;
+  }
+  const inserted = nodes.length > count;
+  const previous = (index + count - 1) % count;
+  for (const segment of inserted ? [previous] : [previous, index]) {
+    const outgoing = segment === index;
+    const key = outgoing ? "right" : "left";
+    if (!inserted && old[key].every((v, i) => v === next[key][i])) continue;
+    for (const peer of pullPeers({ ...source, index: segment, t: 0.5 }).slice(
+      1,
+    )) {
+      const edited = clone(peer.nodes),
+        a = edited[peer.index],
+        b = edited[(peer.index + 1) % edited.length];
+      const matrix = peer.m.inverse().multiply(source.m);
+      if (inserted) {
+        const [start, mid, end] = mappedNodes(
+          [nodes[previous], next, nodes[(index + 1) % nodes.length]],
+          matrix,
+        );
+        a.right = peer.reverse ? end.left : start.right;
+        b.left = peer.reverse ? start.right : end.left;
+        if (peer.reverse) [mid.left, mid.right] = [mid.right, mid.left];
+        edited.splice(peer.index + 1, 0, { ...mid, smooth: true });
+      } else {
+        const [changed] = mappedNodes([next], matrix);
+        if (outgoing !== peer.reverse) {
+          a.right = changed[key];
+          a.smooth = false;
+        } else {
+          b.left = changed[key];
+          b.smooth = false;
+        }
+      }
+      storePull(peer.p, edited);
+    }
+  }
+}
+function storePull(p, nodes) {
+  const d = clone(symbol(p));
+  if (d.gradient) d.gradientAxis = gradientAxis(d);
+  for (const key of [
+    "corners",
+    "oval",
+    "radius",
+    "primitiveSize",
+    "polygons",
+    "independent",
+  ])
+    delete d[key];
+  d.kind = "path";
+  storePen(d, nodes, true);
+  warpReplace(p, d);
+}
 function finishPull(e) {
   pullPreview(e);
   const { p, peers, moved, vertex } = drag.pull;
@@ -14029,22 +14193,7 @@ function finishPull(e) {
   $("surface").style.cursor = "default";
   if (moved) {
     checkpoint(vertex ? "Move shared vertex" : "Pull edge");
-    for (const peer of peers) {
-      const d = clone(symbol(peer.p));
-      if (d.gradient) d.gradientAxis = gradientAxis(d);
-      for (const key of [
-        "corners",
-        "oval",
-        "radius",
-        "primitiveSize",
-        "polygons",
-        "independent",
-      ])
-        delete d[key];
-      d.kind = "path";
-      storePen(d, peer.edited, true);
-      warpReplace(peer.p, d);
-    }
+    for (const peer of peers) storePull(peer.p, peer.edited);
   }
   selected = items.indexOf(p);
   refresh();

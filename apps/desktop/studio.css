@@ -656,6 +656,7 @@ pre:empty {
   fill: none;
 }
 
+.track button.keySelected,
 .track button.keyHandle {
   cursor: grab;
   touch-action: none;
