@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
-import { MovieClip, Event, MouseEvent } from "../packages/runtime/index.js";
+import {
+  MovieClip,
+  Event,
+  MouseEvent,
+  KeyboardEvent,
+} from "../packages/runtime/index.js";
 export function movieclip() {
+  const empty = new KeyboardEvent("keyDown");
+  assert.equal(empty.clone().keyCode, 0);
+  const key = new KeyboardEvent(
+    "keyUp",
+    true,
+    true,
+    65,
+    65,
+    1,
+    true,
+    false,
+    true,
+  );
+  assert.deepEqual(key.clone(), key);
   const parent = new MovieClip(),
     a = new MovieClip(),
     b = new MovieClip(),

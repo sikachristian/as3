@@ -37,8 +37,20 @@ export async function form(map) {
     await page.getByText("Edit name").click();
     assert.equal(await page.getByRole("textbox").inputValue(), "Ada");
     await page.getByRole("textbox").fill("Mae");
-    await page.getByText("Continue").click();
+    await page.getByRole("textbox").press("a");
+    await page.getByRole("textbox").press("Backspace");
+    await page.getByRole("textbox").press("Enter");
     await page.getByText("Welcome, Mae").waitFor();
+    await page.locator("canvas").press("ArrowRight");
+    await page.evaluate(async () => {
+      const { player } = await import("./app.js");
+      player.pause();
+      document
+        .querySelector("canvas")
+        .dispatchEvent(
+          new KeyboardEvent("keyup", { bubbles: true, key: "Escape" }),
+        );
+    });
     map.merge(await page.evaluate(() => window.__coverage__));
   } finally {
     await browser.close();

@@ -325,6 +325,44 @@ export class Event {
     return this.defaultPrevented;
   }
 }
+export class KeyboardEvent extends Event {
+  static KEY_DOWN = "keyDown";
+  static KEY_UP = "keyUp";
+  constructor(
+    type,
+    bubbles = true,
+    cancelable = false,
+    charCode = 0,
+    keyCode = 0,
+    keyLocation = 0,
+    ctrlKey = false,
+    altKey = false,
+    shiftKey = false,
+  ) {
+    super(type, bubbles, cancelable);
+    Object.assign(this, {
+      charCode,
+      keyCode,
+      keyLocation,
+      ctrlKey,
+      altKey,
+      shiftKey,
+    });
+  }
+  clone() {
+    return new KeyboardEvent(
+      this.type,
+      this.bubbles,
+      this.cancelable,
+      this.charCode,
+      this.keyCode,
+      this.keyLocation,
+      this.ctrlKey,
+      this.altKey,
+      this.shiftKey,
+    );
+  }
+}
 export class MouseEvent extends Event {
   static CLICK = "click";
   static MOUSE_DOWN = "mouseDown";
@@ -430,6 +468,7 @@ function linkDocument(link) {
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
+          "flash.events.KeyboardEvent",
           "org.apache.royale.utils.Language",
         ].includes(name)
       )
@@ -447,7 +486,7 @@ function linkDocument(link) {
     flash: {
       geom: { Point },
       display: { MovieClip, Graphics },
-      events: { Event, MouseEvent },
+      events: { Event, MouseEvent, KeyboardEvent },
     },
     org: { apache: { royale: { utils: { Language } } } },
   });
@@ -543,6 +582,9 @@ export async function createPlayer({ container, project, autoplay = false }) {
   host.append(canvas, sheet);
   const ctx = canvas.getContext("2d");
   const clips = [];
+  const controls = new WeakMap();
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", "Movie stage");
   let running = false,
     dead = false,
     request,
@@ -654,9 +696,27 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip.button = button;
       host.append(button);
     }
+    if (clip.button) controls.set(clip.button, clip);
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
+  host.onkeydown = host.onkeyup = (e) => {
+    if (!running) return;
+    const event = new KeyboardEvent(
+      e.type === "keydown" ? KeyboardEvent.KEY_DOWN : KeyboardEvent.KEY_UP,
+      true,
+      true,
+      e.key.length === 1 ? e.key.charCodeAt(0) : 0,
+      e.keyCode,
+      e.location,
+      e.ctrlKey,
+      e.altKey,
+      e.shiftKey,
+    );
+    if (!(controls.get(e.target) ?? root).dispatchEvent(event))
+      e.preventDefault();
+    paint();
+  };
   function pointer(e, control) {
     if (!running) return;
     const rect = canvas.getBoundingClientRect();
@@ -802,6 +862,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
       canvas.onmouseup =
       canvas.onmousemove =
         null;
+    host.onkeydown = host.onkeyup = null;
     host.removeEventListener("click", unlock, true);
     sound?.close();
     host.remove();

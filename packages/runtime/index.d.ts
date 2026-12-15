@@ -14,6 +14,28 @@ export declare class Event {
   preventDefault(): void;
   isDefaultPrevented(): boolean;
 }
+export declare class KeyboardEvent extends Event {
+  static readonly KEY_DOWN: string;
+  static readonly KEY_UP: string;
+  readonly charCode: number;
+  readonly keyCode: number;
+  readonly keyLocation: number;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  constructor(
+    type: string,
+    bubbles?: boolean,
+    cancelable?: boolean,
+    charCode?: number,
+    keyCode?: number,
+    keyLocation?: number,
+    ctrlKey?: boolean,
+    altKey?: boolean,
+    shiftKey?: boolean,
+  );
+  clone(): KeyboardEvent;
+}
 export declare class MouseEvent extends Event {
   static readonly CLICK: string;
   static readonly MOUSE_DOWN: string;

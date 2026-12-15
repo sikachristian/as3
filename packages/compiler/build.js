@@ -156,6 +156,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.events.Event",
       "flash.text.TextField",
       "flash.events.MouseEvent",
+      "flash.events.KeyboardEvent",
       "org.apache.royale.utils.Language",
     ].includes(name) || classes.includes(name),
     "Unsupported dependency " + name,
