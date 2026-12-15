@@ -112,6 +112,44 @@ export async function editor(origin, map) {
     assert.equal(await page.inputValue("#script"), "");
     await page.click("#code [data-close]");
     await click("ask");
+    await click("rigExample");
+    await click("aiLocal");
+    await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
+    assert.match(await page.inputValue("#aiCode"), /startDrag/);
+    await click("aiApply");
+    await page
+      .locator('[title="rigRightHand · 1"]')
+      .waitFor({ state: "attached" });
+    await click("test");
+    const bones = page.frameLocator("iframe").locator("canvas");
+    await bones.waitFor({ timeout: 15000 });
+    const stageRect = await bones.boundingBox();
+    const atJoint = (x, y) =>
+      page.mouse.move(
+        stageRect.x + (x * stageRect.width) / 800,
+        stageRect.y + (y * stageRect.height) / 440,
+      );
+    await atJoint(512, 205);
+    await page.mouse.down();
+    await atJoint(550, 150);
+    await page.mouse.up();
+    await atJoint(678, 189);
+    assert.equal(
+      await bones.evaluate(
+        (c) => c.getContext("2d").getImageData(557, 150, 1, 1).data[0],
+      ),
+      255,
+    );
+    assert.equal(
+      await bones.evaluate(
+        (c) => c.getContext("2d").getImageData(557, 150, 1, 1).data[1],
+      ),
+      171,
+    );
+    await page.click("#movie [data-close]");
+    await click("undo");
+    assert.equal(await page.locator('[title="rigRightHand · 1"]').count(), 0);
+    await click("ask");
     await click("orbExample");
     await click("aiLocal");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });

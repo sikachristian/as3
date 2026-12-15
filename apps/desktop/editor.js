@@ -1886,6 +1886,11 @@ $("ask").onclick = () => {
   $("aiPrompt").focus();
 };
 $("aiPrompt").oninput = clearDraft;
+$("rigExample").onclick = () => {
+  clearDraft();
+  $("aiPrompt").value =
+    "Build a skeleton for the character with draggable hands and feet.";
+};
 $("orbExample").onclick = () => {
   clearDraft();
   $("aiPrompt").value =
@@ -1898,6 +1903,7 @@ async function ask(local) {
     $("aiLocal"),
     $("aiPrompt"),
     $("orbExample"),
+    $("rigExample"),
     $("aiCancel"),
   ];
   for (const control of busy) control.disabled = true;

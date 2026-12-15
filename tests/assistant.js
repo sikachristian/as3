@@ -118,6 +118,18 @@ export async function checkAssistant() {
     prompt: 'button "example"',
   });
   assert.equal(nested.additions.length, 1);
+  const rig = await run({
+    selection: "studioOrb",
+    local: true,
+    prompt: "skeleton",
+  });
+  assert.equal(rig.additions.filter((a) => a.ik).length, 4);
+  const repeated = structuredClone(project);
+  repeated.scene.symbols.rigExtra = { frames: 1 };
+  const again = await run({ project: repeated }, async () =>
+    mockAnswer({ kind: "skeleton" }),
+  );
+  assert.equal(again.additions[0].name, "rigXTorso");
   const quoted = await run({ prompt: 'play "fun movie clip"' }, async () =>
     mockAnswer({ kind: "orb", target: "wrong" }),
   );

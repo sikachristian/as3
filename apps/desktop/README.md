@@ -134,3 +134,5 @@ Choose **AS3 Assistant** on a frame. Describe the interaction and use exact inst
 Try a glowing button that plays "fun movie clip". Matching instances take precedence over library titles. If no asset matches, the assistant adds a clearly labeled sample. Script-drawn controls are visible during playback.
 
 The assistant preserves a quoted target name for orb requests. If an OpenAI-authored script fails local compilation, the assistant can request one correction. That retry sends the previous model draft and a generic failure message. Source code and compiler logs stay on the server.
+
+Choose Example · Character rig to make an editable skeleton with two arms, two legs and orange hand and foot controls. Select artwork first to place the skeleton over it. In Test Movie, drag the handles. For timeline animation, keyframe target positions. For custom character art, swap each limb symbol for a horizontal piece with its pivot at the joint, then adjust the bone lengths. This creates an armature and leaves existing artwork intact. A single bitmap needs separate limb artwork for deformation.
