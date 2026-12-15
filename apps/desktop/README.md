@@ -21,7 +21,7 @@ Only run projects and scripts you trust. Test Movie uses a sandboxed iframe with
 1. Select a placement and press F8. Choose MovieClip and Create to wrap the placement with a child named `content`. The wrapper retains its instance name. Double-click the instance on stage or use **Edit symbol** to open the shared definition. The crosshair marks its local origin. The breadcrumb returns to the parent. Edit its frame count, add children and write Actions on its own frames. A script on a nested timeline resolves instance names inside that timeline.
 2. Drag a library entry onto the stage to position another linked instance, or click the entry for default placement. **Duplicate** copies the placement, including keys, at its existing position. Move it with X and Y. **Make unique** copies its definition and keeps nested references linked. Search and **Library name** affect display names. **Instance** changes the identifier used by AS3. **Swap symbol** preserves that identifier and the placement animation. Ancestors are excluded to prevent recursive symbol trees.
 3. Use **Playback** to choose independent MovieClip playback or Graphic loop, play once or single frame. **First frame** sets the starting offset. Graphic playback follows the parent. Use MovieClip mode for frame scripts.
-4. Use **Raise layer** and **Lower layer** for stacking. Lock blocks stage selection and direct key edits. Hide is an editor aid. Published visibility uses blank keys or AS3 `visible`. Choose a sibling rectangle, circle or ellipse in **Mask layer** to clip vector art. The mask can have its own keys. Native form elements remain above the canvas.
+4. Use **Raise layer** and **Lower layer** for stacking. Lock blocks stage selection and direct key edits. Hide affects the editor. Publish hidden layers controls export. Use blank keys or AS3 `visible` for animated visibility. Choose a sibling rectangle, circle or ellipse in **Mask layer** to clip vector art. The mask can have its own keys. Native form elements remain above the canvas.
 5. To animate an instance, press Tween at the start, then F6 at the end. Change X, Y, Rotation, Opacity or Scale on the end key. Return to the starting key for easing and Bend X and Y. A bend of −50 in Y offsets the middle of the spatial path by 50 stage units upwards. Ease changes when the object reaches that point.
 6. Button Fill is the resting color. Over and Down set hover and pressed colors. Hit padding grows the invisible target in stage units. Use Test Movie to interact. The inspector edits button colors on the linked definition.
 
@@ -91,7 +91,7 @@ Draw two horizontal limbs extending right from their pivots and a third instance
 
 ### Transparent sprites
 
-Deselect all layers at the document root and choose **PNG sequence + sheet**. The ZIP contains one transparent PNG per frame, a uniform grid in sheet.png and sheet.json with frame rectangles, start times in seconds, labels and FPS. The export strips the document background rectangle and uses authored canvas animation. Hidden layers, scripts and audio are omitted. Use Publish for DOM text and buttons. Reduce the frame count or stage dimensions for sheets over 32 million pixels or 16,384 pixels on one side.
+Deselect all layers at the document root and choose **PNG sequence + sheet**. The ZIP contains one transparent PNG per frame, a uniform grid in sheet.png and sheet.json with frame rectangles, start times in seconds, labels and FPS. The export strips the document background rectangle and uses authored canvas animation. The export honors Publish hidden layers and omits guides, scripts and audio. Use Publish for DOM text and buttons. Reduce the frame count or stage dimensions for sheets over 32 million pixels or 16,384 pixels on one side.
 
 For a symbol with multiple frames, click Pick frame in Properties. Earlier and Later page through nine canvas thumbnails at a time. Click a pose to change First frame for this instance. Labels appear beside the frame number. Thumbnails omit native controls and scripts.
 
@@ -109,7 +109,7 @@ Draw with Pencil using a stylus to record pressure and tilt samples. After relea
 
 ### Silent WebM
 
-With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and skips hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).
+With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and honors Publish hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).
 
 ### Create a library instance in AS3
 
@@ -179,3 +179,7 @@ For a canvas MovieClip named card, set `card.buttonMode = true` and `card.mouseC
 ### Control layers in the timeline
 
 Click the eye or padlock beside a layer to toggle visibility or locking. Click the corresponding header to change the entire timeline. Option-click or Alt-click a row control to isolate it. Repeat to restore all layers to visible or unlocked. Drag vertically across a column to apply a change to several rows. A single Undo restores the batch.
+
+### Use reference artwork without publishing it
+
+Right-click a layer name and choose Make guide. The crosshair marker shows which layers are for layout only. Repeat to remove guide status. The project keeps guide artwork. Test Movie, HTML, PNG sequences and WebM skip those placements. Hidden layers publish by default. To omit them throughout the document, deselect all objects at the root and choose Exclude under Publish hidden layers. Update actions that refer to an excluded instance before compiling.

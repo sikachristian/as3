@@ -184,6 +184,12 @@ export async function editor(origin, map) {
     }
     await click("projects");
     await click("posing");
+    await click("test");
+    await page
+      .frameLocator("iframe")
+      .locator("canvas")
+      .waitFor({ timeout: 15000 });
+    await page.click("#movie [data-close]");
     const visibility = page.getByLabel("Visibility · rigLeftArm", {
       exact: true,
     });
@@ -739,6 +745,62 @@ export async function editor(origin, map) {
       tile: { frames: 2, art: [["rect", 0, 0, 20, 20, "red"]] },
     };
     sprites.actions = {};
+    const guides = structuredClone(sprites);
+    guides.scene.symbols.cross = {
+      frames: 1,
+      art: [["rect", 0, 0, 20, 20, "green"]],
+    };
+    guides.scene.symbols.nest = {
+      frames: 1,
+      children: [{ name: "inside", symbol: "tile", hidden: true }],
+    };
+    guides.scene.symbols.app.children.push(
+      { name: "gridReference", symbol: "cross", x: 20 },
+      { name: "folder", symbol: "nest", x: 60 },
+    );
+    await upload(guides);
+    const guideRow = page
+      .locator(".layerHead button")
+      .filter({ hasText: "gridReference" });
+    await guideRow.click({ button: "right" });
+    await click("guideCommand");
+    assert.match(await guideRow.innerText(), /⌖/);
+    await guideRow.click({ button: "right" });
+    await click("guideCommand");
+    await guideRow.click();
+    await page
+      .locator("#properties")
+      .getByText("Make guide", { exact: true })
+      .click();
+    const guidePixels = async () => {
+      await click("test");
+      const c = page.frameLocator("iframe").locator("canvas");
+      await c.waitFor({ timeout: 15000 });
+      const colors = await c.evaluate((el) =>
+        [25, 65].map((x) =>
+          Array.from(el.getContext("2d").getImageData(x, 4, 1, 1).data).slice(
+            0,
+            3,
+          ),
+        ),
+      );
+      await page.click("#movie [data-close]");
+      return colors;
+    };
+    assert.deepEqual(await guidePixels(), [
+      [0, 0, 255],
+      [255, 0, 0],
+    ]);
+    await page.locator(".track:first-child button:first-child").click();
+    await page.getByLabel("Publish hidden layers").selectOption("exclude");
+    assert.deepEqual(await guidePixels(), [
+      [0, 0, 255],
+      [0, 0, 255],
+    ]);
+    await download("sheet");
+    await page.getByLabel("Publish hidden layers").selectOption("include");
+    await download("sheet");
+    await click("projects");
     const videoDoc = structuredClone(sprites);
     videoDoc.scene.symbols.app.frames = 12;
     videoDoc.scene.fps = 12;

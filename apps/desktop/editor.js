@@ -185,11 +185,16 @@ function bundle(files) {
     word(0),
   ]);
 }
-function canvasScene() {
+function canvasScene(exporting = false) {
   const copy = clone({ ...scene, sounds: undefined });
   for (const data of Object.values(copy.symbols)) {
     delete data.scripts;
-    if (data.children) data.children = data.children.filter((c) => !c.hidden);
+    if (data.children)
+      data.children = data.children.filter((c) =>
+        exporting
+          ? !c.guide && (!c.hidden || scene.includeHidden !== false)
+          : !c.hidden,
+      );
   }
   return copy;
 }
@@ -251,7 +256,7 @@ function webMovie(width, height, fps, frames) {
   );
 }
 async function renderMovie() {
-  const copy = canvasScene();
+  const copy = canvasScene(true);
   const { width, height, fps } = copy;
   const count = copy.symbols[copy.root].frames;
   const container = document.createElement("div");
@@ -324,7 +329,7 @@ async function renderMovie() {
   }
 }
 async function rasterize() {
-  const copy = canvasScene();
+  const copy = canvasScene(true);
   const { width: w, height: h, fps, symbols } = copy;
   const main = symbols[copy.root],
     count = main.frames;
@@ -838,6 +843,12 @@ function inspect() {
       numeric(scene, "height", "Height");
       button(box, "PNG sequence + sheet", rasterize).id = "sheet";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
+      options(
+        "Publish hidden layers",
+        scene.includeHidden === false ? "exclude" : "include",
+        { include: "Include", exclude: "Exclude" },
+        (v) => (scene.includeHidden = v === "include"),
+      );
       field(
         "FPS",
         scene.fps,
@@ -875,6 +886,7 @@ function inspect() {
   for (const [key, on, off] of [
     ["locked", "Unlock layer", "Lock layer"],
     ["hidden", "Show layer", "Hide layer"],
+    ["guide", "Remove guide", "Make guide"],
   ]) {
     button(
       box,
@@ -1709,6 +1721,13 @@ function keyControls(row, p, i) {
 }
 // Flash CS6 pp. 92–94. The header toggles a column. Option-click
 // isolates one layer, and a drag applies the first cell's value to a range.
+let guideSource;
+$("guideCommand").onclick = () => {
+  $("layerMenu").close();
+  checkpoint();
+  guideSource.guide = !guideSource.guide;
+  refresh();
+};
 function layerSwitches(head, index) {
   for (const [property, label] of [
     ["hidden", "Visibility"],
@@ -1785,13 +1804,23 @@ function timeline() {
     row.append(head);
     button(
       head,
-      i < 0 ? sceneList(root).findLast((s) => s.start <= frame).name : p.name,
+      i < 0
+        ? sceneList(root).findLast((s) => s.start <= frame).name
+        : (p.guide ? "⌖ " : "") + p.name,
       () => {
         selected = i;
         refresh();
       },
       selected === i,
     );
+    if (p)
+      head.firstChild.oncontextmenu = (event) => {
+        event.preventDefault();
+        stop();
+        guideSource = p;
+        $("guideCommand").textContent = p.guide ? "Remove guide" : "Make guide";
+        $("layerMenu").showModal();
+      };
     layerSwitches(head, i);
     for (let f = 1; f <= root.frames; f++) {
       const mark =

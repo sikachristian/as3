@@ -354,6 +354,9 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
 export interface Placement extends Partial<Transform>, JointPose {
+  guide?: boolean;
+  hidden?: boolean;
+  locked?: boolean;
   name?: string;
   symbol?: string;
   pivotX?: number;

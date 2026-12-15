@@ -11,6 +11,25 @@ const write = fs.writeFileSync;
 const scene = JSON.parse(read(dir + "/project.json"));
 const root = scene.symbols[scene.root];
 validateScene(scene);
+// Publish the document tree plus AS3-linked definitions. A guide's art
+// can still be needed in another placement or as a deformation texture.
+const needed = new Set([scene.root]);
+for (const [id, def] of Object.entries(scene.symbols))
+  if (def.linkage) needed.add(id);
+for (const id of needed) {
+  const def = scene.symbols[id];
+  if (!def.children) continue;
+  def.children = def.children.filter(
+    (layer) => !layer.guide && (!layer.hidden || scene.includeHidden !== false),
+  );
+  for (const layer of def.children) {
+    needed.add(layer.symbol);
+    const source = layer.ik?.skin?.source;
+    if (scene.symbols[source]) needed.add(source);
+  }
+}
+for (const id of Object.keys(scene.symbols))
+  if (!needed.has(id)) delete scene.symbols[id];
 fs.rmSync("build", { recursive: true, force: true });
 fs.mkdirSync("build/src", { recursive: true });
 fs.cpSync("packages/compiler/api", "build/src", { recursive: true });

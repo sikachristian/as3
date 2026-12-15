@@ -700,6 +700,7 @@ pre:empty {
   left: 50%;
   top: 50%;
 }
+#layerMenu,
 #libraryMenu {
   width: min(450px, 90vw);
 }

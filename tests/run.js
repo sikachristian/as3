@@ -214,8 +214,44 @@ nestedScene.symbols.clock.actions = {
 };
 nestedScene.symbols.needle.actions = { 3: "stop(); tip.x=17;" };
 nestedScene.symbols.light.actions = { 1: "alpha = 0.75;" };
+nestedScene.includeHidden = false;
+nestedScene.symbols.draftArt = { frames: 1, art: [] };
+nestedScene.symbols.studioTexture = { frames: 1, w: 10, h: 10, art: [] };
+nestedScene.symbols.emblem.children.push(
+  { name: "draftOnly", symbol: "draftArt", guide: true },
+  { name: "hiddenOnly", symbol: "draftArt", hidden: true },
+);
+nestedScene.symbols.testArmature = {
+  frames: 1,
+  linkage: "Armature",
+  children: [
+    {
+      name: "shoulder",
+      symbol: "seal",
+      ik: {
+        lower: "forearm",
+        target: "hand",
+        a: 20,
+        b: 20,
+        skin: {
+          source: "studioTexture",
+          color: "#000000",
+          width: 12,
+          tip: 10,
+          softness: 6,
+        },
+      },
+    },
+    { name: "forearm", symbol: "seal" },
+    { name: "hand", symbol: "seal", x: 40 },
+  ],
+};
 fs.writeFileSync("coverage/nested/project.json", JSON.stringify(nestedScene));
 build(["coverage/nested"]);
+const exportedScene = (await import("../dist/project.js")).default.scene;
+assert.equal(exportedScene.symbols.draftArt, undefined);
+assert.equal(exportedScene.symbols.emblem.children.length, 1);
+assert.equal(exportedScene.symbols.studioTexture.w, 10);
 await (await import("./browser/nested.js")).nested(map);
 build(["examples/form"]);
 await (await import("./browser/form.js")).form(map);
