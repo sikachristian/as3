@@ -246,6 +246,17 @@ const numeric = (obj, key, title) =>
 function updateArt(d) {
   if (d.kind === "rect" || d.kind === "ellipse")
     d.art = [[d.kind, 0, 0, d.w, d.h, d.fill, d.radius ?? 0]];
+  if (d.points)
+    d.art = [
+      [
+        "stroke",
+        0,
+        0,
+        d.points.map(([x, y]) => [x * d.w, y * d.h]),
+        d.stroke,
+        d.fill,
+      ],
+    ];
   if (d.kind === "circle")
     d.art = [["circle", d.w / 2, d.w / 2, d.w / 2, d.fill]];
 }
@@ -462,6 +473,16 @@ function inspect() {
         "number",
       );
   }
+  if (d.points)
+    field(
+      "Stroke width",
+      d.stroke,
+      (n) => {
+        d.stroke = Math.max(0.1, n);
+        updateArt(d);
+      },
+      "number",
+    );
   if (d.field) field("Text", d.text, (t) => (d.text = t));
   if (d.button) {
     field("Caption", d.button, (t) => (d.button = t || "Button"));
@@ -739,6 +760,8 @@ document.onkeydown = (e) => {
     e.target.matches("input,textarea")
   )
     return;
+  if (e.key === "y") choose("pencil");
+  if (e.key === "v") choose("select");
   const mode = { F5: "extend", F6: "key", F7: "empty", F8: "convert" }[e.key];
   if (mode) {
     e.preventDefault();
@@ -803,9 +826,41 @@ $("surface").onpointerdown = (e) => {
   }
   $("surface").setPointerCapture(e.pointerId);
   drag = { x, y };
+  if (tool === "pencil" || tool === "line") {
+    drag.points = [[x, y]];
+    $("sketch").setAttribute(
+      "viewBox",
+      [-offset("width"), -offset("height"), scene.width, scene.height].join(
+        " ",
+      ),
+    );
+    $("sketch").firstElementChild.setAttribute("stroke", $("paint").value);
+    $("sketch").firstElementChild.setAttribute("points", x + "," + y);
+    $("sketch").removeAttribute("hidden");
+  }
   if (tool === "select") drag.origin = pose(current(), frame);
 };
+function extendStroke(e) {
+  const { x, y } = point(e);
+  if (tool === "line") drag.points.length = 1;
+  drag.points.push([x, y]);
+}
 function boxAt(e) {
+  if (drag.points) {
+    extendStroke(e);
+    $("sketch").setAttribute("hidden", "");
+    let x = Infinity,
+      y = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const [a, b] of drag.points) {
+      x = Math.min(x, a);
+      right = Math.max(right, a);
+      y = Math.min(y, b);
+      bottom = Math.max(bottom, b);
+    }
+    return { x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) };
+  }
   const { x, y } = point(e);
   const w = Math.max(8, Math.abs(x - drag.x)),
     h = tool === "circle" ? w : Math.max(8, Math.abs(y - drag.y));
@@ -819,11 +874,21 @@ function boxAt(e) {
 }
 $("surface").onpointermove = (e) => {
   if (!drag) return;
+  if (drag.points) {
+    extendStroke(e);
+    $("sketch").firstElementChild.setAttribute("points", drag.points.join(" "));
+    return;
+  }
   if (tool === "select") {
     const pos = point(e),
       b = bounds(current());
     highlight({ ...b, x: b.x + pos.x - drag.x, y: b.y + pos.y - drag.y });
   } else highlight(boxAt(e));
+};
+$("surface").onpointercancel = () => {
+  drag = null;
+  $("sketch").setAttribute("hidden", "");
+  paint();
 };
 $("surface").onpointerup = (e) => {
   if (!drag) return;
@@ -835,6 +900,10 @@ $("surface").onpointerup = (e) => {
     const { x, y, w, h } = boxAt(e),
       id = tool + crypto.randomUUID().slice(0, 6);
     const d = { kind: tool, w, h, frames: 1, fill: $("paint").value };
+    if (drag.points) {
+      d.stroke = 4;
+      d.points = drag.points.map(([a, b]) => [(a - x) / w, (b - y) / h]);
+    }
     if (tool === "button") d.button = "Button";
     if (tool === "output" || tool === "input") {
       d.field = tool;

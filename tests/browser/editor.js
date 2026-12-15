@@ -177,6 +177,19 @@ export async function editor(origin, map) {
     await click("empty");
     await page.keyboard.press("a");
     await draw("select", 55, 55, 0, 0);
+    await page.keyboard.press("y");
+    assert(
+      await page
+        .locator('[data-tool="pencil"]')
+        .evaluate((b) => b.classList.contains("active")),
+    );
+    await page.keyboard.press("v");
+    await draw("pencil", 460, 200, 100, 48);
+    await prop("Stroke width", 8);
+    await prop("Height", 85);
+    await color("Fill", "#aabbcc");
+    await draw("line", 450, 350, 100, 0);
+    await page.dispatchEvent("#surface", "pointercancel");
     await draw("rect", 40, 48, 144, 80);
     await prop("Instance", "1invalid");
     await prop("Instance", "panel");

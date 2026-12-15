@@ -125,6 +125,17 @@
             <path d="M5 3 19 14 12 14 8 20Z" fill="currentColor" />
           </svg>
         </button>
+        <button data-tool="pencil" title="Pencil (Y)">
+          <svg viewBox="0 0 24 24">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              d="M4 15 16 3 21 8 9 20 3 21Z M13 6 18 11 M4 15 9 20"
+            />
+          </svg>
+        </button>
+        <button data-tool="line" title="Line">╱</button>
         <button data-tool="rect" title="Rectangle">□</button
         ><button data-tool="circle" title="Circle">○</button
         ><button data-tool="output" title="Text">T</button
@@ -146,6 +157,14 @@
             <div id="art"></div>
             <div id="guide"></div>
             <div id="selection"></div>
+            <svg id="sketch" hidden>
+              <polyline
+                fill="none"
+                stroke-width="4"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
           </div>
         </div>
         <footer id="note" role="status"></footer>

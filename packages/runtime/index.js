@@ -666,7 +666,21 @@ function linkDocument(link, timers) {
 
 export function draw(ctx, [kind, x, y, a, b, color, radius = 0]) {
   ctx.fillStyle = color;
-  if (kind === "rect") {
+  if (kind === "stroke") {
+    ctx.beginPath();
+    ctx.lineWidth = b;
+    ctx.lineJoin = ctx.lineCap = "round";
+    ctx.strokeStyle = color;
+    ctx.moveTo(...a[0]);
+    for (let i = 1; i < a.length - 1; i++)
+      ctx.quadraticCurveTo(
+        ...a[i],
+        (a[i][0] + a[i + 1][0]) / 2,
+        (a[i][1] + a[i + 1][1]) / 2,
+      );
+    ctx.lineTo(...a.at(-1));
+    ctx.stroke();
+  } else if (kind === "rect") {
     ctx.beginPath();
     ctx.roundRect(x, y, a, b, radius);
     ctx.fill();
