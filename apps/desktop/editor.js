@@ -847,16 +847,17 @@ function inspect() {
         root.title ?? path.at(-1),
         (title) => (root.title = title),
       );
-    field(
-      "Frames",
-      root.frames,
-      (v) => {
-        root.frames = Math.max(frame, Math.min(2000, Math.round(v)));
-        for (const start in root.sceneStarts)
-          if (+start > root.frames) delete root.sceneStarts[start];
-      },
-      "number",
-    );
+    if (!root.stateButton)
+      field(
+        "Frames",
+        root.frames,
+        (v) => {
+          root.frames = Math.max(frame, Math.min(2000, Math.round(v)));
+          for (const start in root.sceneStarts)
+            if (+start > root.frames) delete root.sceneStarts[start];
+        },
+        "number",
+      );
     if (path.length === 1)
       field(
         "Background",
@@ -1397,7 +1398,7 @@ function inspect() {
       },
       "color",
     );
-  if (!d.field && !d.button) {
+  if (!d.field && !d.button && !d.stateButton) {
     options(
       "Playback",
       p.sync ?? "",
@@ -1634,6 +1635,9 @@ function timeline() {
         },
         frame === f,
       );
+      if (i < 0 && root.stateButton)
+        cell.textContent = ["", "Up", "Over", "Down", "Hit"][f];
+      if (root.stateButton) cell.style.width = "58px";
       if (i < 0 && root.cues?.[f]) cell.textContent += "♪";
       cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
       if (p) {
@@ -1845,6 +1849,7 @@ function shiftAfter(data) {
     }
 }
 function removeFrame() {
+  if (root.stateButton) return;
   if (root.frames === 1) return;
   checkpoint();
   function remove(data) {
@@ -1917,6 +1922,39 @@ for (const vertical of ["Top", "Middle", "Bottom"]) {
     tile.setAttribute("aria-label", vertical + " " + horizontal);
   }
 }
+function symbolMode() {
+  return $("clipType").value === "loop" ? "loop" : "";
+}
+function finishConversion() {
+  if ($("clipType").value === "button") {
+    const p = current(),
+      base = symbol(p);
+    const id = "button" + crypto.randomUUID().slice(0, 8);
+    scene.symbols[id] = {
+      ...base,
+      stateButton: true,
+      frames: 4,
+      labels: { Up: 1, Over: 2, Down: 3, Hit: 4 },
+      children: [
+        {
+          name: "face",
+          symbol: p.symbol,
+          x: 0,
+          y: 0,
+          keys: {
+            1: { visible: true },
+            2: { visible: true },
+            3: { visible: true },
+            4: { visible: true },
+          },
+        },
+      ],
+    };
+    base.title += " artwork";
+    p.symbol = id;
+  }
+  refresh();
+}
 function groupLayers(layers) {
   const poses = resolvedPoses();
   const corners = [];
@@ -1938,7 +1976,7 @@ function groupLayers(layers) {
   const origin = {
     pivotX: (w * (registration % 3)) / 2,
     pivotY: (h * Math.floor(registration / 3)) / 2,
-    sync: $("clipType").value,
+    sync: symbolMode(),
   };
   const name = current().name;
   const children = clone(layers);
@@ -1967,7 +2005,7 @@ function groupLayers(layers) {
   selected = front - layers.length + 1;
   for (const layer of layers) items.splice(items.indexOf(layer), 1);
   items.splice(selected, 0, { name, symbol, x, y, ...origin });
-  refresh();
+  finishConversion();
 }
 $("symbolForm").onsubmit = (event) => {
   event.preventDefault();
@@ -1997,7 +2035,7 @@ $("symbolForm").onsubmit = (event) => {
     top = d.top ?? 0;
   const pivotX = left + ((registration % 3) * w) / 2,
     pivotY = top + (Math.floor(registration / 3) * h) / 2;
-  const sync = $("clipType").value;
+  const sync = symbolMode();
   scene.symbols[id] = {
     frames: 1,
     labels: {},
@@ -2034,9 +2072,10 @@ $("symbolForm").onsubmit = (event) => {
   }
   Object.assign(p, { symbol: id, pivotX, pivotY, sync });
   delete p.start;
-  refresh();
+  finishConversion();
 };
 function insert(mode) {
+  if (root.stateButton && mode === "extend") return;
   if (mode !== "extend" && current()?.locked) return;
   if (mode === "convert") {
     if (!current()) return;

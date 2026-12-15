@@ -931,6 +931,16 @@ function hit(clip, point, exact) {
     if (!test.isPointInPath(maskPath(clip.mask), pos.x, pos.y)) return null;
   }
   if (!clip.visible || clip._shown === false) return null;
+  if (clip.def.stateButton && clip.parent) {
+    // Sample only the hit frame. Do not dispatch scripts or audio while probing.
+    const saved = clip._frame;
+    clip._frame = 4;
+    applyFrame(clip);
+    const inside = clip.children.some((child) => hit(child, point, true));
+    clip._frame = saved;
+    applyFrame(clip);
+    return inside && clip.enabled ? clip : null;
+  }
   if (clip instanceof SimpleButton) {
     const area = clip.hitTestState;
     if (!clip.enabled || !area || area === clip || area.parent) return null;
@@ -1768,7 +1778,8 @@ export async function createPlayer({
     if (e.type === "mousedown") pressed = target;
     if (!e.buttons) pressed = null;
     canvas.style.cursor =
-      target instanceof SimpleButton && target.useHandCursor
+      (target instanceof SimpleButton || target?.def.stateButton) &&
+      target.useHandCursor
         ? "pointer"
         : "default";
     if (hover !== target) {
@@ -1929,6 +1940,11 @@ export async function createPlayer({
       if (visual && visual !== clip && !visual.parent)
         render(visual, true, ctx);
     }
+    if (clip.def.stateButton && clip.parent) {
+      const state =
+        hover === clip && clip.enabled ? (pressed === clip ? 3 : 2) : 1;
+      if (clip._frame !== state) clip.enter(state);
+    }
     const rigid = shown && !clip._mesh && !clip._covered;
     if (rigid && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
@@ -1960,7 +1976,7 @@ export async function createPlayer({
     visit(root);
     for (const c of active) c.dispatch(new Event(Event.ENTER_FRAME));
     for (const c of active)
-      if (c.isPlaying && c.root === root)
+      if (c.isPlaying && !c.def.stateButton && c.root === root)
         c.enter((c._frame % c.totalFrames) + 1);
     for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
   }

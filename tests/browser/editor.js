@@ -175,6 +175,53 @@ export async function editor(origin, map) {
     assert.equal(await page.locator("#joints circle").count(), 12);
     await click("projects");
     await click("blank");
+    await draw("rect", 80, 80, 128, 64);
+    await click("convert");
+    await page.selectOption("#clipType", "button");
+    await click("makeClip");
+    await page.getByText("Edit symbol", { exact: true }).click();
+    await page.keyboard.press("F5");
+    await page.keyboard.press("Shift+F5");
+    assert.equal(
+      await page.getByTitle("Scene · 4", { exact: true }).innerText(),
+      "Hit",
+    );
+    for (const [f, alpha] of [
+      [2, 60],
+      [3, 25],
+      [4, 100],
+    ]) {
+      await page.getByTitle("face · " + f, { exact: true }).click();
+      await prop("Opacity %", alpha);
+    }
+    await prop("X", 48);
+    await page.locator("#crumbs button").first().click();
+    await click("test");
+    const previewButton = page.frameLocator("iframe").locator("canvas");
+    await previewButton.waitFor({ timeout: 15000 });
+    const rectButton = await previewButton.boundingBox();
+    const overButton = (x) =>
+      page.mouse.move(
+        rectButton.x + (x * rectButton.width) / 800,
+        rectButton.y + (100 * rectButton.height) / 440,
+      );
+    const shade = () =>
+      previewButton.evaluate(
+        (c) => c.getContext("2d").getImageData(160, 100, 1, 1).data[0],
+      );
+    await overButton(100);
+    const upColor = await shade();
+    await overButton(240);
+    const overColor = await shade();
+    assert.notEqual(upColor, overColor);
+    await page.mouse.down();
+    assert.notEqual(await shade(), overColor);
+    await page.mouse.up();
+    await overButton(100);
+    assert.equal(await shade(), upColor);
+    await page.click("#movie [data-close]");
+    await click("projects");
+    await click("blank");
     const keyCell = (name, n) =>
       page.getByTitle(name + " · " + n, { exact: true });
     async function slideKey(name, from, to, mod = "", cancel = false) {

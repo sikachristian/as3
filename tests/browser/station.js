@@ -328,6 +328,73 @@ export async function exercise(coverage) {
               throw Error("skin alpha");
             player.destroy();
           }
+          const buttonHost = document.createElement("div");
+          buttonHost.style.width = "100px";
+          document.body.append(buttonHost);
+          const symbolPlayer = await createPlayer({
+            container: buttonHost,
+            autoplay: true,
+            project: {
+              scene: {
+                version: 1,
+                width: 100,
+                height: 100,
+                fps: 24,
+                root: "scene",
+                symbols: {
+                  scene: {
+                    frames: 1,
+                    children: [{ name: "press", symbol: "states" }],
+                  },
+                  states: {
+                    frames: 4,
+                    stateButton: true,
+                    children: [
+                      {
+                        name: "face",
+                        symbol: "box",
+                        keys: {
+                          1: { x: 0 },
+                          2: { x: 5 },
+                          3: { x: 10 },
+                          4: { x: 20 },
+                        },
+                      },
+                    ],
+                  },
+                  box: { frames: 1, art: [["rect", 0, 0, 20, 20, "blue"]] },
+                },
+              },
+              link: ({ flash }) => flash.display.MovieClip,
+            },
+          });
+          const node = buttonHost.querySelector("canvas");
+          const press = symbolPlayer.root.press;
+          const send = (type, buttons = 0) => {
+            const box = node.getBoundingClientRect();
+            node.dispatchEvent(
+              new MouseEvent(type, {
+                buttons,
+                clientX: box.x + box.width * 0.3,
+                clientY: box.y + box.height * 0.1,
+              }),
+            );
+          };
+          if (press.hitTestPoint(4, 4, true) || press.face.x !== 0)
+            throw Error("Hit frame leaked");
+          send("mousemove");
+          symbolPlayer.step();
+          if (press.currentFrame !== 2 || press.face.x !== 5)
+            throw Error("Over state");
+          send("mousedown", 1);
+          if (press.currentFrame !== 3 || press.face.x !== 10)
+            throw Error("Down state");
+          press.enabled = false;
+          send("mouseup");
+          if (press.currentFrame !== 1 || press.face.x !== 0)
+            throw Error("Disabled state");
+          symbolPlayer.destroy();
+          buttonHost.remove();
           const morphContainer = document.createElement("div");
           const changing = await createPlayer({
             container: morphContainer,

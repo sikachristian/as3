@@ -6,7 +6,7 @@ Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. 
 
 1. Choose New project. Set dimensions, background, frame count and fps in Properties.
 2. Choose the square, drag on stage and give the layer a unique AS3 name. Use the arrow to drag existing objects. A faint eight-unit grid and snapping can be switched separately.
-3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip or Graphic and choose a registration point. Clicking a library entry places another linked copy.
+3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip, Graphic or Button and set the registration point. Clicking a library entry places another linked copy.
 4. For code, choose Actions, enter stop(); on frame 24 and Apply. Timeline playback deliberately ignores code. Test Movie compiles and executes AS3. Close the preview to return.
 5. Save downloads an editable .as3studio JSON document. Open project reads it back. A single autosave is shared by projects in the same browser profile and origin. Save to disk before switching. Publish downloads a standalone HTML file with the same player and compiled code.
 
@@ -158,4 +158,8 @@ Drag a key horizontally in its layer, including inside MovieClips. Option-drag o
 
 ### Convert several layers together
 
-Select one layer, press F8 and expand Include more layers. Check the other unlocked layers. Choose MovieClip or Graphic and select a registration point. Create moves the selected layers and their timing into a shared definition, at the frontmost selected depth. Include every linked bone, target and mask. The new instance keeps the active layer's name. The parent retains frame scripts, labels and sound. Adjust script paths to reach the children through the new instance. Prefer adjacent layers when stacking order matters. Undo restores the original layers.
+Select one layer, press F8 and expand Include more layers. Check the other unlocked layers. Choose a symbol type and select a registration point. Create moves the selected layers and their timing into a shared definition, at the frontmost selected depth. Include every linked bone, target and mask. The new instance keeps the active layer's name. The parent retains frame scripts, labels and sound. Adjust script paths to reach the children through the new instance. Prefer adjacent layers when stacking order matters. Undo restores the original layers.
+
+### Author a four-state Button
+
+Choose Button in the F8 dialog. Double-click the new symbol. Edit the face on Up, Over, Down and Hit by selecting a key and changing opacity, position, rotation or scale. Draw more layers and use blank keys to limit their exposure. Hit determines the clickable region and stays invisible in playback. Test Movie switches states on hover and press. The editor uses a four-frame MovieClip internally. AS3 code can also create SimpleButton instances with separate display objects. For a precise vector hit region use canvas artwork, since native form controls receive browser events separately.
