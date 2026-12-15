@@ -416,3 +416,27 @@ Resolve an embedded library sound by ID or exact filename with `new Sound(new UR
 Choose **CreateJS stage sprite** to download an offline EaselJS preview and sprite library. Read the [translation and reuse guide](../../docs/compatibility.md#export-a-createjs-stage-sprite) before migrating frame actions.
 
 See [Recover an older FLA](../../docs/binary-recovery.md) for media extraction, script preservation and optional local video conversion.
+
+## Organize symbols and update images
+
+Choose **Library → Organize…**. Sort by name or placement count, choose a symbol and scrub its preview. Give it a folder path such as `Scenes/Harbor`. Each folder may have its own symbol named Boat. Changing the display name leaves instance names and AS3 references intact. A folder disappears when its last entry moves out.
+
+**Replace all placements** swaps compatible instances across the document, including inside nested definitions. The original remains available. Cyclic substitutions, mismatched frame counts and incompatible symbol types are excluded. **Delete unused** protects placements, bitmap fills, armature textures and linked classes. Studio cannot detect every symbol name constructed dynamically by a script.
+
+For bitmaps, **Update image…** changes the shared pixels while preserving display dimensions. Turn off **Smooth scaled bitmap** for hard-edged pixel art. Smoothing controls direct bitmap placements.
+
+## Trace and select bitmap regions
+
+Select an image and choose **Trace Bitmap** in Properties. Adjust Color Threshold and Minimum Area to combine similar pixels and remove specks. Curve Fit and Corner Threshold simplify the polygon outlines. Inspect and reshape the outer edges and holes, or recolor regions independently. Tracing accepts up to 4,194,304 pixels, 256 regions, 65,536 boundary edges per region and 32,768 outline vertices overall.
+
+For a partial selection, choose **Break apart** on an image, then **Magic Wand** on its rectangular bitmap fill. Click matching areas in the preview to add connected pixels. Clear picks to start over. This workflow approximates smooth edges with polygons.
+
+## Retime an armature
+
+Select the root and choose **Insert pose**. On a paired key, enter a **Pose frame** and choose **Move pose here** or **Copy pose here**. Alternatively, Command-drag or Ctrl-drag the root key and hold Option or Alt to copy. The root and target move together. Choose an empty destination.
+
+Enable **Bone spring** to adjust strength and damping for the armature. Preview a slow reach and a sudden change of direction before exporting. Studio uses its own spring model with one setting per armature.
+
+## Sound on four-state buttons
+
+Edit the button timeline and assign cues to Up, Over or Down. Hit defines the clickable area and stays silent. Use the Play context menu's **Preview buttons…** command, Test Movie or published HTML. A browser may require a click before rollover audio can play. A Stream imported on a button state plays as an Event. Passive video export has no pointer transitions.

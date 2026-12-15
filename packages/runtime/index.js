@@ -1291,7 +1291,10 @@ function hitContent(clip, point, exact, picking, ownOnly) {
   });
   probe.reset();
   probe.translate(0.5 - x, 0.5 - y);
-  if (clip.bitmap) probe.drawImage(clip.bitmap, 0, 0, d.w, d.h);
+  if (clip.bitmap) {
+    probe.imageSmoothingEnabled = d.smoothing !== false;
+    probe.drawImage(clip.bitmap, 0, 0, d.w, d.h);
+  }
   artwork(probe, clip);
   clip.graphics._paint(probe);
   return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
@@ -3099,7 +3102,68 @@ function constrainRotation(angle, limits) {
     Math.min((limits[1] * Math.PI) / 180, normalized),
   );
 }
-export function solveBones(children) {
+// The closed-form damped oscillator advances exactly one frame at a time.
+// Rest positions change halfway between adjacent authored samples. Cache
+// offsets by frame so scrubbing, repeated renders and playback agree.
+const springHistories = new WeakMap();
+function boneResponse(owner, target, frame, fps) {
+  // Both placements are editable in place. Include their keyed curves,
+  // defaults, mode switches and rig settings rather than relying on identity.
+  const revision = JSON.stringify([owner, target, fps]);
+  let history = springHistories.get(owner);
+  if (history?.revision !== revision) {
+    const { strength, damping } = owner.ik.spring;
+    const omega = 3 + 0.27 * strength;
+    const decay = (omega * damping) / 100;
+    const frequency = Math.sqrt(Math.max(0, omega * omega - decay * decay));
+    // Transition matrix for displacement and velocity, with the critical
+    // damping limit sin(w*t)/w -> t when the frequency reaches zero.
+    const transition = (t) => {
+      const amplitude = Math.exp(-decay * t);
+      const c = amplitude * Math.cos(frequency * t);
+      const s =
+        amplitude * (frequency ? Math.sin(frequency * t) / frequency : t);
+      return [c + decay * s, s, -omega * omega * s, c - decay * s];
+    };
+    history = {
+      revision,
+      offsets: [[]],
+      step: transition(1 / fps),
+      half: transition(0.5 / fps),
+    };
+    springHistories.set(owner, history);
+  }
+  const { offsets, step, half } = history;
+  while (offsets.length <= frame) {
+    const n = offsets.length,
+      upper = pose(owner, n);
+    let rest;
+    if (upper.fk) rest = [upper.shoulder, upper.flex, upper.wrist];
+    else {
+      const goal = pose(target, n);
+      rest = [goal.x - upper.x, goal.y - upper.y];
+    }
+    const previous = offsets.at(-1),
+      next = rest.map(() => 0),
+      speed = rest.map(() => 0);
+    // IK reach and FK angles have different units. Start from rest whenever
+    // a keyed mode switch changes coordinate systems.
+    if (previous.length === rest.length) {
+      for (let k = 0; k < rest.length; k++) {
+        const delta = history.rest[k] - rest[k],
+          v = history.speed[k],
+          x = previous[k];
+        next[k] = step[0] * x + step[1] * v + half[0] * delta;
+        speed[k] = step[2] * x + step[3] * v + half[2] * delta;
+      }
+    }
+    history.speed = speed;
+    history.rest = rest;
+    offsets.push(next);
+  }
+  return offsets[frame];
+}
+export function solveBones(children, frame = 1, fps = 24) {
   for (const child of children) {
     child._mesh = null;
     child._chain = null;
@@ -3114,8 +3178,20 @@ export function solveBones(children) {
     if (!lower || !target) continue;
     const x = upper.x + (p.pivotX ?? 0),
       y = upper.y + (p.pivotY ?? 0);
-    const dx = target.x + (target.placement.pivotX ?? 0) - x;
-    const dy = target.y + (target.placement.pivotY ?? 0) - y;
+    let dx = target.x + (target.placement.pivotX ?? 0) - x;
+    let dy = target.y + (target.placement.pivotY ?? 0) - y;
+    let shoulder = upper.shoulder, flex = upper.flex, wristAngle = upper.wrist;
+    if (rig.spring?.enabled && frame > 1) {
+      const response = boneResponse(p, target.placement, frame, fps);
+      if (upper.fk) {
+        shoulder += response[0];
+        flex += response[1];
+        wristAngle += response[2];
+      } else {
+        dx += response[0];
+        dy += response[1];
+      }
+    }
     const { a, b: middle, c = 0 } = rig;
     const hand = c && children.find((child) => child.name === rig.hand);
     if (c && !hand) continue;
@@ -3140,7 +3216,7 @@ export function solveBones(children) {
       );
       wrist = constrainRotation(
         upper.fk
-          ? (upper.wrist * Math.PI) / 180
+          ? (wristAngle * Math.PI) / 180
           : direction *
               Math.acos(
                 Math.max(
@@ -3162,13 +3238,13 @@ export function solveBones(children) {
     const cosine = (dx * dx + dy * dy - a * a - b * b) / (2 * a * b);
     const elbow = constrainRotation(
       upper.fk
-        ? (upper.flex * Math.PI) / 180
+        ? (flex * Math.PI) / 180
         : direction * Math.acos(Math.max(-1, Math.min(1, cosine))) - offset,
       rig.elbowLimits,
     );
     const angle = constrainRotation(
       upper.fk
-        ? (upper.shoulder * Math.PI) / 180
+        ? (shoulder * Math.PI) / 180
         : Math.atan2(dy, dx) -
             Math.atan2(
               b * Math.sin(elbow + offset),
@@ -3234,7 +3310,7 @@ function applyFrame(clip) {
     if (p.keys) for (const k of transforms) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
-  solveBones(clip.children);
+  solveBones(clip.children, clip._frame, clip._fps);
 }
 // Measure in stage pixels, independent of browser zoom and preview scale.
 let textMeasure;
@@ -3673,6 +3749,7 @@ export async function createPlayer({
   // A stream belongs to a clip and spans the interval up to its next cue.
   // Seek into the trimmed region on entry, including after a wrap or jump.
   const streaming = [];
+  const buttonSounds = new WeakMap();
   function syncStream(track) {
     const { clip, times, voice } = track;
     const frame = clip._frame;
@@ -3786,6 +3863,7 @@ export async function createPlayer({
       x: p.x ?? 0,
       y: p.y ?? 0,
       _frame: p.start ?? 1,
+      _fps: scene.fps,
       name: p.name ?? "",
       alpha: p.alpha ?? 1,
       scaleX: p.scaleX ?? 1,
@@ -3794,7 +3872,9 @@ export async function createPlayer({
     });
     const streams = [];
     const audible = def.cues && publishedCues(def);
-    if (!p.sync && audible)
+    if (def.stateButton && audible)
+      buttonSounds.set(clip, { cues: audible, state: 1 });
+    else if (!p.sync && audible)
       for (const cues of cueTracks(audible).values()) {
         if (!Object.values(cues).some((cue) => cue.mode === "stream")) continue;
         const track = { clip, cues, times: Object.keys(cues).map(Number) };
@@ -3835,7 +3915,7 @@ export async function createPlayer({
         }
       }
       applyFrame(clip);
-      if (!p.sync && sound && running && audible?.[frame])
+      if (!def.stateButton && !p.sync && sound && running && audible?.[frame])
         for (const cue of [].concat(audible[frame]))
           if (cue.mode !== "stream") playCue(cue);
       if (!p.sync && def.scripts?.[frame]) {
@@ -4356,16 +4436,35 @@ export async function createPlayer({
               : 2
             : 1;
       if (clip._frame !== state) clip.enter(state);
+      // Keep the interaction state separate from script seeks, parent
+      // sync and frame-4 Hit probes. Legacy Stream cues on a button play
+      // as events because the states have no independent playback clock.
+      const button = buttonSounds.get(clip);
+      if (button && button.state !== state) {
+        button.state = state;
+        const value = button.cues[state];
+        if (
+          value && running && shown && clip.enabled &&
+          (sound || navigator.userActivation.hasBeenActive)
+        ) {
+          audioOutput();
+          for (const cue of [].concat(value)) playCue(cue);
+        }
+      }
     }
     const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
-    if (rigid && clip.bitmap)
+    if (rigid && clip.bitmap) {
+      const smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = clip.def.smoothing !== false;
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
+      ctx.imageSmoothingEnabled = smooth;
+    }
     if (rigid) artwork(ctx, clip);
     // Imported text paints at its actual display-list depth. Native
     // inputs and buttons retain their interactive HTML elements.
     if (rigid && clip.def.canvasText) drawClassicText(ctx, clip);
     if (shown && !clip._wire) clip.graphics._paint(ctx);
-    solveBones(clip.children);
+    solveBones(clip.children, clip._frame, clip._fps);
     for (const child of clip.children) render(child, shown, ctx);
     ctx.restore();
   }

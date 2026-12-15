@@ -1225,7 +1225,7 @@ function resolvedPoses(at = frame) {
     placement: layer,
     name: layer.name,
   }));
-  solveBones(poses);
+  solveBones(poses, at, scene.fps);
   return poses;
 }
 $("bones").onchange = () => choose(tool);
@@ -1234,6 +1234,99 @@ let bindingSkin,
 const boneReferences = ["lower", "hand", "target"];
 function usesBone(owner, name) {
   return boneReferences.some((key) => owner.ik?.[key] === name);
+}
+// Armature pose markers live on both the root and the reach target.
+// Preserve the other channels in each key and move both or neither.
+function shiftArmaturePose(p, from, to, copy) {
+  const target = items.find((layer) => layer.name === p.ik.target);
+  if (!target?.keys?.[from] || !p.keys?.[from])
+    return note("Insert a pose on the root and IK target first.");
+  if (p.locked || target.locked)
+    return note("Unlock the root and IK target first.");
+  if (!copy && from === 1)
+    return note("Keep the first pose at frame 1 or copy it.");
+  if (!Number.isInteger(to) || to < 1 || to > root.frames)
+    return note("Choose an existing timeline frame.");
+  if (p.keys[to] || target.keys[to])
+    return note("Choose a frame with no root or IK target key.");
+  checkpoint();
+  for (const layer of [p, target]) {
+    layer.keys[to] = clone(layer.keys[from]);
+    if (!copy) delete layer.keys[from];
+  }
+  frame = to;
+  selected = items.indexOf(p);
+  refresh();
+}
+function boneTiming(box, p, target) {
+  const rig = p.ik;
+  const group = document.createElement("div");
+  group.className = "wide";
+  group.setAttribute("aria-label", "Bone timing");
+  box.append(group);
+  const insert = button(group, "Insert pose", () => {
+    checkpoint();
+    for (const layer of [p, target]) {
+      layer.keys ??= { 1: pose(layer, 1) };
+      const key = pose(layer, frame);
+      layer.keys[frame] = { ...key, tween: true };
+      const previous = Object.keys(layer.keys)
+        .map(Number)
+        .findLast((n) => n < frame);
+      if (previous) layer.keys[previous].tween = true;
+    }
+    refresh();
+  });
+  insert.disabled = !!(p.locked || target.locked);
+  if (p.keys?.[frame] && target.keys?.[frame]) {
+    const label = document.createElement("label");
+    label.textContent = "Pose frame";
+    const input = document.createElement("input");
+    Object.assign(input, {
+      type: "number",
+      min: 1,
+      max: root.frames,
+      value: frame,
+    });
+    label.append(input);
+    group.append(label);
+    for (const copy of [false, true]) {
+      button(group, copy ? "Copy pose here" : "Move pose here", () =>
+        shiftArmaturePose(p, frame, input.valueAsNumber, copy),
+      );
+    }
+    group.title =
+      "Ctrl or Command-drag a root key to move the pose. Hold Alt or Option to copy.";
+  }
+  const spring = rig.spring;
+  const toggle = button(
+    group,
+    "Bone spring",
+    () => {
+      checkpoint();
+      rig.spring ??= { enabled: false, strength: 45, damping: 35 };
+      rig.spring.enabled = !rig.spring.enabled;
+      refresh();
+    },
+    spring?.enabled,
+  );
+  toggle.setAttribute("aria-pressed", String(!!spring?.enabled));
+  if (spring) {
+    for (const [name, prop] of [
+      ["Bone strength", "strength"],
+      ["Bone damping", "damping"],
+    ]) {
+      const input = field(
+        name,
+        spring[prop],
+        (value) => (spring[prop] = Math.max(0, Math.min(100, value))),
+        "number",
+      );
+      input.min = 0;
+      input.max = 100;
+      input.disabled = !spring.enabled;
+    }
+  }
 }
 function keyJoint(layer, patch) {
   if (frame > 1 || layer.keys) {
@@ -2054,7 +2147,7 @@ function drawPathHandles() {
   if (
     !editingStroke ||
     editingStroke !== p ||
-    (!shape && !symbol(p).points) ||
+    (!shape && !symbol(p).points && !symbol(p).traced) ||
     tool !== "select" ||
     p.hidden ||
     p.locked
@@ -2066,7 +2159,8 @@ function drawPathHandles() {
   const d = symbol(p),
     m = placementMatrix(pose(p, frame), p),
     inverse = m.inverse();
-  const coords = (shape ?? d).points.map(([x, y]) =>
+  const vertices = d.traced ? d.polygons[traceLoop] : (shape ?? d).points;
+  const coords = vertices.map(([x, y]) =>
     m.transformPoint({ x: x * d.w, y: y * d.h }),
   );
   const at = ({ x, y }) => x + "," + y;
@@ -2077,7 +2171,7 @@ function drawPathHandles() {
     return el;
   };
   const outline = coords.map(at);
-  if (shape) outline.push(outline[0]);
+  if (shape || d.traced) outline.push(outline[0]);
   node("polyline", { points: outline.join(" ") });
   function handle(index, { x, y }) {
     const bend = index < 0;
@@ -2120,7 +2214,7 @@ function drawPathHandles() {
             b = d.points.at(-1);
           d.points = [a, next.map((v, i) => 2 * v - (a[i] + b[i]) / 2), b];
           d.quadratic = true;
-        } else d.points[index] = next;
+        } else vertices[index] = next;
         moved = true;
         if (!shape) {
           updateArt(d);
@@ -2242,7 +2336,7 @@ function jointOverlay() {
       ["root", x, y],
       ["bend", jx, jy],
       ...(c.hand ? [["wrist", wx, wy]] : []),
-      ["tip", goalX, goalY],
+      ["tip", u.placement.ik.spring?.enabled ? tx : goalX, u.placement.ik.spring?.enabled ? ty : goalY],
     ]) {
       const p = u.placement;
       const handle = element("circle", {
@@ -3185,7 +3279,7 @@ function updateArt(d) {
         0,
         d.polygons.map((poly) => poly.map(([a, b]) => [a * d.w, b * d.h])),
         0,
-        d.fill,
+        d.fill + (d.traceAlpha ?? ""),
       ],
     ];
   if (d.kind === "rect" || d.kind === "ellipse")
@@ -4157,7 +4251,283 @@ function initialBitmapFill(source) {
   const { w, h } = scene.symbols[source];
   return { source, w, h, x: 0, y: 0, rotation: 0, skew: 0, locked: false };
 }
+// Store clockwise pixel boundaries. The shared edges of adjacent pixels
+// disappear, and the remaining inner loops wind opposite to the outer loop.
+function traceContours(edges, w, h, fit, corners) {
+  const result = [],
+    stride = w + 1,
+    steps = [1, stride, -1, -stride];
+  while (edges.size) {
+    const first = edges.values().next().value;
+    let vertex = Math.floor(first / 4),
+      dir = first % 4;
+    const ring = [];
+    do {
+      edges.delete(4 * vertex + dir);
+      vertex += steps[dir];
+      const next = [(dir + 1) % 4, dir, (dir + 3) % 4].find((i) =>
+        edges.has(4 * vertex + i),
+      );
+      if (next !== dir)
+        ring.push([vertex % stride, Math.floor(vertex / stride)]);
+      dir = next;
+    } while (dir !== undefined);
+    // The start edge may have fallen in the middle of a straight run.
+    const [a, b] = ring.at(-1),
+      [c, d] = ring[0],
+      [e, f] = ring.at(-2);
+    if ((a - e) * (d - b) === (b - f) * (c - a)) ring.pop();
+    const poly = [];
+    for (const [i, pt] of ring.entries()) {
+      const prev = ring.at(i - 1),
+        next = ring[(i + 1) % ring.length];
+      const len = Math.min(
+        Math.hypot(prev[0] - pt[0], prev[1] - pt[1]),
+        Math.hypot(next[0] - pt[0], next[1] - pt[1]),
+      );
+      if (!fit || len > corners) poly.push(pt);
+      else
+        for (const neighbor of [prev, next]) {
+          const distance = Math.hypot(neighbor[0] - pt[0], neighbor[1] - pt[1]);
+          const t = Math.min(0.4, fit / distance);
+          poly.push(pt.map((v, j) => v + t * (neighbor[j] - v)));
+        }
+    }
+    result.push(poly.map(([x, y]) => [x / w, y / h]));
+  }
+  return result;
+}
+function traceRegions(
+  { width: w, height: h, data },
+  seeds,
+  threshold,
+  minimum,
+  fit,
+  corners,
+) {
+  const n = w * h,
+    queue = new Uint32Array(n),
+    labels = new Int32Array(n),
+    regions = [];
+  const complex =
+    "Too many contours. Increase Color Threshold or Minimum Area.";
+  function flood(seed) {
+    if (labels[seed] || !data[4 * seed + 3]) return;
+    let tail = 1,
+      adjacent = -1;
+    queue[0] = seed;
+    const id = regions.length + 1,
+      color = [0, 0, 0, 0];
+    labels[seed] = id;
+    function visit(j) {
+      if (labels[j]) {
+        if (labels[j] !== id && labels[j] > 0) adjacent = labels[j];
+        return;
+      }
+      if (!data[4 * j + 3]) return;
+      for (let k = 0; k < 4; k++)
+        if (Math.abs(data[4 * j + k] - data[4 * seed + k]) > threshold) return;
+      labels[j] = id;
+      queue[tail++] = j;
+    }
+    for (let head = 0; head < tail; head++) {
+      const i = queue[head];
+      for (let k = 0; k < 4; k++) color[k] += data[4 * i + k];
+      if (i % w > 0) visit(i - 1);
+      if (i % w < w - 1) visit(i + 1);
+      if (i >= w) visit(i - w);
+      if (i + w < n) visit(i + w);
+    }
+    if (tail < minimum) {
+      for (let j = 0; j < tail; j++) labels[queue[j]] = adjacent;
+      return;
+    }
+    if (regions.length >= 256) throw new Error(complex);
+    const hex = color.map((v) =>
+      Math.round(v / tail)
+        .toString(16)
+        .padStart(2, "0"),
+    );
+    regions.push({
+      fill: "#" + hex.slice(0, 3).join(""),
+      alpha: hex[3],
+      edges: new Set(),
+    });
+  }
+  if (seeds) seeds.forEach(flood);
+  else for (let i = 0; i < n; i++) flood(i);
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const id = labels[i];
+    if (id <= 0) continue;
+    const { edges } = regions[id - 1],
+      x = i % w,
+      v = i + Math.floor(i / w);
+    if (labels[i - w] !== id) edges.add(4 * v);
+    if (x === w - 1 || labels[i + 1] !== id) edges.add(4 * (v + 1) + 1);
+    if (labels[i + w] !== id) edges.add(4 * (v + w + 2) + 2);
+    if (x === 0 || labels[i - 1] !== id) edges.add(4 * (v + w + 1) + 3);
+    if (edges.size > 65536) throw new Error(complex);
+  }
+  return regions.map(({ edges, fill, alpha }) => {
+    const polygons = traceContours(edges, w, h, fit, corners);
+    for (const poly of polygons) total += poly.length;
+    if (total > 32768) throw new Error(complex);
+    return { fill, traceAlpha: alpha, polygons };
+  });
+}
+function traceBitmap(p, d, wand) {
+  const dialog = $("traceOptions"),
+    canvas = $("traceImage"),
+    ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const image = images.get(
+    wand ? scene.symbols[d.bitmapFill.source].bitmap : d.bitmap,
+  );
+  const w = wand ? Math.ceil(d.w) : image.width,
+    h = wand ? Math.ceil(d.h) : image.height;
+  if (w * h > 4194304)
+    return note(
+      "Trace images up to 4 megapixels. Resize the source bitmap first.",
+    );
+  canvas.width = w;
+  canvas.height = h;
+  if (wand) {
+    const f = d.bitmapFill,
+      pattern = ctx.createPattern(image, "repeat");
+    const m = f.locked
+      ? placementMatrix(pose(p, frame), p).inverse()
+      : new DOMMatrix();
+    pattern.setTransform(
+      m
+        .translateSelf(f.x, f.y)
+        .rotateSelf(f.rotation)
+        .skewXSelf(f.skew)
+        .scaleSelf(f.w / image.width, f.h / image.height),
+    );
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w, h);
+  } else ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, w, h),
+    seeds = wand ? [] : null;
+  $("traceTitle").textContent = wand ? "Magic Wand" : "Trace Bitmap";
+  $("traceSubmit").textContent = wand ? "Select colors" : "Trace";
+  $("traceThreshold").max = wand ? 200 : 500;
+  $("traceThreshold").value = Math.min(Number($("traceThreshold").max), Number($("traceThreshold").value));
+  $("traceHelp").textContent = wand
+    ? "Click colors to add adjacent pixels to the selection."
+    : "Each connected color becomes an editable vector shape.";
+  $("traceMinimum").parentElement.hidden = wand;
+  $("traceReset").hidden = !wand;
+  canvas.classList.toggle("picking", wand);
+  function reset() {
+    seeds.length = 0;
+    ctx.putImageData(pixels, 0, 0);
+  }
+  $("traceReset").onclick = reset;
+  canvas.onclick = wand
+    ? (e) => {
+        const r = canvas.getBoundingClientRect(),
+          x = Math.floor(((e.clientX - r.left) * w) / r.width),
+          y = Math.floor(((e.clientY - r.top) * h) / r.height);
+        seeds.push(x + y * w);
+        ctx.fillStyle = "white";
+        ctx.fillRect(x - 2, y - 2, 5, 5);
+        ctx.fillStyle = "black";
+        ctx.fillRect(x - 1, y - 1, 3, 3);
+      }
+    : null;
+  $("traceForm").onreset = () => dialog.close();
+  $("traceForm").onsubmit = (e) => {
+    e.preventDefault();
+    let regions;
+    try {
+      regions = traceRegions(
+        pixels,
+        seeds,
+        Number($("traceThreshold").value),
+        wand ? 1 : Number($("traceMinimum").value),
+        Number($("traceFit").value),
+        Number($("traceCorners").value),
+      );
+    } catch (error) {
+      $("traceHelp").textContent = error.message;
+      return;
+    }
+    if (!regions.length) {
+      $("traceHelp").textContent =
+        "No visible regions. Select a color or adjust the settings.";
+      return;
+    }
+    checkpoint();
+    const parts = [];
+    function piece(fields) {
+      const id = "trace" + crypto.randomUUID().slice(0, 8);
+      const def = (scene.symbols[id] = {
+        kind: "paint",
+        frames: 1,
+        w: d.w,
+        h: d.h,
+        traced: true,
+        ...fields,
+      });
+      updateArt(def);
+      parts.push({ ...clone(p), symbol: id, name: parts.length ? id : p.name });
+    }
+    if (wand) {
+      const polygons = regions.flatMap((r) => r.polygons);
+      const remaining = [
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        ...polygons.map((poly) => poly.slice().reverse()),
+      ];
+      for (const loops of [remaining, polygons])
+        piece({
+          polygons: loops,
+          fill: d.fill,
+          bitmapFill: clone(d.bitmapFill),
+        });
+    } else regions.forEach(piece);
+    items.splice(selected, 1, ...parts);
+    if (wand) selected++;
+    dialog.close();
+    refresh();
+  };
+  dialog.onclose = () => {
+    canvas.onclick = $("traceReset").onclick = null;
+    $("traceForm").onsubmit = $("traceForm").onreset = null;
+    dialog.onclose = null;
+    canvas.width = canvas.height = 1;
+  };
+  dialog.showModal();
+}
+let traceLoop = 0;
+function traceControls(box, p, d) {
+  if (editingStroke === p) {
+    traceLoop = Math.min(traceLoop, d.polygons.length - 1);
+    options(
+      "Trace contour",
+      String(traceLoop),
+      Object.fromEntries(d.polygons.map((_, i) => [i, "Contour " + (i + 1)])),
+      (i) => (traceLoop = Number(i)),
+    );
+  }
+  button(box, editingStroke === p ? "Finish outline" : "Edit outline", () => {
+    choose("select");
+    traceLoop = 0;
+    editingStroke = editingStroke === p ? null : p;
+    refresh();
+  }).className = "wide";
+}
 function bitmapTools(box, p, d) {
+  if (d.traced) traceControls(box, p, d);
+  if (d.bitmap) button(box, "Trace Bitmap", () => traceBitmap(p, d, false)).className = "wide";
+  if (d.bitmapFill && d.kind === "rect")
+    button(box, "Magic Wand", () => traceBitmap(p, d, true)).className = "wide";
+
   if (d.bitmap) {
     button(box, "Break apart", () => {
       checkpoint();
@@ -4679,6 +5049,7 @@ function inspect() {
           );
         const c = resolvedPoses()[selected]._chain;
         if (c) {
+          boneTiming(box, p, c.target.placement);
           for (const [name, prop, angle] of [
             ["Shoulder", "shoulderLimits", c.angle],
             ["Elbow", "elbowLimits", c.elbow],
@@ -5839,6 +6210,8 @@ function keyControls(row, p, i) {
         dragged = true;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
+        if (p.ik && target === i && (event.metaKey || event.ctrlKey))
+          return shiftArmaturePose(p, f, dest, copy);
         if (target !== i || sources.length > 1) {
           const a = Math.min(...span),
             b = Math.max(...span);
@@ -6591,6 +6964,162 @@ $("libraryDuplicate").onclick = () => {
   duplicateDefinition(librarySource);
   refresh();
 };
+// Keep library paths separate from stable symbol IDs and AS3 instance names.
+const assetList = $("assetList");
+const assetScope = $("assetScope");
+const assetFrame = $("assetFrame");
+const assetLabel = (id) => scene.symbols[id].title ?? id;
+const assetPath = (id) => scene.symbols[id].libraryPath ?? "";
+const assetRefs = (id) => Object.values(scene.symbols).flatMap(
+  (d) => (d.children ?? []).filter((p) => p.symbol === id),
+);
+function libraryAssets() {
+  return Object.keys(scene.symbols).filter((id) =>
+    !scene.symbols[id].inlineArt && !recursive(id));
+}
+function organizeAssets(selectedId) {
+  const ids = libraryAssets();
+  const paths = [...new Set(ids.map(assetPath).filter(Boolean))].sort();
+  const previous = assetScope.value;
+  assetScope.replaceChildren(new Option("All folders", ""), new Option("Top level", "/"));
+  $("assetPaths").replaceChildren();
+  for (const path of paths) {
+    assetScope.add(new Option(path));
+    $("assetPaths").append(new Option(path));
+  }
+  if (previous === "/" || paths.includes(previous)) assetScope.value = previous;
+  const uses = new Map(ids.map((id) => [id, 0]));
+  for (const d of Object.values(scene.symbols))
+    for (const p of d.children ?? [])
+      if (uses.has(p.symbol)) uses.set(p.symbol, uses.get(p.symbol) + 1);
+  const byUses = $("assetSort").value === "Uses";
+  ids.sort((a, b) => (byUses && uses.get(b) - uses.get(a)) ||
+    assetLabel(a).localeCompare(assetLabel(b), undefined, {numeric: true}));
+  assetList.replaceChildren();
+  for (const id of ids) {
+    const folder = assetPath(id);
+    if (assetScope.value && assetScope.value !== (folder || "/")) continue;
+    const name = (folder && folder + "/") + assetLabel(id);
+    assetList.add(new Option(name + " · " + uses.get(id), id));
+  }
+  assetList.value = selectedId;
+  if (assetList.selectedIndex < 0) assetList.selectedIndex = 0;
+  selectAsset();
+}
+function sampleAsset() {
+  $("assetSample").replaceChildren();
+  previewCell($("assetSample"), canvasScene(false, true),
+    { name: "sample", symbol: assetList.value }, Number(assetFrame.value), "symbol");
+}
+function selectAsset() {
+  $("assetMessage").textContent = "";
+  const id = assetList.value;
+  $("assetDetails").hidden = !id;
+  if (!id) {
+    $("assetMessage").textContent = "No symbols in this folder.";
+    return;
+  }
+  const d = scene.symbols[id];
+  $("assetName").value = assetLabel(id);
+  $("assetFolder").value = assetPath(id);
+  assetFrame.max = d.frames;
+  assetFrame.value = 1;
+  sampleAsset();
+  $("assetImage").hidden = !d.bitmap;
+  if (d.bitmap) {
+    const image = images.get(d.bitmap);
+    $("assetSmooth").checked = d.smoothing !== false;
+    $("assetSize").textContent = image.width + " × " + image.height + " px";
+  }
+  const refs = assetRefs(id);
+  const skin = Object.values(scene.symbols).some((s) =>
+    s.children?.some((p) => p.ik?.skin?.source === id));
+  const fill = Object.values(scene.symbols).some((s) => s.bitmapFill?.source === id);
+  $("assetUses").textContent = refs.length + " placements" + (fill ? " · bitmap fill" : "") +
+    (d.linkage ? " · " + d.linkage : "") + (skin ? " · armature texture" : "");
+  $("assetRemove").disabled = !!(refs.length || fill || skin || d.linkage);
+  const swap = $("assetSwap");
+  swap.replaceChildren();
+  // Replacing every occurrence with a definition containing the old one
+  // would create a cycle, even if it is nested several levels deep.
+  const contains = (key) => key === id ||
+    scene.symbols[key].children?.some((p) => contains(p.symbol));
+  for (const key of libraryAssets()) {
+    const target = scene.symbols[key];
+    if (contains(key) || target.kind !== d.kind || target.linkage !== d.linkage ||
+        !!target.bitmap !== !!d.bitmap || !!target.video !== !!d.video ||
+        !!target.field !== !!d.field || !!target.button !== !!d.button ||
+        !!target.stateButton !== !!d.stateButton || target.frames !== d.frames) continue;
+    swap.add(new Option([assetPath(key), assetLabel(key)].filter(Boolean).join("/"), key));
+  }
+  $("assetReplace").disabled = !refs.length || !swap.length;
+}
+$("manageAssets").onclick = () => {
+  stop();
+  assetScope.selectedIndex = 0;
+  organizeAssets("");
+  $("organizer").showModal();
+};
+assetScope.onchange = $("assetSort").onchange = () => organizeAssets(assetList.value);
+assetList.onchange = selectAsset;
+assetFrame.oninput = sampleAsset;
+$("assetSave").onclick = () => {
+  const id = assetList.value;
+  const title = $("assetName").value.trim();
+  const folder = $("assetFolder").value.split("/").map(s => s.trim()).filter(Boolean).join("/");
+  if (!title || title.includes("/") || libraryAssets().some((key) =>
+    key !== id && assetPath(key) === folder && assetLabel(key) === title)) {
+    $("assetMessage").textContent = "Use a unique name without slashes in this folder.";
+    return;
+  }
+  checkpoint();
+  scene.symbols[id].title = title;
+  scene.symbols[id].libraryPath = folder;
+  refresh();
+  assetScope.selectedIndex = 0;
+  organizeAssets(id);
+};
+$("assetSmooth").onchange = () => {
+  checkpoint();
+  scene.symbols[assetList.value].smoothing = $("assetSmooth").checked;
+  refresh();
+  sampleAsset();
+};
+$("assetUpdate").onclick = () => $("assetFile").click();
+$("assetFile").onchange = async (event) => {
+  const id = assetList.value;
+  const target = scene.symbols[id];
+  const file = event.target.files[0];
+  event.target.value = "";
+  try {
+    if (file.size > 48 * 1024 * 1024) throw Error("Choose a file under 48 MiB.");
+    const {bitmap, image} = await readImage(file);
+    if (!$("organizer").open || scene.symbols[assetList.value] !== target) {
+      image.close();
+      return;
+    }
+    checkpoint();
+    images.set(bitmap, image);
+    target.bitmap = bitmap;
+    refresh();
+    selectAsset();
+  } catch (e) {
+    $("assetMessage").textContent = "Image update failed. " + e.message;
+  }
+};
+$("assetRemove").onclick = () => {
+  checkpoint();
+  delete scene.symbols[assetList.value];
+  refresh();
+  organizeAssets("");
+};
+$("assetReplace").onclick = () => {
+  const id = assetList.value;
+  checkpoint();
+  for (const p of assetRefs(id)) p.symbol = $("assetSwap").value;
+  refresh();
+  organizeAssets(id);
+};
 function filterLibrary() {
   const q = $("search").value.trim().toLowerCase();
   for (const item of $("library").children)
@@ -6700,6 +7229,7 @@ function refresh() {
   $("name").value = doc.name;
   const soundCue = cueAt(frame, "");
   $("cue").value = soundCue?.id ? "custom" : (soundCue ?? 0);
+  $("cue").disabled = !!root.stateButton && frame === 4;
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
@@ -6731,6 +7261,7 @@ function refresh() {
                 : "MovieClip";
       item.prepend(icon(def.button ? "rectangle-horizontal" : "box"));
       item.title = "Place a linked instance";
+      if (def.libraryPath) item.prepend(String(def.libraryPath) + "/");
       item.oncontextmenu = (event) => {
         event.preventDefault();
         stop();
@@ -7127,6 +7658,7 @@ function soundUses(id) {
     .filter((cue) => cue.id === id);
 }
 function streamCut() {
+  if (root.stateButton) return;
   const cues = cueTracks(root.cues ?? {}).get(soundLayer()) ?? {};
   const key = Object.keys(cues)
     .map(Number)
@@ -7155,9 +7687,10 @@ $("removeSound").onclick = () => {
 };
 $("moveSound").onclick = () => {
   const to = $("moveSoundFrame").valueAsNumber;
-  if (!Number.isInteger(to) || to < 1 || to > root.frames || cueAt(to, soundLayer())) {
+  const last = root.stateButton ? 3 : root.frames;
+  if (!Number.isInteger(to) || to < 1 || to > last || cueAt(to, soundLayer())) {
     $("soundStatus").textContent =
-      "Choose an empty sound frame from 1 to " + root.frames + ".";
+      "Choose an empty sound frame from 1 to " + last + ".";
     return;
   }
   checkpoint();
@@ -7170,7 +7703,7 @@ let audioRequest,
   rememberedSync = "event";
 function newSoundCue(asset) {
   return {
-    mode: rememberedSync,
+    mode: root.stateButton ? "event" : rememberedSync,
     volume: 1,
     plays: 1,
     start: 0,
@@ -7178,6 +7711,8 @@ function newSoundCue(asset) {
   };
 }
 function putSound(asset, id, target) {
+  if (root.stateButton && target?.frame === 4)
+    return note("Hit defines the pointer area. Use Up, Over or Down for sound.");
   if (target && cueAt(target.frame, target.layer ?? "")) {
     note("This frame already has a cue. Use Audio to replace it.");
     return;
@@ -7273,7 +7808,8 @@ function showAudio(id) {
   soundZoom = 1;
   const asset = pendingSound ?? scene.sounds[id];
   const cue = cueAt(frame, soundLayer());
-  const config = cue?.id === id ? cue : newSoundCue(asset);
+  const config = cue?.id === id ? { ...cue } : newSoundCue(asset);
+  if (root.stateButton && config.mode === "stream") config.mode = "event";
   for (const key of ["mode", "volume", "plays", "start", "end"])
     $("sound-" + key).value = config[key];
   soundUnit = 1;
@@ -7300,7 +7836,7 @@ function showAudio(id) {
     $("moveSoundFrame").hidden =
     $("removeSound").hidden =
       !placed;
-  $("moveSoundFrame").max = root.frames;
+  $("moveSoundFrame").max = root.stateButton ? 3 : root.frames;
   $("moveSoundFrame").value = frame;
   $("soundStatus").textContent =
     asset.name +
@@ -7312,10 +7848,14 @@ function showAudio(id) {
         config.segment.map((t) => +t.toFixed(5)).join("–") +
         " s"
       : "");
-  $("assignSound").disabled = false;
+  $("assignSound").disabled = !!root.stateButton && frame === 4;
 }
 $("audio").onclick = () => {
   stop();
+  $("soundHeading").textContent = root.stateButton
+    ? "Button sound · " + ["", "Up", "Over", "Down", "Hit (silent)"][frame]
+    : "Frame audio";
+  $("sound-mode").querySelector('[value="stream"]').disabled = !!root.stateButton;
   pendingSound = null;
   $("soundStatus").textContent = "";
   $("wave").getContext("2d").clearRect(0, 0, 512, 100);
@@ -7516,7 +8056,8 @@ $("assignSound").onclick = () => {
       return;
     }
   }
-  if (cue.mode === "stream" || cue.mode === "event") rememberedSync = cue.mode;
+  if (!root.stateButton && (cue.mode === "stream" || cue.mode === "event"))
+    rememberedSync = cue.mode;
   checkpoint();
   root.frames = last;
   scene.sounds ??= {};
@@ -7911,7 +8452,42 @@ document.onkeydown = (e) => {
   }
 };
 let previewAudio, previewMuted = false;
+async function previewButtons() {
+  stop();
+  const copy = canvasScene(true);
+  copy.sounds = scene.sounds;
+  // A library button may not yet have a placement. Give it its own
+  // temporary stage so its Hit frame and state transitions are active.
+  if (root.stateButton) {
+    copy.root = crypto.randomUUID();
+    copy.symbols[copy.root] = {
+      frames: 1,
+      children: [{
+        name: "sampleButton", symbol: path.at(-1),
+        x: scene.width / 2, y: scene.height / 2,
+      }],
+    };
+  }
+  const dialog = $("buttonPreview");
+  const closed = new Promise((resolve) => (dialog.onclose = resolve));
+  dialog.showModal();
+  try {
+    const player = await createPlayer({
+      container: $("buttonStage"),
+      images,
+      project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+    });
+    player.setMuted(previewMuted);
+    player.play();
+    await closed;
+    player.destroy();
+  } catch (error) {
+    dialog.close();
+    note("Button preview failed. " + error.message);
+  }
+}
 function controlPlayback(command) {
+  if (command === "buttons") return previewButtons();
   if (command === "once") return playTimeline(true);
   if (command === "mute") {
     previewMuted = !previewMuted;
@@ -7934,6 +8510,7 @@ $("play").oncontextmenu = (event) => {
   transportMenu.replaceChildren();
   for (const [id, label] of Object.entries({
     once: timer ? "Pause" : "Play once · Enter",
+    buttons: "Preview buttons…",
     rewind: "Rewind · Home",
     back: "Step backward · ,",
     forward: "Step forward · .",

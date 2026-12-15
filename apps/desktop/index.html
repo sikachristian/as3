@@ -335,7 +335,7 @@
               MovieClip</label
             >
           </div>
-          <div id="libraryCount"></div>
+          <div class="assetCount"><div id="libraryCount"></div><button id="manageAssets">Organize…</button></div>
           <div id="library"></div>
           <p id="emptyLibrary" hidden>No results. Try another name.</p>
         </section>
@@ -682,9 +682,18 @@
         </div>
       </form>
     </dialog>
+    <dialog id="buttonPreview" class="taskWindow" aria-label="Preview buttons">
+      <div class="bar">
+        <b>Preview buttons</b>
+        <div class="space"></div>
+        <button class="closeWindow" data-close aria-label="Close">×</button>
+      </div>
+      <div id="buttonStage"></div>
+      <p>Roll over, press and drag out. Scripts stay off in this preview.</p>
+    </dialog>
     <dialog id="soundDialog">
       <div class="bar">
-        <b>Frame audio</b>
+        <b id="soundHeading">Frame audio</b>
         <div class="space"></div>
         <button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
@@ -839,6 +848,30 @@
         <button id="guideCommand">Make guide</button
         ><button data-close>Cancel</button>
       </div>
+    </dialog>
+    <dialog id="organizer" class="taskWindow" aria-label="Organize symbols">
+      <div class="bar"><b>Organize symbols</b><button data-close aria-label="Close">×</button></div>
+      <label>Folder <select id="assetScope"></select></label>
+      <label>Sort <select id="assetSort"><option>Name</option><option>Uses</option></select></label>
+      <select size="8" id="assetList" aria-label="Library symbols"></select>
+      <section id="assetDetails">
+        <div id="assetSample"></div>
+        <label>Frame <input type="range" min="1" value="1" id="assetFrame"></label>
+        <span id="assetUses"></span>
+        <div id="assetImage" hidden>
+          <label><input type="checkbox" id="assetSmooth"> Smooth scaled bitmap</label>
+          <button id="assetUpdate">Update image…</button>
+          <input type="file" id="assetFile" hidden accept="image/png,image/jpeg">
+          <span id="assetSize"></span>
+        </div>
+        <label>Name <input id="assetName" maxlength="120"></label>
+        <label>Folder <input id="assetFolder" list="assetPaths" placeholder="Props/Backgrounds"></label>
+        <datalist id="assetPaths"></datalist>
+        <div class="dialogActions"><button id="assetRemove">Delete unused</button><button id="assetSave">Apply name and folder</button></div>
+        <label>Substitute <select id="assetSwap"></select></label>
+        <button id="assetReplace">Replace all placements</button>
+      </section>
+      <p id="assetMessage" role="status"></p>
     </dialog>
     <dialog id="libraryMenu" class="taskWindow">
       <div class="bar">
@@ -1055,6 +1088,32 @@
       </details>
       <iframe title="Test Movie" sandbox="allow-scripts"></iframe>
       <pre id="outputLog" aria-label="Trace output" aria-live="polite"></pre>
+    </dialog>
+    <dialog class="taskWindow" id="traceOptions" aria-labelledby="traceTitle">
+      <form id="traceForm">
+        <div class="bar"><b id="traceTitle">Trace Bitmap</b></div>
+        <canvas id="traceImage" aria-label="Bitmap preview"></canvas>
+        <div id="traceHelp" role="status"></div>
+        <label>Color Threshold<input id="traceThreshold" type="number" min="0" max="500" value="10" required /></label>
+        <label>Minimum Area<input id="traceMinimum" type="number" min="1" max="10000" value="1" required /></label>
+        <label>Curve Fit<select id="traceFit">
+          <option value="0">Pixels</option>
+          <option value="0.25">Very tight</option>
+          <option value="0.5">Tight</option>
+          <option value="1">Normal</option>
+          <option value="2">Smooth</option>
+        </select></label>
+        <label>Corner Threshold<select id="traceCorners">
+          <option value="1">Many corners</option>
+          <option value="4">Normal</option>
+          <option value="100000">Few corners</option>
+        </select></label>
+        <div class="dialogActions">
+          <button type="button" id="traceReset">Clear picks</button>
+          <button type="reset">Cancel</button>
+          <button type="submit" class="primary" id="traceSubmit">Trace</button>
+        </div>
+      </form>
     </dialog>
     <script type="module" src="/editor.js"></script>
   </body>

@@ -13,12 +13,12 @@ function scheduledCues(scene, ticks, exporting) {
     if (stack.has(id)) throw Error("Recursive audio timeline");
     stack.add(id);
     const def = scene.symbols[id];
-    if (!sync && def.cues) {
+    if (!sync && !def.stateButton && def.cues) {
       const order = sequence++;
       const frames = exporting ? publishedCues(def) : def.cues;
       for (const cues of cueTracks(frames).values()) {
         const keys = Object.keys(cues).map(Number);
-        const moving = def.frames > 1 && !def.stateButton;
+        const moving = def.frames > 1;
         for (const [i, key] of keys.entries()) {
           const cue = cues[key];
           const stream = cue.mode === "stream";

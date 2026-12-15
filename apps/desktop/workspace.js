@@ -303,7 +303,7 @@ const groups = [
   ],
   [
     "Bitmap fill",
-    /^(Bitmap fill|Tile |Lock fill|Unlock fill|Reset bitmap fill)/,
+    /^(Trace Bitmap|Trace contour|Edit outline|Finish outline|Magic Wand|Bitmap fill|Tile |Lock fill|Unlock fill|Reset bitmap fill)/,
   ],
   [
     "Geometry",

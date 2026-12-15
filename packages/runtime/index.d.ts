@@ -496,6 +496,7 @@ export interface Placement extends Partial<Transform>, JointPose {
     lower: string;
     hand?: string;
     c?: number;
+    spring?: { enabled: boolean; strength: number; damping: number };
     wristLimits?: [number, number];
     target: string;
     reverse?: boolean;
@@ -521,6 +522,8 @@ export function graphicFrame(
 ): number;
 export function solveBones(
   children: Array<Transform & { name: string; placement: Placement }>,
+  frame?: number,
+  fps?: number,
 ): void;
 export function contour(
   kind: "rect" | "ellipse" | "diamond",
