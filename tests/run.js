@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
 await import("./collect.js");
+(await import("./movieclip.js")).movieclip();
 const { exercise } = await import("./browser/station.js");
 const { validateScene } = await import("../packages/scene/validate.js");
 const { pose } = await import("../packages/runtime/index.js");

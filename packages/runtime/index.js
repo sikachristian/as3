@@ -1,10 +1,141 @@
 // Function constructors are required by Royale's generated base calls.
-function MovieClip() {
+export function MovieClip() {
+  this.parent = null;
+  this.name = "";
+  this.placement = {};
+  this.def = { frames: 1 };
+  this._frame = 1;
+  this.x = this.y = 0;
+  this.scaleX = this.scaleY = this.alpha = 1;
+  this.visible = true;
   this.listeners = new Map();
   this.children = [];
   this.playing = true;
   this.rotation = 0;
 }
+
+Object.defineProperties(MovieClip.prototype, {
+  currentFrame: {
+    get() {
+      return this._frame;
+    },
+  },
+  totalFrames: {
+    get() {
+      return this.def.frames;
+    },
+  },
+  framesLoaded: {
+    get() {
+      return this.totalFrames;
+    },
+  },
+  isPlaying: {
+    get() {
+      return this.playing && this.totalFrames > 1;
+    },
+  },
+  currentLabels: {
+    get() {
+      return Object.entries(this.def.labels ?? {})
+        .map(([name, frame]) => ({ name, frame }))
+        .sort((a, b) => a.frame - b.frame);
+    },
+  },
+  currentLabel: {
+    get() {
+      return (
+        this.currentLabels.findLast((l) => l.frame <= this.currentFrame)
+          ?.name ?? null
+      );
+    },
+  },
+  currentFrameLabel: {
+    get() {
+      return (
+        this.currentLabels.find((l) => l.frame === this.currentFrame)?.name ??
+        null
+      );
+    },
+  },
+  numChildren: {
+    get() {
+      return this.children.length;
+    },
+  },
+  root: {
+    get() {
+      return this.parent?.root ?? this;
+    },
+  },
+});
+function checkIndex(index, count) {
+  if (!Number.isInteger(index) || index < 0 || index >= count)
+    throw new RangeError("Display index " + index);
+}
+Object.assign(MovieClip.prototype, {
+  contains(child) {
+    for (let c = child; c; c = c.parent) if (c === this) return true;
+    return false;
+  },
+  getChildByName(name) {
+    return this.children.find((child) => child.name === name) ?? null;
+  },
+  getChildAt(index) {
+    checkIndex(index, this.numChildren);
+    return this.children[index];
+  },
+  getChildIndex(child) {
+    const index = this.children.indexOf(child);
+    if (index < 0) throw new Error("Expected a direct child");
+    return index;
+  },
+  addChild(child) {
+    return this.addChildAt(child, this.numChildren);
+  },
+  addChildAt(child, index) {
+    checkIndex(index, this.numChildren + 1);
+    if (child.contains(this)) throw Error("Display list cycle");
+    child.parent?.removeChild(child);
+    child.parent = this;
+    this.children.splice(index, 0, child);
+    return child;
+  },
+  removeChild(child) {
+    return this.removeChildAt(this.getChildIndex(child));
+  },
+  removeChildAt(index) {
+    const child = this.getChildAt(index);
+    this.children.splice(index, 1);
+    child.parent = null;
+    return child;
+  },
+  setChildIndex(child, index) {
+    checkIndex(index, this.numChildren);
+    this.getChildIndex(child);
+    this.addChildAt(child, index);
+  },
+  swapChildren(a, b) {
+    this.swapChildrenAt(this.getChildIndex(a), this.getChildIndex(b));
+  },
+  swapChildrenAt(i, j) {
+    const a = this.getChildAt(i),
+      b = this.getChildAt(j);
+    this.children[i] = b;
+    this.children[j] = a;
+  },
+  enter(target) {
+    if (target !== 1) throw Error("Unknown frame " + target);
+  },
+  nextFrame() {
+    this.stop();
+    if (this.currentFrame < this.totalFrames) this.enter(this.currentFrame + 1);
+  },
+  prevFrame() {
+    this.stop();
+    if (this.currentFrame > 1) this.enter(this.currentFrame - 1);
+  },
+});
 MovieClip.prototype.addEventListener = function (type, fn) {
   if (!["click", "enterFrame"].includes(type))
     throw Error("Unsupported event " + type);
@@ -131,7 +262,7 @@ function applyFrame(clip) {
   for (const child of clip.children) {
     const p = child.placement;
     const v = pose(p, clip.currentFrame);
-    child.visible = v.visible;
+    child._shown = v.visible;
     if (p.keys) {
       child.x = v.x;
       child.y = v.y;
@@ -195,15 +326,19 @@ export async function createPlayer({ container, project, autoplay = false }) {
       visible: true,
       x: p.x ?? 0,
       y: p.y ?? 0,
-      currentFrame: p.start ?? 1,
-      totalFrames: def.frames,
+      _frame: p.start ?? 1,
+      name: p.name ?? "",
+      alpha: p.alpha ?? 1,
+      scaleX: p.scaleX ?? 1,
+      scaleY: p.scaleY ?? 1,
+      rotation: p.rotation ?? 0,
     });
     clip.enter = (target) => {
       const frame = typeof target === "string" ? def.labels?.[target] : target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
         throw Error("Unknown frame " + target);
       if (depth >= 64) throw Error("Recursive frame jump");
-      clip.currentFrame = frame;
+      clip._frame = frame;
       applyFrame(clip);
       if (sound && running && def.cues?.[frame]) chime(def.cues[frame]);
       if (def.scripts?.[frame]) {
@@ -219,7 +354,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
       if (child.name in MovieClip.prototype || Object.hasOwn(clip, child.name))
         throw Error("Reserved instance " + child.name);
       clip[child.name] = mount(new MovieClip(), child);
-      clip.children.push(clip[child.name]);
+      clip.addChild(clip[child.name]);
     }
     if (def.field) {
       const input = def.field === "input";
@@ -257,10 +392,13 @@ export async function createPlayer({ container, project, autoplay = false }) {
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
-  function render(clip) {
+  function render(clip, ancestorShown = true) {
+    const shown = ancestorShown && clip.visible && clip._shown !== false;
     ctx.save();
     ctx.translate(clip.x, clip.y);
     ctx.rotate((clip.rotation * Math.PI) / 180);
+    ctx.scale(clip.scaleX, clip.scaleY);
+    ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
     if (clip.button) {
       const style = clip.button.style;
       style.width =
@@ -270,22 +408,28 @@ export async function createPlayer({ container, project, autoplay = false }) {
       style.font =
         "600 " + (100 * (clip.def.size ?? 18)) / scene.width + "cqw system-ui";
       style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
-      style.display = clip.visible ? "flex" : "none";
+      style.display = shown ? "flex" : "none";
       if (clip.def.button) style.justifyContent = "center";
       style.alignItems = "center";
-      clip.button.hidden = !clip.visible;
+      clip.button.hidden = !shown;
       clip.button.disabled = !running;
-      clip.button.style.left = (100 * clip.x) / scene.width + "%";
-      clip.button.style.top = (100 * clip.y) / scene.height + "%";
+      const { a, b, c, d, e, f } = ctx.getTransform(),
+        s = devicePixelRatio;
+      style.left = (100 * e) / s / scene.width + "%";
+      style.top = (100 * f) / s / scene.height + "%";
+      style.transformOrigin = "0 0";
+      style.transform =
+        "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
+      style.opacity = ctx.globalAlpha;
     }
-    if (clip.visible) {
-      for (const shape of clip.def.art ?? []) draw(ctx, shape);
-      for (const child of clip.children) render(child);
-    }
+    if (shown) for (const shape of clip.def.art ?? []) draw(ctx, shape);
+    for (const child of clip.children) render(child, shown);
     ctx.restore();
   }
   function paint() {
     ctx.clearRect(0, 0, scene.width, scene.height);
+    for (const clip of clips)
+      if (clip.button && clip.root !== root) clip.button.style.display = "none";
     render(root);
   }
   function resize() {
@@ -296,9 +440,15 @@ export async function createPlayer({ container, project, autoplay = false }) {
     paint();
   }
   function tick() {
-    for (const c of clips) c.dispatch(new Event(Event.ENTER_FRAME));
-    for (const c of clips)
-      if (c.playing && c.totalFrames > 1)
+    const active = [];
+    function visit(c) {
+      active.push(c);
+      for (const child of c.children) visit(child);
+    }
+    visit(root);
+    for (const c of active) c.dispatch(new Event(Event.ENTER_FRAME));
+    for (const c of active)
+      if (c.isPlaying && c.root === root)
         c.enter((c.currentFrame % c.totalFrames) + 1);
   }
   function loop(now) {

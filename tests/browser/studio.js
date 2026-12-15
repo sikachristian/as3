@@ -22,6 +22,21 @@ export async function checkStudio(map) {
       (await post({ ...station, actions: { "../x": "stop();" } })).status,
       400,
     );
+    const probe = structuredClone(station);
+    probe.actions[1] = `stop();
+      east.nextFrame();
+      east.prevFrame();
+      east.gotoAndStop(12);
+      east.scaleX = 1.2;
+      east.alpha = 0.7;
+      var target:MovieClip = getChildByName("east");
+      swapChildren(target, west);
+      setChildIndex(target, 0);
+      var step:int = target.framesLoaded;
+      var last:String = target.currentLabel;
+      var active:Boolean = target.isPlaying;`;
+    const check = await post(probe);
+    assert.equal(check.status, 200, (await check.text()).slice(0, 700));
     const response = await post(form);
     assert.match(await response.text(), /data:text\/javascript;base64,/);
     await (await import("./editor.js")).editor(origin, map);

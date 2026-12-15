@@ -161,6 +161,31 @@ export async function exercise(coverage) {
             () => make({ link: ({ goog }) => goog.provide("foo") }),
             /document/,
           );
+          const custom = structuredClone(project.scene);
+          custom.symbols.clock.labels = { late: 23, noon: 12 };
+          const sample = await make({ scene: custom });
+          const clock = sample.root.east;
+          clock.gotoAndPlay("noon");
+          if (!clock.isPlaying || clock.currentFrameLabel !== "noon")
+            throw Error("named playback");
+          clock.nextFrame();
+          if (
+            clock.isPlaying ||
+            clock.currentFrameLabel !== null ||
+            clock.currentLabel !== "noon"
+          )
+            throw Error("label carry");
+          clock.prevFrame();
+          if (clock.currentFrame !== 12 || clock.framesLoaded !== 24)
+            throw Error("step back");
+          const removed = sample.root.removeChild(sample.root.departButton);
+          sample.resize();
+          if (removed.button.style.display !== "none") throw Error("detached");
+          sample.root.addChild(removed);
+          sample.resize();
+          if (removed.button.style.display === "none")
+            throw Error("reattached");
+          sample.destroy();
           const scene = structuredClone(project.scene);
           scene.symbols.station.art.push(["invalid"]);
           await fails(() => make({ scene }), /artwork/);
