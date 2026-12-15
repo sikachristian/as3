@@ -217,17 +217,22 @@ export async function checkStageMenu(page, upload, click) {
   const cells = await tracked.evaluate((row) => {
     const send = (isIntersecting) =>
       window.observedRows([{ target: row, isIntersecting }]);
+    // Opening the context menu rebuilt the rows. Render this replacement
+    // before hiding it, even if Chrome hasn't delivered a visibility event.
+    send(true);
+    const rendered = row.children.length;
     send(false);
     send(false);
     const n = row.children.length;
     send(true);
     return [
+      rendered,
       n,
       row.children.length,
       row.children[1].classList.contains("keySelected"),
     ];
   });
-  assert.deepEqual(cells, [1, 411, true]);
+  assert.deepEqual(cells, [411, 1, 411, true]);
   await page.selectOption("#framePreview", "");
   await menu(null, 120);
   assert.equal(

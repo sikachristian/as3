@@ -349,3 +349,71 @@ const highlight = ref(1);
 highlight[80] = 14;
 const blended = await sheet(stage(highlight), [["S 1", stage(shape())]]);
 assert.equal(blended.scene.symbols.scene.children[0].blendMode, "hardlight");
+
+// The source has an owner and local artwork, but no assembly for its two slots.
+const owner = zero(4096);
+join(ref(2), ref(2)).copy(owner);
+const titles = (leaf) =>
+  join(
+    field("Symbol 1"),
+    field("Owner"),
+    field("Symbol 2"),
+    field("Assembly"),
+    field("Symbol 3"),
+    field(leaf),
+  );
+function companionFile(body, { leaf = "Tile", different = false } = {}) {
+  // Reuse the text fixture's CFB header and FAT. Replace the page stream
+  // with the owner and allocate one additional stream for the assembly.
+  const bytes = join(classicTextFile(), zero(4096));
+  titles(leaf).copy(bytes, 3 * 512);
+  for (const n of [1, 2]) {
+    const pos = 1024 + (n + 1) * 128;
+    const name = "Symbol " + n;
+    bytes.write(name, pos, "utf16le");
+    bytes.writeUInt16LE(2 * name.length + 2, pos + 64);
+    bytes[pos + 66] = 2;
+    bytes.writeUInt32LE(n === 1 ? 10 : 18, pos + 116);
+    bytes.writeUInt32LE(4096, pos + 120);
+  }
+  for (let n = 18; n < 26; n++)
+    bytes.writeUInt32LE(n === 25 ? 0xfffffffe : n + 1, 512 + 4 * n);
+  owner.copy(bytes, 11 * 512);
+  if (different) bytes[11 * 512 + 4] ^= 1;
+  body.copy(bytes, 19 * 512);
+  return new File([bytes], "Reference.fla");
+}
+const paired = (body, options) =>
+  sheet(
+    stage(shape(), ref(1)),
+    [
+      ["Symbol 1", owner],
+      ["Symbol 3", stage(shape())],
+    ],
+    { companion: companionFile(body, options) },
+    titles("Tile"),
+  );
+const linked = await paired(ref(3));
+assert.deepEqual(linked.legacy.importReport.linked, [
+  { id: "clip2", title: "Assembly", file: "Reference.fla", placements: 2 },
+]);
+assert.equal(linked.scene.symbols.clip2.children[0].symbol, "clip3");
+assert.deepEqual(linked.legacy.importReport.missingReferences, {});
+for (const [body, options] of [
+  [ref(3), { different: true }],
+  [ref(3), { leaf: "Different" }],
+  [ref(1)],
+  [ref(4)],
+  [zero(4096)],
+  [shape()],
+  [bitmap(1)],
+  [join(ref(3), frame(24, "", "stop();"))],
+  [join(ref(3), frame(24, "", "", 1))],
+  [join(ref(3), video(2))],
+  [join(ref(3), bitmap(4))],
+  [join(zero(4024), ref(3))],
+]) {
+  const rejected = await paired(body, options);
+  assert.deepEqual(rejected.legacy.importReport.missingReferences, { 2: 2 });
+  assert.deepEqual(rejected.legacy.importReport.linked, []);
+}

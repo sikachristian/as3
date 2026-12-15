@@ -8,6 +8,16 @@
 4. Inspect the Library for missing symbols. For a long binary timeline, each main row controls a synchronized symbol. Open that symbol to edit the individual placements. Blank exposures, audio cues and script-only rows can have keys without visible art.
 5. Choose **Save** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. Open the original SWF separately in a compatible player to compare interaction and sound. Studio’s SWF image import cannot recover the authoring timeline.
 
+## Recover missing symbols with a companion FLA
+
+Choose **Pair FLAs…** on the welcome screen. Select the file whose stage and timeline you want as **Main document**. Select a related binary FLA as **Companion**. You can choose files from different folders. If you select two FLAs together through **Open project…**, check the order and use **Swap files** if needed. Choose **Import**.
+
+Studio compares the names and bytes of the symbols that contain missing placements. A matching companion can supply a missing assembly that references existing local symbols by ID and name. Studio keeps the main file’s artwork and rejects assemblies with scripts, sound cues or external media placements. A matching numeric ID alone is insufficient. Unverified placements remain flagged in the import report.
+
+Save the recovered project to keep the result. The original files stay unchanged. Opening the original FLA alone runs a fresh import without any companion. ZIP-based FLAs and XFL folders use the regular single-document import.
+
+To repeat the optional source-file test with local copies, run `node tests/chase-import.js /path/to/chase.fla /path/to/17-7.fla`. The standard suite uses generated binary fixtures.
+
 ## Troubleshooting map
 
 | Symptom | What Studio now does | How to check |
@@ -30,7 +40,7 @@ Studio reads the document rectangle from a legacy FLA in twips, with 20 twips pe
 | Rough drawings appear but finished art is gray | Decode lossless bitmap streams, retain original JPEG bytes and reuse library assets | Ending P1 includes 14 bitmaps and 150 source symbols |
 | Main and back layers drift or collapse | Read frame trailers independently of shape tables | Ending P1 has 313 frames with 86 keys on the main animation row and 74 on back |
 | A large document drops later drawings | Separate the vector budget from browser autosave capacity and limit nested preview work to active exposures | Check the import report and save an editable local copy |
-| Placements refer to a missing library stream | Keep their transform and timing linked to a named empty symbol | In chase.fla, 14 placements reference absent symbol 281 |
+| Missing library symbol | Use **Pair FLAs…** to recover verified placements from a related binary FLA. | The [BFDI source archive](https://bfdi.tv/assets/) provides 17-7.fla. It restores all 14 references in the unused Malfunctioning BRC library clip of chase.fla. |
 
 ### Ending P1 checks
 

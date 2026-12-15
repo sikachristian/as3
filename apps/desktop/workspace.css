@@ -2165,6 +2165,16 @@ dialog.contextPopup:not([open]) {
 .chooser article {
   gap: 6px;
 }
+.importChoices {
+  display: flex;
+  gap: 6px;
+}
+.importChoices button {
+  flex: auto;
+}
+#pairForm input {
+  width: 100%;
+}
 .chooser #archiveToggle[aria-pressed="true"] {
   background: var(--hover);
 }

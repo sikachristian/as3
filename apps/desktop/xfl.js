@@ -256,11 +256,12 @@ function num(el, name, fallback = 0) {
   supported(Number.isFinite(value));
   return value;
 }
-export async function readXfl(file, main) {
+export async function readXfl(file, main, companion) {
   if (new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] === 0xd0) {
     const { readBinaryFla } = await import("./binary-fla.js");
-    return readBinaryFla(file, main);
+    return readBinaryFla(file, main, companion);
   }
+  if (companion) throw Error("Choose a binary FLA as the main document. ZIP-based FLAs open separately.");
   return project(await unpack(file), file.name.slice(0, -4), main);
 }
 function project(docs, name, main) {

@@ -337,11 +337,44 @@ $("folderInput").onchange = async (event) => {
   }
 };
 $("open").onclick = () => $("file").click();
+$("pairFla").onclick = () => {
+  $("pairForm").reset();
+  $("pairDialog").showModal();
+};
+$("swapFla").onclick = () => {
+  const first = $("mainFla").files;
+  $("mainFla").files = $("otherFla").files;
+  $("otherFla").files = first;
+};
+$("pairForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const file = $("mainFla").files[0], companion = $("otherFla").files[0];
+  $("pairDialog").close();
+  $("pairForm").reset();
+  $("file").disabled = true;
+  try {
+    await openProject(stageClipLayers(nameImport(await readXfl(file, form.main, companion))));
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    $("file").disabled = false;
+  }
+};
 $("file").onchange = async (e) => {
   e.target.disabled = true;
   try {
-    const file = e.target.files[0];
+    const [file, companion, extra] = e.target.files;
     e.target.value = "";
+    if (extra || (companion && ![file, companion].every((f) => /\.fla$/i.test(f.name))))
+      throw Error("Open one project or select two binary FLAs.");
+    if (companion) {
+      for (const [id, item] of [["mainFla", file], ["otherFla", companion]]) {
+        const transfer = new DataTransfer();
+        transfer.items.add(item);
+        $(id).files = transfer.files;
+      }
+      return $("pairDialog").showModal();
+    }
     if (/\.swf$/i.test(file.name)) return await importMovie(file);
     if (/\.(xfl|fla)$/i.test(file.name))
       return await openProject(stageClipLayers(nameImport(await readXfl(file, form.main))));

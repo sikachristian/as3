@@ -3,11 +3,46 @@ import { readFile } from "node:fs/promises";
 import { classicTextFile } from "../binary-text.js";
 
 export async function checkBinaryTextImport(page, click, download) {
-  await page.setInputFiles("#file", {
+  const main = {
     name: "Caption.fla",
     mimeType: "application/octet-stream",
     buffer: classicTextFile(),
-  });
+  };
+  const other = { ...main, name: "Library.fla" };
+  const reject = async (start, pattern) => {
+    const alert = page.waitForEvent("dialog");
+    const action = start();
+    const dialog = await alert;
+    assert.match(dialog.message(), pattern);
+    await dialog.accept();
+    await action;
+  };
+  await reject(
+    () => page.setInputFiles("#file", [main, other, main]),
+    /two binary FLAs/,
+  );
+  await reject(
+    () => page.setInputFiles("#file", [main, { ...other, name: "wrong.json" }]),
+    /two binary FLAs/,
+  );
+  await click("pairFla");
+  await page.setInputFiles("#mainFla", { ...main, buffer: Buffer.from("PK") });
+  await page.setInputFiles("#otherFla", other);
+  await reject(() => click("importPair"), /ZIP-based/);
+  await page.setInputFiles("#file", [other, main]);
+  await click("swapFla");
+  assert.equal(
+    await page.locator("#mainFla").evaluate((el) => el.files[0].name),
+    main.name,
+  );
+  await click("importPair");
+  await page.waitForSelector("#work");
+  assert.equal(await page.inputValue("#name"), "Caption");
+  await page
+    .getByText(/No matching missing symbols/)
+    .waitFor({ state: "attached" });
+  await click("projects");
+  await page.setInputFiles("#file", main);
   await page.waitForFunction(() => !document.getElementById("file").disabled);
   const report = await download("recoverAssets");
   const zip = await readFile(await report.path());

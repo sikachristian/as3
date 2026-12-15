@@ -19,13 +19,14 @@ const targets = {
   Transport: [1512, 52],
   Rail: [48, 648],
   "Actions · AS3": [1050, 540],
-  "Frame audio": [440, 460],
+  "Frame audio": [600, 486],
   Assistant: [440, 904],
   Composer: [400, 110],
   "Import Figma": [440, 276],
   Publish: [440, 276],
   "Test Movie": [896, 506],
   "New project": [440, 276],
+  "Pair binary FLAs": [440, 276],
 };
 const browser = await chromium.launch(
   process.env.CHROME_BIN
@@ -73,6 +74,9 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port);
   await page.evaluate(() => document.fonts.ready);
   await shot("Projects", ".chooser");
+  await click("pairFla");
+  await shot("Pair binary FLAs", "#pairDialog");
+  await esc();
   await click("station");
   await page.locator(".layerHead button").filter({ hasText: "train" }).click();
   for (let [n, s] of Object.entries({
