@@ -120,4 +120,11 @@ export async function checkVideoCues(page, upload, click, download) {
     await offline.close();
   }
   await click("projects");
+  delete saved.scene.symbols.clip.embeddedCues;
+  await upload(saved);
+  await open();
+  assert(await page.isHidden("#embeddedMarkers"));
+  assert.equal(await rows.count(), 2);
+  await page.keyboard.press("Escape");
+  await click("projects");
 }
