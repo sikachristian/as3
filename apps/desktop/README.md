@@ -85,6 +85,8 @@ Hold Shift to constrain a line to 45° increments or draw a square or circle. Al
 
 Press **Enter** with the stage focused to play once or pause. **Home** rewinds, **End** jumps to the last frame, and comma and period step backward and forward. Right-click **Play** for these controls or to mute just the editor. A normal click plays continuously.
 
+Choose **Pen** (P). Click to place corners or drag to draw cubic curves. Click the first point to close the path or press Enter to finish an open one. Select the drawing and choose **Edit anchors**. Drag a handle, split the pair for independent movement or convert between smooth and corner points. Click a segment to insert an anchor along its curve. **Continue path** extends from the last point. A closed outline can be filled or reopened. Joining two separate paths is still unsupported.
+
 Choose **Pencil → Ink** for the sampled line, **Smooth** to soften jitter or **Straighten** to fit connected straight segments. Set strength before drawing. Select an existing stroke and use **Smooth**, **Straighten** or **Optimize** to refine its path. Undo restores its previous geometry.
 
 Use **Pencil** (Y) for a freehand vector stroke, **Line** for a straight stroke and **Select** (V) to move a layer. Set stroke width, fill color and dimensions in Properties. **Copy pose** and **Paste pose** transfer the current transform and key properties between instances. **Shift-F6** clears the selected key. The blend selector composites a vector subtree with the layers behind it.
@@ -98,6 +100,8 @@ Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range
 Drag the trim markers on the waveform to set the in and out points. Click an envelope to add a point, drag it to adjust its time and channel level, or drag an interior point outside the waveform to remove it.
 
 Use **Play** in the sound editor to audition changes before assigning the cue. Switch between frames and seconds for trim values. Zoom magnifies the saved waveform up to 8×. Scroll horizontally to inspect a shorter interval. Set pan between −100 and 100 or select a channel, fade or custom envelope. Each custom point sets time and both channel levels as percentages. Use two to eight points in ascending order, starting at 0% and ending at 100%.
+
+To cut a Stream sound, position the playhead inside its duration and choose **Audio → Split stream here**. Select the new cue and use **Move cue** to move the second segment to an empty frame. The segment retains its original position in the trim, repeats and envelope. **Remove cue** keeps its source in the library. **Replace source** affects every use shown by the sound dialog. Studio rejects a shorter clip if an existing trim or cut would be invalid.
 
 Editor playback mixes the active timeline and its independent MovieClip instances. Scrubbing stays silent. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline and independent MovieClips, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
 
@@ -166,6 +170,16 @@ Draw with Pencil using a stylus to record pressure and tilt samples. After relea
 Choose **Export MP4** next to Test Movie, or deselect everything on the main stage and open Export in the inspector. The browser downloads a movie named after the project. Install FFmpeg with libx264 and AAC on the local server’s PATH and restart Studio if needed. On macOS with Homebrew, run `brew install ffmpeg`. No cloud encoding service is involved.
 
 Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
+
+Select a video instance and open **Video cue points** in Properties. **Add cue point** starts at the current source frame. Edit the frame, name and JSON parameters, then choose **Apply markers**. A marker belongs to one placement. Studio XML transfers these markers between placements. A shorter replacement leaves markers beyond the new duration inactive.
+
+Test Movie and published HTML dispatch a bubbling `cuePoint` event as the video enters each marked frame. Repeating a held frame does not retrigger it. Put this listener in the document class and call `addEventListener("cuePoint", report)` from its constructor.
+
+```actionscript
+private function report(e:Object):void {
+    trace(e["info"]["name"], e["info"]["time"]);
+}
+```
 
 For rotoscoping, choose **Library → Video import options → Tracing guide** and optionally **Import soundtrack**. Studio locks the video guide so you can draw over it. Its sound cue carries a guide mark (⌖♪). Save the editable project to retain both. Test Movie, Publish and movie exports exclude guide placements and guide cues. Reusing the same footage or sound on an ordinary layer or cue keeps that use in the movie. Unlock the video layer and remove its guide flag to publish it. In the sound dialog, clear **Guide sound** and apply the cue to include its audio independently.
 

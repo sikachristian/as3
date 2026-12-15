@@ -142,6 +142,7 @@ try {
   }
   await page.keyboard.press("Escape");
   await tip.waitFor({ state: "hidden" });
+  await page.mouse.move(80, 50);
   await page.focus('[data-tool="select"]');
   await page.keyboard.press("Tab");
   await tip.waitFor();

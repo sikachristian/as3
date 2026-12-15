@@ -80,7 +80,8 @@ function voices(scene, ticks, exporting) {
       continue;
     }
     if (cue.mode === "start" && matching.length) continue;
-    event.until = event.start + (cue.end - cue.start) * cue.plays;
+    const [begin, finish] = cue.segment ?? [0, (cue.end - cue.start) * cue.plays];
+    event.until = event.start + (finish - begin);
     if (stream) event.until = Math.min(event.until, (tick + span) / scene.fps);
     active.push(event);
     all.push(event);
@@ -132,7 +133,7 @@ export async function mixTimeline(
     source.loop = cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;
-    const offset = when - start;
+    const offset = when - start + (cue.segment?.[0] ?? 0);
     connectCue(source, context.destination, cue, t, offset);
     source.start(t, cue.start + (offset % (cue.end - cue.start)));
     source.stop(until - origin);

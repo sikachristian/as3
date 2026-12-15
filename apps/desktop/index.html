@@ -159,6 +159,7 @@
             />
           </svg>
         </button>
+        <button data-tool="pen" title="Pen (P)">✒</button>
         <button data-tool="line" title="Line">╱</button>
         <button data-tool="rect" title="Rectangle">□</button
         ><button data-tool="ellipse" title="Oval Primitive">⬭</button
@@ -605,6 +606,19 @@
         </div>
       </form>
     </dialog>
+    <dialog id="videoMarkers" class="taskWindow" aria-label="Video cue points">
+      <div class="bar"><b>Video cue points</b><button data-close aria-label="Close">×</button></div>
+      <p>Add markers at the playhead. Edit source frame, name and parameters (JSON object). Apply to save this instance’s markers.</p>
+      <div id="markerRows"></div>
+      <p id="markerStatus" role="status"></p>
+      <label>Load Studio XML <input type="file" accept=".xml" id="loadMarkers" /></label>
+      <div class="dialogActions">
+        <button id="addMarker">Add cue point</button>
+        <button id="exportMarkers">Save XML</button>
+        <button data-close>Cancel</button>
+        <button id="saveMarkers" class="primary">Apply markers</button>
+      </div>
+    </dialog>
     <dialog id="movieOptions" class="taskWindow" aria-label="Video export options">
       <form id="movieForm">
         <div class="bar"><b>Video export</b><button type="button" data-close aria-label="Close">×</button></div>
@@ -720,6 +734,18 @@
           <button id="soundAdd" type="button">+ Point</button>
           <div id="soundPoints"></div>
         </section>
+        <div id="soundLibrary">
+          <span id="soundUses"></span>
+          <label class="fileChoice">Replace source…
+            <input id="replaceSound" type="file" accept=".mp3,.wav" />
+          </label>
+        </div>
+        <div id="soundPlacement">
+          <button id="splitSound" type="button">Split stream here</button>
+          <input id="moveSoundFrame" type="number" min="1" aria-label="Cue destination frame" />
+          <button id="moveSound" type="button">Move cue</button>
+          <button id="removeSound" type="button">Remove cue</button>
+        </div>
         <div id="soundStatus" role="status"></div>
       </div>
       <div class="dialogActions">

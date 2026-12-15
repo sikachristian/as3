@@ -20,6 +20,7 @@ const paths = {
     '<path d="m16 6 4 14" /> <path d="M12 6v14" /> <path d="M8 8v12" /> <path d="M4 4v16" />',
   "mouse-pointer-2":
     '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />',
+  pen: '<path d="M3 3 17 7 20 14 14 20 7 17Z M3 3 10 10 M14 20 20 14"/><circle cx="11.5" cy="11.5" r="2"/>',
   pencil:
     '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" />',
   slash: '<path d="M22 2 2 22" />',
@@ -116,6 +117,7 @@ for (const [id, name] of Object.entries({
 for (const b of document.querySelectorAll("nav [data-tool]")) {
   const key = {
     select: "mouse-pointer-2",
+    pen: "pen",
     pencil: "pencil",
     line: "slash",
     rect: "square",
@@ -132,6 +134,7 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
 function stageTooltips() {
   const descriptions = {
     select: "Click an object to select it. Drag to move it.",
+    pen: "Click to add a corner or drag for a curve. Click the first point to close or press Enter to finish.",
     pencil: "Draw freehand with Ink, Smooth or Straighten in Properties. Shift locks the stroke horizontally or vertically.",
     line: "Drag to draw a line. Shift constrains the angle to 45° increments.",
     rect: "Drag to draw a rectangle. Shift makes a square. Alt draws from the center.",
@@ -188,7 +191,11 @@ function stageTooltips() {
     control.addEventListener("pointerleave", dismiss);
     control.addEventListener("blur", dismiss);
   }
-  bar.addEventListener("scroll", dismiss);
+  // Scrolling a tool into view can post a scroll event after pointerenter.
+  // Keep a pending tooltip, measured at its final position, until pointerleave.
+  bar.addEventListener("scroll", () => {
+    if (active) dismiss();
+  });
   document.addEventListener("keydown", dismiss, true);
   document.addEventListener("pointerdown", dismiss, true);
   window.addEventListener("resize", dismiss);
@@ -264,6 +271,7 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
   work.classList.remove("sizing"),
 );
 const groups = [
+  ["Pen", /^(Edit anchors|Finish Pen|Continue path|Close Pen path|Reopen path|Convert to corner|Convert to smooth|Split handles|Add anchor|Delete anchor|Fill path|Remove path fill)$/],
   ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],
   ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
   ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %)$/],

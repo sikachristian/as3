@@ -3513,12 +3513,13 @@ export async function createPlayer({
     }
     if (!playing) return;
     const end = times.find((n) => n > from) ?? clip.totalFrames + 1;
-    const duration =
-      Math.min((end - from) / scene.fps, (cue.end - cue.start) * cue.plays) -
-      offset;
+    // Segment positions are seconds across the original trimmed repeats.
+    // Keep the stream clock local, but seek the source and envelope together.
+    const [begin, finish] = cue.segment ?? [0, (cue.end - cue.start) * cue.plays];
+    const duration = Math.min((end - from) / scene.fps, finish - begin) - offset;
     if (duration <= 0) return;
     track.id = cue.id;
-    track.voice = startVoice(cue, offset, duration);
+    track.voice = startVoice(cue, begin + offset, duration);
     track.frame = frame;
     track.from = from;
     track.epoch = sound.currentTime - offset;
@@ -3561,6 +3562,7 @@ export async function createPlayer({
       stream = { clip, times: Object.keys(def.cues).map(Number) };
       streaming.push(stream);
     }
+    let lastVideoFrame;
     clip.enter = (target, seek = false) => {
       const frame = target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
@@ -3570,7 +3572,24 @@ export async function createPlayer({
       // playback advances can use the drift tolerance in syncStream.
       if (seek && stream) stream.from = null;
       clip._frame = frame;
-      if (clip._video) clip.bitmap = clip._video[frame - 1];
+      if (clip._video) {
+        clip.bitmap = clip._video[frame - 1];
+        if (lastVideoFrame !== frame && p.videoCues) {
+          lastVideoFrame = frame;
+          for (const point of p.videoCues) {
+            if (point.frame !== frame) continue;
+            const event = new Event("cuePoint", true);
+            event.info = { ...structuredClone(point), type: "actionscript", time: (frame - 1) / scene.fps };
+            depth++;
+            try {
+              clip.dispatchEvent(event);
+            } finally {
+              depth--;
+            }
+            if (clip._frame !== frame) return;
+          }
+        }
+      }
       applyFrame(clip);
       if (
         !p.sync &&

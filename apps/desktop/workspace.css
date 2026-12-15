@@ -270,7 +270,8 @@ nav {
 }
 nav button:not(#art *) {
   padding: 0;
-  flex: 0 0 40px;
+  min-height: 30px;
+  flex: 0 1 40px;
   width: 40px;
   color: var(--dim);
 }
@@ -1490,6 +1491,22 @@ dialog .closeWindow,
 #soundDialog:has(#assignSound:disabled) #soundEdit {
   display: none;
 }
+#soundLibrary:not([hidden]),
+#soundPlacement:not([hidden]) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+#soundLibrary .fileChoice {
+  margin-left: auto;
+  padding: 0 12px;
+}
+#soundPlacement #moveSoundFrame {
+  width: 82px;
+}
 #soundStatus {
   font-size: 12px;
   color: var(--dim);
@@ -2447,3 +2464,8 @@ dialog.contextPopup:not([open]) {
   font-size: 12px;
   line-height: 1.45;
 }
+
+#videoMarkers { width: min(690px, 94vw); padding: 16px; }
+#markerRows { max-height: 42vh; overflow: auto; }
+#markerRows > div { display: grid; gap: 6px; margin-block: 5px; grid-template-columns: 72px 1fr 1.6fr auto; }
+#markerRows input { min-width: 0; width: 100%; }
