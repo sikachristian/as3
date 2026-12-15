@@ -159,6 +159,10 @@ export async function editor(origin, map) {
     await (await import("./xfl-more.js")).checkXflMore(page);
     await (await import("./format.js")).checkFormatting(page, upload, click);
     await (await import("./stage-menu.js")).checkStageMenu(page, upload, click);
+    // Start the standard workflows without prior menu items or autosaves.
+    map.merge(await page.evaluate(() => window.__coverage__));
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
     await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
     await (await import("./xfl-text.js")).checkXflText(page);
     await (await import("./xfl-shape.js")).checkXflShape(page);
