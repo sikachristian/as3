@@ -99,6 +99,8 @@ export async function checkXflSoundtrack(page, upload, click, download) {
     symbols.scene.children.find((p) => p.symbol === "video3").start,
     4,
   );
+  assert.equal(symbols.video1.soundtrack, "video1Audio");
+  assert.equal(symbols.video2.soundtrack, undefined);
   const audio = sounds.video1Audio;
   assert.equal(audio.name, "Film.wav");
   const bytes = Buffer.from(audio.bytes, "base64");

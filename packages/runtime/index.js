@@ -3559,8 +3559,19 @@ export function solveBones(children, frame = 1, fps = 24) {
   }
 }
 function applyFrame(clip, linearExport = false) {
+  if (!clip.children.length) return;
   for (const child of clip.children) {
     const p = child.placement;
+    // Imported exposure sheets often have thousands of fixed placements.
+    // A held drawing needs only its exposure interval and instance color.
+    if (!p.keys && !p.track && !p.ik && !p.perspective) {
+      child._shown = !p.show || (clip._frame >= p.show[0] && clip._frame <= p.show[1]);
+      child._colorEffect = p.colorEffect;
+      child._shape = undefined;
+      if (p.sync && (!linearExport || child._shown))
+        child.enter(graphicFrame(p, clip._frame, child.totalFrames));
+      continue;
+    }
     const v = pose(p, clip._frame);
     child._shown = v.visible;
     if (p.ik) {

@@ -664,3 +664,9 @@ Subselection edits both sides of a shared edge in Merge Drawing when the full se
 Drag a selected rectangle of timeline cells to move its artwork, annotations and layer sound cues. Hold Option or Alt to duplicate. You can also move an isolated sound cue on a held exposure. Reverse Frames mirrors cue starts while preserving forward audio playback. Detached and timeline-wide cues stay put.
 
 Script-free movie and sprite capture advances independent MovieClips while skipping invisible drawing work. Synchronized Graphics seek to the correct parent frame when they reappear.
+
+### Replace a video and its soundtrack
+
+Use **Source soundtrack** to associate an existing Library sound with a video. New imports with extracted sound already have that association. **Replace video + soundtrack…** or **Relink video + soundtrack…** updates the picture and the sound used by every cue referencing that asset. Timing, envelopes and marker edits stay intact. If the new recording cannot cover an existing cue, the operation leaves both assets unchanged. Picture-only replacement remains available.
+
+A shorter temporary video limits playback to its available frames. Relink the longer version to recover the previous in point, out point and starting frame. Editing a trim on the shorter copy replaces the remembered range.

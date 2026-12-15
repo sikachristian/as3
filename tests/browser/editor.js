@@ -147,6 +147,7 @@ export async function editor(origin, map) {
       (await import("./psd.js")).checkPsd,
       (await import("./text-outlines.js")).checkTextOutlines,
       (await import("./video-trim.js")).checkVideoTrim,
+      (await import("./video-relink.js")).checkVideoRelink,
       (await import("./library-organizer.js")).checkLibraryOrganizer,
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,

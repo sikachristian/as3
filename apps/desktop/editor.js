@@ -6059,7 +6059,10 @@ async function framePicker(grid, p, start, keyed = false) {
           if (keyed) {
             p.sync = "single";
             (p.drawings ??= {})[frame] = i;
-          } else p.start = i;
+          } else {
+            delete p.videoHold;
+            p.start = i;
+          }
           refresh();
         },
         i === (keyed ? graphicFrame(p, frame, d.frames) : p.start ?? 1),
@@ -7995,7 +7998,16 @@ function editInspector(change, value, label = "Edit motion curve") {
 }
 // Store trims on the placement, never on shared image data or audio.
 // Keep the first-frame offset if it is still inside the new source range.
-function fitVideo(p, def) {
+function fitVideo(p, def, replacing = false) {
+  // Keep the authored range while a shorter source is in use. A manual
+  // timing edit supersedes it, even if the next source is long enough.
+  if (replacing && p.videoHold) {
+    p.start = p.videoHold.start;
+    p.videoTrim = p.videoHold.trim;
+  }
+  delete p.videoHold;
+  if (replacing && (p.start > def.frames || p.videoTrim?.[1] > def.frames))
+    p.videoHold = { start: p.start, trim: p.videoTrim };
   if (!def.video) delete p.videoTrim;
   if (p.videoTrim) {
     p.videoTrim = p.videoTrim.map((n) => Math.min(n, def.frames));
@@ -8024,9 +8036,12 @@ function trimVideo(box, p, def) {
   hint.className = "wide";
   hint.textContent = "Source range " + begin + "–" + end + " of " +
     def.frames + " frames · Separate audio stays on its timeline.";
+  if (p.videoHold)
+    hint.textContent += " A longer replacement restores the original range unless you edit it.";
   box.append(hint);
   button(box, "Reset video trim", () => {
     checkpoint("Reset video trim");
+    delete p.videoHold;
     delete p.videoTrim;
     p.start = 1;
     refresh();
@@ -8513,6 +8528,23 @@ function inspect() {
     button(box, d.videoSource ? "Relink video…" : "Replace video…", () =>
       chooseVideo(p.symbol),
     ).className = "wide";
+    if (scene.sounds) {
+      options("Source soundtrack", d.soundtrack ?? "", {
+        "": "None",
+        ...Object.fromEntries(Object.entries(scene.sounds).map(([key, asset]) => [key, asset.name])),
+      }, (key) => {
+        if (key) d.soundtrack = key;
+        else delete d.soundtrack;
+      });
+    }
+    if (hasSoundtrack(d)) {
+      const replace = button(box,
+        d.videoSource ? "Relink video + soundtrack…" : "Replace video + soundtrack…",
+        () => chooseVideo(p.symbol, true),
+      );
+      replace.className = "wide";
+      replace.title = soundtrackHint(d);
+    }
     if (d.videoSource && d.video.length)
       button(box, "Embed video", () => {
         checkpoint("Embed video");
@@ -10743,6 +10775,10 @@ $("libraryEdit").onclick = () => {
     return chooseVideo(librarySource);
   navigate([...path, librarySource]);
 };
+$("libraryVideoSound").onclick = () => {
+  $("libraryMenu").close();
+  chooseVideo(librarySource, true);
+};
 $("libraryDuplicate").onclick = () => {
   $("libraryMenu").close();
   checkpoint("Duplicate library item");
@@ -10768,6 +10804,7 @@ function remapAsset(d, symbol, sound) {
     if (skin && skin.source !== "@solid") skin.source = symbol(skin.source);
   }
   if (d.bitmapFill) d.bitmapFill.source = symbol(d.bitmapFill.source);
+  if (d.soundtrack) d.soundtrack = sound(d.soundtrack);
   for (const cue of Object.values(d.cues ?? {}).flat())
     if (cue.id) cue.id = sound(cue.id);
 }
@@ -11453,6 +11490,8 @@ function refresh() {
           d.button ||
           (d.video && !d.videoSource)
         );
+        $("libraryVideoSound").hidden = !hasSoundtrack(d);
+        if (hasSoundtrack(d)) $("libraryVideoSound").title = soundtrackHint(d);
         $("libraryTitle").textContent = item.textContent;
         showContext($("libraryMenu"), event);
       };
@@ -12643,6 +12682,7 @@ $("symbolForm").onsubmit = (event) => {
         start: p.start,
         sync: p.sync,
         videoTrim: p.videoTrim,
+        videoHold: p.videoHold,
         videoCues: p.videoCues,
       },
     ],
@@ -12664,6 +12704,7 @@ $("symbolForm").onsubmit = (event) => {
   Object.assign(p, { symbol: id, pivotX, pivotY, sync });
   delete p.start;
   delete p.videoTrim;
+  delete p.videoHold;
   delete p.videoCues;
   finishConversion();
 };
@@ -15591,9 +15632,16 @@ $("publishForm").onsubmit = () => {
 $("videoPlace").onchange = () => {
   $("videoPlacement").disabled = !$("videoPlace").checked;
 };
+function hasSoundtrack(d) {
+  return d.video && d.soundtrack && Object.hasOwn(scene.sounds ?? {}, d.soundtrack);
+}
+function soundtrackHint(d) {
+  return "Update " + scene.sounds[d.soundtrack].name + " in all " +
+    soundUses(d.soundtrack).length + " cues. Keep timing, trims and envelope edits.";
+}
 let replacementVideo;
-function chooseVideo(id) {
-  replacementVideo = id;
+function chooseVideo(id, updateSound = false) {
+  replacementVideo = { id, updateSound };
   $("videoFile").click();
 }
 $("importVideo").onclick = () => chooseVideo();
@@ -15610,7 +15658,8 @@ $("videoFile").onchange = async (e) => {
   const before = JSON.stringify(doc),
     target = root,
     fps = scene.fps;
-  const id = replacementVideo ?? "video" + crypto.randomUUID().slice(0, 8);
+  const id = replacementVideo?.id ?? "video" + crypto.randomUUID().slice(0, 8);
+  const updateSound = replacementVideo?.updateSound;
   replacementVideo = undefined;
   const previous = scene.symbols[id];
   const linked = previous ? !!previous.videoSource : $("linkVideo").checked;
@@ -15621,8 +15670,8 @@ $("videoFile").onchange = async (e) => {
     const start = $("videoAtFrame").checked ? frame : 1;
     const extend = $("videoExtend").checked;
     const resize = $("videoResize").checked;
-    const audio = !previous && $("videoAudio").checked;
-    if (audio && !libraryOnly && cueAt(start, ""))
+    const audio = previous ? updateSound : $("videoAudio").checked;
+    if (audio && !previous && !libraryOnly && cueAt(start, ""))
       throw Error(
         "A sound already starts on frame " +
           start +
@@ -15632,6 +15681,7 @@ $("videoFile").onchange = async (e) => {
     const video = [];
     let size =
       before.length - JSON.stringify(previous?.video ?? []).length + 512;
+    if (updateSound) size -= scene.sounds[previous.soundtrack].bytes.length;
     const appendFrame = async (data) => {
       size += data.length + 3;
       if (size > 64 * 1024 * 1024 || data.length % 4 !== 0)
@@ -15642,7 +15692,17 @@ $("videoFile").onchange = async (e) => {
       if (!cache.has(data)) cache.set(data, await decodeBitmap(data));
     };
     const cache = new Map();
-    if (audio || /\.(flv|f4v)$/i.test(file.name)) {
+    let local = audio || /\.(flv|f4v)$/i.test(file.name);
+    if (!local) {
+      media.muted = true;
+      const ready = wait("onloadeddata");
+      media.src = url;
+      await ready;
+      // WebM from a streaming encoder can have no duration metadata.
+      // Decode its bounded local bytes instead of seeking an infinite range.
+      local = !Number.isFinite(media.duration);
+    }
+    if (local) {
       note("Decoding video locally…");
       const response = await fetch("/import-video", {
         method: "POST",
@@ -15659,10 +15719,6 @@ $("videoFile").onchange = async (e) => {
       size += sound?.bytes.length ?? 0;
       for (const data of decoded.video) await appendFrame(data);
     } else {
-      media.muted = true;
-      const ready = wait("onloadeddata");
-      media.src = url;
-      await ready;
       const count = Math.ceil(media.duration * fps);
       w = media.videoWidth;
       h = media.videoHeight;
@@ -15697,14 +15753,20 @@ $("videoFile").onchange = async (e) => {
     const frames = video.length;
     if (target !== root || before !== JSON.stringify(doc))
       throw Error("The timeline changed during import. Try again.");
-    checkpoint("Import video");
+    // Changing both sources is a single undoable edit. A shorter replacement
+    // must not silently truncate another instance's trimmed or split cue.
+    if (updateSound && (!sound || soundUses(previous.soundtrack).some(
+      (cue) => cue.mode !== "stop" && cue.end > sound.duration,
+    ))) throw Error("Soundtrack is too short for an existing cue. Use picture-only replacement to keep the current audio.");
+    checkpoint(updateSound ? "Update video and soundtrack" : "Import video");
     for (const [key, image] of cache) images.set(key, image);
+    let soundtrack;
     if (sound) {
-      const key = crypto.randomUUID();
-      (scene.sounds ??= {})[key] = { ...sound, name: file.name + ".wav" };
-      if (!libraryOnly)
+      soundtrack = previous?.soundtrack ?? crypto.randomUUID();
+      (scene.sounds ??= {})[soundtrack] = { ...sound, name: file.name + ".wav" };
+      if (!previous && !libraryOnly)
         writeCue(start, "", {
-          id: key,
+          id: soundtrack,
           ...(guide ? { guide: true } : {}),
           mode: "stream",
           start: 0,
@@ -15718,12 +15780,13 @@ $("videoFile").onchange = async (e) => {
       if (linked) previous.videoSource = file.name;
       for (const def of Object.values(scene.symbols))
         for (const p of def.children ?? [])
-          if (p.symbol === id) fitVideo(p, previous);
+          if (p.symbol === id) fitVideo(p, previous, true);
       refresh();
     } else {
       scene.symbols[id] = {
         kind: "video",
         title: file.name,
+        soundtrack,
         ...(linked ? { videoSource: file.name } : {}),
         frames,
         video,
@@ -15754,7 +15817,8 @@ $("videoFile").onchange = async (e) => {
         (sound
           ? " video frames with stereo sound."
           : " silent video frames at " + fps + " fps.");
-    note(message + (libraryOnly ? " Added to Library only." : ""));
+    note(message + (libraryOnly ? " Added to Library only." : "") +
+      (updateSound ? " Updated soundtrack. Existing cues kept." : ""));
   } catch (error) {
     note("Video import failed. " + error.message);
   } finally {

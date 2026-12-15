@@ -357,7 +357,7 @@
               <label><input type="checkbox" id="videoResize" /> Match stage size to video</label>
             </fieldset>
             <label><input type="checkbox" id="videoAudio" /> Import soundtrack</label>
-            <small>Sound is embedded separately. Replacing or relinking footage keeps the existing sound.</small>
+            <small>The soundtrack is a separate Library item. Picture-only replacements keep it. Choose video + soundtrack to update both sources.</small>
           </details>
           <button id="findReplace" aria-haspopup="dialog" aria-keyshortcuts="Control+F Meta+F">Find and replace…</button>
           <input
@@ -1112,6 +1112,7 @@
       <strong id="libraryTitle"></strong
       ><button id="libraryDuplicate">Duplicate symbol</button>
       <button id="libraryCopy">Copy symbol</button>
+      <button id="libraryVideoSound" hidden>Update video + soundtrack…</button>
       <div class="dialogActions">
         <button data-close>Cancel</button
         ><button class="primary" id="libraryEdit">Edit</button>

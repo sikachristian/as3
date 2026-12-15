@@ -344,7 +344,7 @@ const groups = [
   ["Input", /entry mode|max characters/i],
   ["Button", /caption|^over$|^down$|hit padding/i],
   ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
-  ["Playback", /playback|pick frame|key drawing|remove drawing key|first frame|poses|video in|video out|reset video trim|source range/i],
+  ["Playback", /playback|pick frame|key drawing|remove drawing key|first frame|poses|video in|video out|reset video trim|source range|source soundtrack|video \+ soundtrack/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
   ["Export", /SVG|PNG|Sprite sheet|CreateJS|WebM|MP4|Export WAV|Video export|SWF|XFL|FLA|publish hidden/i],
   [

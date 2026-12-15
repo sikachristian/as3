@@ -717,8 +717,11 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     }
     warnings.add("DOMBitmapItem retained as a library reference only");
   }
-  for (const { id, sound, title } of tracks)
-    (scene.sounds ??= {})[id + "Audio"] = { ...sound, name: title + ".wav" };
+  for (const { id, sound, title } of tracks) {
+    const key = id + "Audio";
+    scene.symbols[id].soundtrack = key;
+    (scene.sounds ??= {})[key] = { ...sound, name: title + ".wav" };
+  }
   function color(node) {
     const c = node?.getAttribute("color") ?? "#000000",
       a = node ? num(node, "alpha", 1) : 1;
