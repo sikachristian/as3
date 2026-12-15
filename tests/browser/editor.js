@@ -784,11 +784,11 @@ export async function editor(origin, map) {
         (c) => c.getContext("2d").getImageData(544, 220, 1, 1).data[0],
       );
     assert.equal(await orbPixel(), 255);
+    // Wait for the preview iframe to finish layout before hit testing.
     const rect = await generated.boundingBox();
-    await page.mouse.click(
-      rect.x + rect.width * 0.22,
-      rect.y + rect.height * 0.5,
-    );
+    await generated.click({
+      position: { x: rect.width * 0.22, y: rect.height * 0.5 },
+    });
     assert.equal(await orbPixel(), 23);
     await page.click("#movie [data-close]");
     await click("undo");

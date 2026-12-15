@@ -2459,7 +2459,9 @@ function keyControls(row, p, i) {
 
     cell.oncontextmenu = (event) => frameMenu(event, p, i, f);
     const click = cell.onclick;
+    let dragged = false;
     cell.onclick = (event) => {
+      if (dragged && event.detail) return;
       const group = selected === i && keySelection.length;
       if (selected >= 0 && keySelection.length && event.shiftKey) {
         const anchor = keySelection[0];
@@ -2479,13 +2481,15 @@ function keyControls(row, p, i) {
     cell.classList.add("keyHandle");
     cell.onpointerdown = (event) => {
       stop();
+      dragged = false;
       cell.setPointerCapture(event.pointerId);
       const chosen =
         selected === i && keySelection.includes(f)
           ? keySelection.filter((n) => p.keys?.[n] || n === f)
           : [f];
-      const span =
-        selected === i && keySelection.includes(f) ? keySelection : [f];
+      const picked = selectedRows.includes(i) && keySelection.includes(f);
+      const span = picked ? keySelection : [f];
+      const sources = picked ? selectedRows : [i];
       let dest = f,
         target = i;
       const clear = () =>
@@ -2499,7 +2503,7 @@ function keyControls(row, p, i) {
           ?.closest(".track");
         target = Array.from($("rows").children).indexOf(hit) - 1;
         if (target < 0) target = i;
-        const moving = target === i ? chosen : span;
+        const moving = target === i && sources.length === 1 ? chosen : span;
         const width = cell.getBoundingClientRect().width;
         const delta = Math.round((move.clientX - event.clientX) / width);
         dest =
@@ -2508,35 +2512,55 @@ function keyControls(row, p, i) {
             root.frames - Math.max(...moving),
             Math.max(1 - Math.min(...moving), delta),
           );
-        Array.from($("rows").children[target + 1].children).forEach((c, n) =>
-          c.classList.toggle("keyDrop", moving.includes(n - dest + f)),
-        );
+        for (const index of sources) {
+          const row = $("rows").children[index + target - i + 1];
+          if (row && index + target >= i)
+            Array.from(row.children).forEach((c, n) =>
+              c.classList.toggle("keyDrop", moving.includes(n - dest + f)),
+            );
+        }
       };
       cell.onpointerup = cell.onpointercancel = (up) => {
         cell.onpointerup = cell.onpointercancel = cell.onpointermove = null;
         clear();
         if (up.type === "pointercancel" || (dest === f && target === i)) return;
-        if (
-          selectedRows.length > 1 &&
-          selectedRows.includes(i) &&
-          keySelection.includes(f)
-        )
-          return note("Use Cut or Copy frames for multiple layers.");
+        // Pointer capture synthesizes a click on the source even after a rejected drop.
+        dragged = true;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
-        if (target !== i) {
-          const to = items[target],
-            a = Math.min(...span),
+        if (target !== i || sources.length > 1) {
+          const a = Math.min(...span),
             b = Math.max(...span);
-          if (to.locked || b - a + 1 !== span.length)
+          const destinations = sources.map(
+            (index) => items[index + target - i],
+          );
+          if (
+            sources.length > 1 &&
+            destinations.some((layer) => !layer || layer.locked)
+          )
+            return note("Choose enough unlocked rows to move multiple layers.");
+          if (destinations[0].locked || b - a + 1 !== span.length)
             return note("Choose a continuous range and an unlocked layer.");
-          const keys = captureFrames(p, a, b);
-          const layer = clone(p);
+          // Snapshot all rows before clearing any overlapping source cells.
+          const data = sources.map((index) => ({
+            layer: clone(items[index]),
+            keys: captureFrames(items[index], a, b),
+          }));
           checkpoint();
-          if (!copy) replaceFrames(p, a, b, { 0: { visible: false } });
+          if (!copy)
+            for (const index of sources)
+              replaceFrames(items[index], a, b, { 0: { visible: false } });
           frame = a + offset;
-          selected = target;
-          pasteLayer(to, layer, b + offset, keys);
+          // Start at the bottom so extra symbol layers preserve stacking order.
+          for (let j = data.length - 1; j >= 0; j--) {
+            selected = items.indexOf(destinations[j]);
+            pasteLayer(
+              destinations[j],
+              data[j].layer,
+              b + offset,
+              data[j].keys,
+            );
+          }
           return refresh();
         }
         const source = p.keys ?? { 1: pose(p, 1) };

@@ -56,6 +56,42 @@ export async function checkRanges(page, upload, click, download) {
   assert.match(await page.locator("#note").textContent(), /multiple layers/);
   await cell("tile", 1).click();
   await cell("other", 3).click({ modifiers: ["Shift"] });
+  await cell("graphic", 1).dragTo(cell("graphic", 3));
+  const moved = await layers();
+  assert.deepEqual(
+    moved.map((p) => p.keys?.[1].visible),
+    [false, false, undefined, false],
+  );
+  assert.equal(moved[0].keys[3].x, 0);
+  assert.equal(moved[0].keys[4].visible, false);
+  assert.equal(moved[0].keys[5].x, 200);
+  await click("undo");
+  await cell("tile", 1).click();
+  await cell("graphic", 3).click({ modifiers: ["Shift"] });
+  await cell("tile", 1).dragTo(cell("graphic", 2));
+  assert.match(await page.locator("#note").textContent(), /unlocked rows/);
+  assert.equal(await count(), 6);
+  assert.deepEqual(
+    (await layers()).map((p) => p.keys),
+    scene.symbols.app.children.map((p) => p.keys),
+  );
+  await cell("tile", 1).click();
+  await cell("graphic", 3).click({ modifiers: ["Shift"] });
+  await cell("graphic", 1).hover();
+  await page.keyboard.down("Alt");
+  await page.mouse.down();
+  const box = await cell("graphic", 6).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 6, { steps: 5 });
+  assert.equal(await page.locator(".keyDrop").count(), 6);
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  const duplicate = await layers();
+  assert.equal(duplicate[0].keys[1].visible, true);
+  assert.equal(duplicate[0].keys[8].x, 200);
+  assert.equal(duplicate[1].keys[6].visible, true);
+  await click("undo");
+  await cell("tile", 1).click();
+  await cell("other", 3).click({ modifiers: ["Shift"] });
   await cell("graphic", 2).click({ button: "right" });
   await page
     .locator("#frameMenu")
@@ -88,5 +124,15 @@ export async function checkRanges(page, upload, click, download) {
   await op("timeline");
   await op("all");
   assert.match(await page.locator("#note").textContent(), /first/);
+  await page.getByLabel("Lock · locked", { exact: true }).click();
+  await cell("tile", 1).click();
+  await cell("graphic", 3).click({ modifiers: ["Shift"] });
+  await cell("tile", 1).dragTo(cell("graphic", 3));
+  const down = await layers();
+  assert.equal(down[0].keys[1].visible, false);
+  assert.equal(down[1].keys[5].x, 200);
+  assert.equal(down[2].keys[3].visible, true);
+  await click("undo");
+  assert.equal((await layers())[1].keys, undefined);
   await click("projects");
 }
