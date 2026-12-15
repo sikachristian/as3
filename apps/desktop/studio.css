@@ -877,3 +877,14 @@ pre:empty {
 .presets select {
   margin-bottom: 4px;
 }
+#rows.preview {
+  --row-height: 48px;
+}
+#rows.preview .track > button {
+  width: 80px !important;
+  font-size: 11px;
+}
+#rows.preview .track > button canvas {
+  vertical-align: middle;
+  pointer-events: none;
+}

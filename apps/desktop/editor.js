@@ -2437,6 +2437,80 @@ $("shortRows").onchange = () =>
   $("rows").classList.toggle("short", $("shortRows").checked);
 $("tintRows").onchange = () =>
   $("rows").classList.toggle("untinted", !$("tintRows").checked);
+let thumbnails;
+async function previewCell(cell, copy, layer, f, mode) {
+  const output = document.createElement("canvas");
+  output.width = 64;
+  output.height = 40;
+  cell.prepend(output);
+  const area =
+    mode === "stage"
+      ? { x: 0, y: 0, w: scene.width, h: scene.height }
+      : layerBounds([layer], { [items.indexOf(layer)]: pose(layer, f) });
+  const scale = Math.min(60 / Math.max(1, area.w), 36 / Math.max(1, area.h));
+  const container = document.createElement("div");
+  const view = {
+    ...copy,
+    width: 64,
+    height: 40,
+    symbols: {
+      ...copy.symbols,
+      [copy.root]: { frames: root.frames, children: [layer] },
+    },
+  };
+  const player = await createPlayer({
+    container,
+    images,
+    project: { scene: view, link: ({ flash }) => flash.display.MovieClip },
+  });
+  try {
+    const clip = player.root;
+    clip.enter(f);
+    if (!layer.sync)
+      clip.children[0].enter(
+        (((layer.start ?? 1) + f - 2) % copy.symbols[layer.symbol].frames) + 1,
+      );
+    clip.scaleX = clip.scaleY = scale;
+    clip.x = 32 - (area.x + area.w / 2) * scale;
+    clip.y = 20 - (area.y + area.h / 2) * scale;
+    player.redraw();
+    output
+      .getContext("2d")
+      .drawImage(container.querySelector("canvas"), 0, 0, 64, 40);
+  } finally {
+    player.destroy();
+  }
+}
+function updatePreviews() {
+  thumbnails?.disconnect();
+  const rows = $("rows"),
+    mode = $("framePreview").value;
+  rows.classList.toggle("preview", !!mode);
+  rows.querySelectorAll("button canvas").forEach((canvas) => canvas.remove());
+  if (!mode) return;
+  const copy = canvasScene();
+  copy.root = path.at(-1);
+  const cells = new WeakMap();
+  thumbnails = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        target.querySelector("canvas")?.remove();
+        if (isIntersecting)
+          previewCell(target, copy, ...cells.get(target), mode);
+      }
+    },
+    { root: rows },
+  );
+  items.forEach((layer, i) => {
+    Array.from(rows.children[i + 1].children).forEach((cell, f) => {
+      if (f && !cell.classList.contains("blank")) {
+        cells.set(cell, [layer, f]);
+        thumbnails.observe(cell);
+      }
+    });
+  });
+}
+$("framePreview").onchange = updatePreviews;
 function timeline() {
   keySelection = [];
   const rows = $("rows"),
@@ -2516,6 +2590,7 @@ function timeline() {
     }
     if (p && !p.locked) keyControls(row, p, i);
   }
+  updatePreviews();
   rows.scrollLeft = sx;
   rows.scrollTop = sy;
 }
@@ -2917,8 +2992,7 @@ function finishConversion() {
   }
   refresh();
 }
-function layerBounds(layers) {
-  const poses = resolvedPoses();
+function layerBounds(layers, poses = resolvedPoses()) {
   const corners = [];
   for (const layer of layers) {
     const b = bounds(layer, poses[items.indexOf(layer)]);
