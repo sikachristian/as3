@@ -79,16 +79,28 @@ export async function checkBoneTool(page, upload, click, download) {
       JSON.stringify({ point, expected }),
     );
   const gesture = async (from, to, mode = "") => {
+    await page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const rect = await page.locator("#surface").boundingBox();
     const move = ([x, y]) =>
       page.mouse.move(
         rect.x + (x * rect.width) / 400,
         rect.y + (y * rect.height) / 320,
+        { steps: 4 },
       );
     await move(from);
     if (mode === "branch") await page.keyboard.down("Shift");
     await page.mouse.down();
     await move(to);
+    if (mode === "extend") {
+      const state = await page.evaluate(() => ({
+        note: document.getElementById("note").textContent,
+        tool: document.querySelector("[data-tool].active")?.dataset.tool,
+        line: document.querySelector("#joints line")?.outerHTML,
+        capture: document.getElementById("surface").hasPointerCapture(1),
+      }));
+      assert.ok(state.line, JSON.stringify({from, to, state}));
+    }
     if (mode === "cancel" || mode === "escape") {
       assert.equal(await page.locator("#joints line").count(), 1);
       if (mode === "cancel")
@@ -145,7 +157,7 @@ export async function checkBoneTool(page, upload, click, download) {
   assert.equal(await field("arm wrist").count(), 0);
   // Exercise a surface-targeted press at the same stage coordinate too.
   await field("arm bend").evaluate(el => el.style.pointerEvents = "none");
-  await gesture(elbow, wrist);
+  await gesture(elbow, wrist, "extend");
   assert.equal(await field("arm wrist").count(), 1, await page.innerText("#note"));
   near(await coord("arm wrist"), wrist);
   assert.equal(children(await save())[0].ik.hand, "hand");
@@ -157,7 +169,8 @@ export async function checkBoneTool(page, upload, click, download) {
   assert.equal(branch.ik.parent, "arm");
   assert.equal(branch.ik.joint, "shoulder");
   near(await coord(branch.name + " bend"), side);
-  await gesture(side, end);
+  await gesture(await coord(branch.name + " bend"), end, "extend");
+  assert.equal(await field(branch.name + " wrist").count(), 1, await page.innerText("#note"));
   near(await coord(branch.name + " wrist"), end);
   await gesture(end, other);
   const sub = children(await save()).find((p) => p.ik?.lower === "other");

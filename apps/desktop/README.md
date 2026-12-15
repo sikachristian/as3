@@ -536,3 +536,25 @@ Select a canvas layer and choose **Transform → 3D rotation**. Set **Rotate X �
 Set tilt and depth at separate keys and tween the span. The pivot, axes and focal length apply to the placement. Toggle 3D rotation off to return to the original flat view without discarding those keys.
 
 The editor projects each layer as a flat surface in stacking order. Content outside the canvas before projection is clipped. Selection, hit testing and SVG use the unprojected geometry. Native controls, depth sorting, intersecting solids and a shared camera are outside this workflow.
+
+## Distribute drawings to frames
+
+Select two or more visible, unlocked drawings and place the playhead at the first exposure. Open **Align and distribute → Distribute to frames**, choose the number of frames per drawing and click **Create exposures**. Studio shows one drawing at a time from back to front, or in reverse if selected. The command replaces the selected layers’ exposure ranges, preserves registration and extends the timeline as needed. It skips locked and hidden objects. Keyed artwork, masks, guides, rigged pieces and button timelines are excluded.
+
+## Preview at real time
+
+Right-click Play and choose **Keep real time**. The playhead uses elapsed time, skipping intermediate previews if rendering is slow. **Show every frame** restores the default. Neither mode removes frames from an export.
+
+## Import editable SVG
+
+In the Library, choose **SVG artwork…** for SVG files exported by Illustrator or other drawing tools. Groups, basic shapes, paths, gradient stops, simple local clip paths and some text become editable objects. Compound paths and arcs keep their vector geometry without editable Pen handles. Text layout, masks, filters, winding and dashed strokes can differ. Review the import warnings. The importer does not load remote references or run embedded scripts.
+
+Files are limited to 2 MiB, 1,200 XML elements and 32 nesting levels. Export native AI files to SVG first.
+
+## Find and replace
+
+Choose **Find and replace…** in the Library or press Command/Ctrl+F. Search literal text, editable font families or hexadecimal colors. Scope the search to the current timeline and its descendants or the whole document including unused Library items. Preview matches before changing them. A shared symbol appears once and changes everywhere it is used, including locked and hidden placements. Color changes preserve alpha. Scripts, media and named CSS colors stay unchanged.
+
+## History
+
+Choose **History** by the zoom controls. Click a named step or drag the slider to return to an earlier state. Dimmed steps can be restored until you make a new edit. The default history depth is 100 and can be set from 2 to 300 for the session. Clearing history requires confirmation. History resets when switching documents and is excluded from downloaded projects.

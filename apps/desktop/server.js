@@ -173,6 +173,7 @@ export function studio(config) {
         "/studio.css": "apps/desktop/studio.css",
         "/help.js": "apps/desktop/help.js",
         "/gallery.js": "apps/desktop/gallery.js",
+        "/svg-import.js": "apps/desktop/svg-import.js",
         "/svg-export.js": "apps/desktop/svg-export.js",
         "/movie-audio.js": "apps/desktop/movie-audio.js",
         "/editor.js": "apps/desktop/editor.js",

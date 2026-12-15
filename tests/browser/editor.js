@@ -108,7 +108,7 @@ export async function editor(origin, map) {
     for (const name of [
       "workspace.js", "editor.js", "player.js", "xfl-timeline.js",
       "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js",
-      "svg-export.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
+      "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
       const path = name === "player.js" ? "packages/runtime/index.js" : "apps/desktop/" + name;
       const body = instrument(path, path);
@@ -128,7 +128,9 @@ export async function editor(origin, map) {
     for (const check of [
       (await import("./nine-slice.js")).checkNineSlice,
       (await import("./svg-export.js")).checkSvgExport,
+      (await import("./svg-import.js")).checkSvgImport,
       (await import("./stage-selection.js")).checkStageSelection,
+      (await import("./exposures.js")).checkExposures,
       (await import("./booleans.js")).checkBooleans,
       (await import("./width-tool.js")).checkWidthTool,
       (await import("./multi-ease.js")).checkMultiEase,
@@ -149,6 +151,8 @@ export async function editor(origin, map) {
       (await import("./free-transform.js")).checkFreeTransform,
       (await import("./shape-envelope.js")).checkShapeEnvelope,
       (await import("./guide-style.js")).checkGuideStyle,
+      (await import("./history.js")).checkHistory,
+      (await import("./find-replace.js")).checkFindReplace,
       (await import("./perspective.js")).checkPerspective,
       (await import("./roving.js")).checkRoving,
       (await import("./ruler-guides.js")).checkRulerGuides,
@@ -172,6 +176,7 @@ export async function editor(origin, map) {
       (await import("./sound-edit.js")).checkSoundEdit,
       (await import("./presets.js")).checkPresets,
       (await import("./transport.js")).checkTransport,
+      (await import("./realtime.js")).checkRealtime,
       (await import("./nested-audio.js")).checkNestedAudio,
       (await import("./pencil.js")).checkPencil,
       (await import("./animation-more.js")).checkAnimationMore,

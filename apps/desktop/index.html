@@ -250,8 +250,26 @@
           <canvas id="leftRuler" aria-label="Vertical ruler" hidden></canvas>
           <span id="rulerUnit" hidden></span>
         </div>
+        <section id="historyPanel" aria-label="History" hidden>
+          <div class="historyHead">
+            <b>History</b><output id="historyCount"></output>
+            <button id="historyClose" aria-label="Close history">×</button>
+          </div>
+          <div id="historySteps"></div>
+          <input type="range" id="historySlider" aria-label="Current history step" min="0" step="1"/>
+          <div class="historyHead">
+            <label>Undo levels <input id="historyLimit" type="number" min="2" max="300" value="100"/></label>
+            <button id="historyClear">Clear history</button>
+          </div>
+          <div id="historyConfirm" hidden>
+            <p>Remove all undo and redo steps? The current artwork will stay as it is.</p>
+            <button id="historyCancel">Cancel</button>
+            <button id="historyRemove">Clear steps</button>
+          </div>
+        </section>
         <footer>
           <span id="selectionInfo"></span><span id="note" role="status"></span
+          ><button id="historyToggle" aria-expanded="false" aria-controls="historyPanel">History</button
           ><output id="stageSize"></output
           ><button id="zoomOut" aria-label="Zoom out">−</button
           ><button id="zoomFit" title="Reset zoom">100%</button
@@ -315,6 +333,7 @@
             <input type="checkbox" id="linkVideo" /> Link video instead of
             embedding
           </label>
+          <button id="importSvg" title="Import editable SVG artwork, including Illustrator SVG exports">SVG artwork…</button><input id="svgFile" type="file" accept=".svg,image/svg+xml" hidden>
           <button id="importPsd">Photoshop…</button><input id="psdFile" type="file" accept=".psd" hidden>
           <button id="libraryAudio" type="button">Import sound to Library…</button>
           <input id="librarySoundFile" hidden type="file" accept=".mp3,.wav" />
@@ -337,6 +356,7 @@
             <label><input type="checkbox" id="videoAudio" /> Import soundtrack</label>
             <small>Sound is embedded separately. Replacing or relinking footage keeps the existing sound.</small>
           </details>
+          <button id="findReplace" aria-haspopup="dialog" aria-keyshortcuts="Control+F Meta+F">Find and replace…</button>
           <input
             id="search"
             type="search"
@@ -458,6 +478,50 @@
           <button id="tourNext" class="primary" autofocus>Next</button>
         </div>
       </section>
+    </dialog>
+    <dialog id="findDialog" class="taskWindow" aria-labelledby="findTitle">
+      <form id="findForm">
+        <div class="bar"><b id="findTitle">Find and replace</b><button type="button" data-close aria-label="Close">×</button></div>
+        <div class="findPair">
+          <label>Search for
+            <select id="findKind">
+              <option value="text">Text</option>
+              <option value="font">Typeface</option>
+              <option value="color">Color</option>
+            </select>
+          </label>
+          <label>Scope
+            <select id="findWhere">
+              <option value="all">Document and Library</option>
+              <option value="tree">Current timeline and children</option>
+            </select>
+          </label>
+        </div>
+        <div id="findText">
+          <div class="findPair">
+            <label>Find text<textarea id="matchText" rows="2" autofocus></textarea></label>
+            <label>Replace with<textarea id="newText" rows="2"></textarea></label>
+          </div>
+          <label><input id="findCase" type="checkbox" /> Match case</label>
+          <label><input id="findWord" type="checkbox" /> Whole words</label>
+        </div>
+        <div id="findFont" class="findPair" hidden>
+          <label>Find typeface<select id="matchFont"></select></label>
+          <label>Replace with<select id="newFont"></select></label>
+        </div>
+        <div id="findColor" class="findPair" hidden>
+          <label>Find color<input type="color" id="matchColor" /></label>
+          <label>Replace with<input type="color" id="newColor" value="#60d8c9" /></label>
+        </div>
+        <output id="findCount" aria-live="polite"></output>
+        <select size="6" id="findResults" aria-label="Matching fields"></select>
+        <small>Each row replaces every match in one field. Shared symbols update everywhere, including hidden and locked layers. Scripts and media are unchanged.</small>
+        <div class="dialogActions">
+          <button type="button" id="findNext">Next</button>
+          <button type="button" id="replaceOne">Replace selected</button>
+          <button type="button" class="primary" id="replaceAll">Replace all</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="copyDialog" class="taskWindow" aria-label="Save As">
       <form method="dialog" id="copyForm">
@@ -669,6 +733,13 @@
         <option value="x-space">Space evenly across</option><option value="y-space">Space evenly down</option>
       </select>
       <label><input type="checkbox" id="alignStage"> Align to stage</label>
+      <details>
+        <summary>Distribute to frames</summary>
+        <label>Frames per drawing <input id="holdDrawing" type="number" min="1" max="2000" step="1" value="1"></label>
+        <label><input type="checkbox" id="reverseDrawings"> Reverse stacking order</label>
+        <p>Show one selected drawing at a time, back to front, starting at the playhead. Replaces their exposure ranges.</p>
+        <button id="sequenceDrawings">Create exposures</button>
+      </details>
       <p id="alignMessage" role="status"></p>
       <div class="dialogActions"><button data-close>Cancel</button><button id="alignApply" class="primary">Apply</button></div>
     </dialog>

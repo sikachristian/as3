@@ -9,6 +9,7 @@ export function setupHelp(icon, stop) {
       "Project",
       ["Save", mod, "S"],
       ["Save As", mod, "Shift", "S"],
+      ["Find and replace", mod, "F"],
       ["Keyboard shortcuts", "?"],
     ],
     [

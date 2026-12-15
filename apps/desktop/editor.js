@@ -64,10 +64,93 @@ const note = (message) => {
 const symbol = (p) => scene.symbols[p.symbol];
 const current = () => items[selected];
 const snapshot = () => clone({ doc, selected, frame, path, contexts });
-function checkpoint() {
-  past.push(snapshot());
-  past = past.slice(-100);
+const historyPanel = $("historyPanel"),
+  historySlider = $("historySlider");
+let undoLimit = 100;
+function updateHistory() {
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
+  const steps = $("historySteps");
+  steps.replaceChildren();
+  if (historyPanel.hidden) return;
+  const total = past.length + future.length;
+  $("historyCount").textContent = past.length + " / " + total;
+  historySlider.max = total;
+  historySlider.value = past.length;
+  historySlider.disabled = $("historyClear").disabled = !total;
+  $("historyConfirm").hidden = true;
+  const entries = [
+    { step: "First available state" },
+    ...past,
+    ...future.slice().reverse(),
+  ];
+  for (const [index, entry] of entries.entries()) {
+    const row = button(steps, "", () => jumpHistory(index));
+    const label = document.createElement("span");
+    label.textContent = entry.step;
+    row.append(String(index), label);
+    row.title = entry.step;
+    if (index === past.length) row.setAttribute("aria-current", "step");
+  }
+  historySlider.setAttribute("aria-valuetext", steps.children[past.length].title);
+  centerHistory();
+}
+function centerHistory() {
+  const steps = $("historySteps");
+  const current = steps.children[past.length];
+  if (!current) return;
+  steps.scrollTop =
+    current.offsetTop -
+    steps.offsetTop -
+    steps.clientHeight / 2 +
+    current.offsetHeight / 2;
+}
+new ResizeObserver(centerHistory).observe($("historySteps"));
+function showHistory(show) {
+  historyPanel.hidden = !show;
+  $("historyToggle").setAttribute("aria-expanded", show);
+  updateHistory();
+}
+$("historyToggle").onclick = () => showHistory(historyPanel.hidden);
+$("historyClose").onclick = () => showHistory(false);
+$("historyClear").onclick = () => {
+  $("historyConfirm").hidden = false;
+};
+$("historyCancel").onclick = () => {
+  $("historyConfirm").hidden = true;
+};
+$("historyRemove").onclick = () => {
+  past = [];
   future = [];
+  updateHistory();
+};
+$("historyLimit").onchange = (e) => {
+  const input = e.target;
+  if (!input.value || !input.checkValidity()) {
+    input.value = undoLimit;
+    return;
+  }
+  undoLimit = input.valueAsNumber;
+  past = past.slice(-undoLimit);
+  future = future.slice(Math.max(0, future.length + past.length - undoLimit));
+  updateHistory();
+};
+historySlider.oninput = () => jumpHistory(historySlider.valueAsNumber);
+function jumpHistory(index) {
+  const delta = index - past.length;
+  if (!delta) return;
+  if (delta < 0) history(past, future, -delta);
+  else history(future, past, delta);
+}
+function recordStep(before, label) {
+  before.step = label + " · Frame " + before.frame;
+  past.push(before);
+  past = past.slice(-undoLimit);
+  future = [];
+  updateHistory();
+}
+function checkpoint(label) {
+  recordStep(snapshot(), label);
 }
 function bind() {
   setPlaybackRange(null);
@@ -78,10 +161,19 @@ function bind() {
   items = root.children ??= [];
   actions = path.length > 1 ? (root.actions ??= {}) : doc.actions;
 }
-function history(from, to) {
+function history(from, to, count = 1) {
+  stop();
   if (pen) choose("select");
-  to.push(snapshot());
-  ({ doc, selected, frame, path, contexts } = from.pop());
+  // Each label describes a transition. Transfer it with the transition
+  // when reversing direction. Only the live state needs a fresh copy.
+  let state = snapshot();
+  while (count--) {
+    const next = from.pop();
+    state.step = next.step;
+    to.push(state);
+    state = next;
+  }
+  ({ doc, selected, frame, path, contexts } = state);
   bind();
   refresh();
 }
@@ -346,6 +438,9 @@ $("restore").onclick = () => restoreDraft(storage, (draft) =>
   draft.archiveEntry ? openProject(draft.project, draft.archiveEntry) : openProject(draft), note);
 $("projects").onclick = () => {
   stop();
+  past = [];
+  future = [];
+  showHistory(false);
   $("work").hidden = true;
   $("home").hidden = false;
   $("restore").hidden = false;
@@ -1374,7 +1469,7 @@ $("downloadProject").onclick = () => {
   note("Saved locally as .as3studio. Choose Publish for browser HTML.");
 };
 $("name").onchange = (e) => {
-  checkpoint();
+  checkpoint("Rename project");
   doc.name = e.target.value;
   refresh();
 };
@@ -1410,7 +1505,7 @@ function armatureFolder(p, family) {
     const children = parent.children.filter(n => !n.children && names.has(n.value.name));
     if (!children.length) return parent.children.some(n => n.children && group(n));
     if (children.length !== names.size) return false;
-    checkpoint();
+    checkpoint("Create armature folder");
     parent.children.splice(parent.children.indexOf(children[0]), 0, {
       value: { name: "Armature · " + p.name, id: crypto.randomUUID() },
       children,
@@ -1485,7 +1580,7 @@ function shiftArmaturePose(p, from, to, copy) {
     return note("Choose an existing timeline frame.");
   if (p.keys[to] || target.keys[to])
     return note("Choose a frame with no root or IK target key.");
-  checkpoint();
+  checkpoint("Retime pose");
   for (const layer of [p, target]) {
     layer.keys[to] = clone(layer.keys[from]);
     if (!copy) delete layer.keys[from];
@@ -1501,7 +1596,7 @@ function boneTiming(box, p, target) {
   group.setAttribute("aria-label", "Bone timing");
   box.append(group);
   const insert = button(group, "Insert pose", () => {
-    checkpoint();
+    checkpoint("Insert pose");
     for (const layer of [p, target]) {
       layer.keys ??= { 1: pose(layer, 1) };
       const key = pose(layer, frame);
@@ -1539,7 +1634,7 @@ function boneTiming(box, p, target) {
     group,
     "Bone spring",
     () => {
-      checkpoint();
+      checkpoint("Toggle bone spring");
       rig.spring ??= { enabled: false, strength: 45, damping: 35 };
       rig.spring.enabled = !rig.spring.enabled;
       refresh();
@@ -1642,7 +1737,7 @@ function shapeControls(box, p, d, shape) {
     },
   );
   button(box, "Reverse contour winding", () => {
-    checkpoint();
+    checkpoint("Reverse contour winding");
     shape.points = [shape.points[0], ...shape.points.slice(1).reverse()];
     for (const [owner, side] of [
       [incoming, 1],
@@ -1663,7 +1758,7 @@ function shapeControls(box, p, d, shape) {
   );
   if (!shape.style) {
     button(box, "Key fill and stroke", () => {
-      checkpoint();
+      checkpoint("Key fill and stroke");
       for (const k of Object.values(p.keys))
         if (k.shape) k.shape.style ??= keyPaint(d);
       refresh();
@@ -1700,7 +1795,7 @@ function shapeHintControls(box, p) {
   const key = p.keys[frame];
   if (outgoing) {
     const add = button(box, "Add shape hint", () => {
-      checkpoint();
+      checkpoint("Add shape hint");
       key.hints ??= [];
       key.hints.push([null, null]);
       showHints = true;
@@ -1719,7 +1814,7 @@ function shapeHintControls(box, p) {
       showHints,
     );
     button(box, "Remove all shape hints", () => {
-      checkpoint();
+      checkpoint("Clear shape hints");
       if (incoming) delete incoming.hints;
       delete key.hints;
       refresh();
@@ -1778,7 +1873,7 @@ function drawHints() {
               null;
           if (ev.type === "pointercancel") return drawHints();
           const rect = $("surface").getBoundingClientRect();
-          checkpoint();
+          checkpoint("Edit shape hint");
           if (
             ev.clientX < rect.left ||
             ev.clientX > rect.right ||
@@ -1958,7 +2053,7 @@ function penUp() {
   if (pen.nodes.length > 1) commitPen();
 }
 function commitPen() {
-  checkpoint();
+  checkpoint("Edit pen path");
   const { nodes, closed } = pen;
   if (!pen.owner) {
     const id = "pen" + crypto.randomUUID().slice(0, 6);
@@ -2063,7 +2158,7 @@ function penControls(box, p, d) {
       commitPen();
     });
     button(box, d.openPath ? "Fill path" : "Remove path fill", () => {
-      checkpoint();
+      checkpoint("Toggle closed path");
       d.openPath = !d.openPath;
       refresh();
     });
@@ -2183,7 +2278,7 @@ function motionControls(box, p, d) {
       box,
       name,
       () => {
-        checkpoint();
+        checkpoint(name);
         apply();
         refresh();
       },
@@ -2228,7 +2323,7 @@ function motionControls(box, p, d) {
       const table = motionTable(p, times);
       if (table.length < 2)
         return note("Move the object between keys before roving.");
-      checkpoint();
+      checkpoint("Rove motion path");
       p.motionPath = table;
       p.rovingPath = true;
       p.reversePath = false;
@@ -2311,7 +2406,7 @@ function drawMotion(svg) {
             const result = clone(p);
             Object.assign(p, initial);
             if (JSON.stringify(result) !== JSON.stringify(initial)) {
-              checkpoint();
+              checkpoint("Edit motion path");
               Object.assign(p,result);
             }
           }
@@ -2399,7 +2494,7 @@ function gradientControls(box, p, d) {
   }
   function add(offset) {
     if (stops.length >= 15) return;
-    checkpoint();
+    checkpoint("Add gradient stop");
     const value = { offset, color: $("paint").value, alpha: 1 };
     stops.push(value);
     storeStop(value);
@@ -2467,7 +2562,7 @@ function gradientControls(box, p, d) {
           stops.length > 2;
         if (event.type === "pointercancel") return showInspector();
         if (!deleting && next === start) return;
-        checkpoint();
+        checkpoint("Move gradient stop");
         if (deleting) remove(stop);
         else {
           stop.offset = next;
@@ -2515,7 +2610,7 @@ function gradientControls(box, p, d) {
     add((left + right) / 2);
   }).disabled = stops.length >= 15;
   button(box, prefix + "Remove stop", () => {
-    checkpoint();
+    checkpoint("Remove gradient stop");
     remove(target);
     refresh();
   }).disabled = stops.length <= 2;
@@ -2551,7 +2646,7 @@ function gradientControls(box, p, d) {
     },
   ).className = "wide";
   button(box, "Reset gradient transform", () => {
-    checkpoint();
+    checkpoint("Reset gradient");
     delete d.gradientAxis;
     delete d.gradientFocal;
     delete d.angle;
@@ -2627,9 +2722,7 @@ function drawGradientHandles(svg, p, d) {
           bind();
           gradientOwner = current();
         } else {
-          past.push(before);
-          past = past.slice(-100);
-          future = [];
+          recordStep(before, "Transform gradient");
         }
         refresh();
       };
@@ -2751,7 +2844,7 @@ function widthInspector(box, p, d) {
     editingStroke = null;
     gradientOwner = undefined;
     if (d.profile !== "custom") {
-      checkpoint();
+      checkpoint("Enable variable width");
       enableWidths(d);
     }
     freeOwner = null;
@@ -2804,7 +2897,7 @@ function widthInspector(box, p, d) {
     "number",
   ).disabled = !interior;
   function insert(i, value) {
-    checkpoint();
+    checkpoint("Insert width point");
     const a = points[i - 1],
       b = points[i];
     points.splice(i, 0, [(a[0] + b[0]) / 2, value]);
@@ -2826,14 +2919,14 @@ function widthInspector(box, p, d) {
     points.length >= 64 ||
     points[adjacent][0] - points[adjacent - 1][0] < 0.002;
   button(box, "Delete width point", () => {
-    checkpoint();
+    checkpoint("Delete width point");
     points.splice(index, 1);
     widthIndex--;
     updateArt(d);
     refresh();
   }).disabled = !interior;
   button(box, "Reverse stroke", () => {
-    checkpoint();
+    checkpoint("Reverse stroke");
     d.points.reverse();
     d.samples?.reverse();
     d.widthPoints = points.reverse().map(([t, w]) => [1 - t, w]);
@@ -2932,9 +3025,7 @@ function drawWidthHandles(svg, p, d) {
             bind();
             widthOwner = current();
           } else if (moved) {
-            past.push(before);
-            past = past.slice(-100);
-            future = [];
+            recordStep(before, "Edit stroke width");
           }
           refresh();
         };
@@ -3094,7 +3185,7 @@ function warpSettings(box, p, d) {
     );
   if (d.warp)
     button(box, "Reset envelope", () => {
-      checkpoint();
+      checkpoint("Reset envelope");
       const source = clone(d.warp.original);
       for (const k of [
         "fill",
@@ -3253,7 +3344,7 @@ function freeSettings(box, p, v) {
     ],
   ])
     button(box, label, () => {
-      checkpoint();
+      checkpoint(label);
       anchoredTransform(p, v, changes);
       refresh();
     });
@@ -3313,9 +3404,7 @@ function freeHandles(svg, p) {
           items[selected] = original;
           freeOwner = original;
         } else {
-          past.push(before);
-          past = past.slice(-100);
-          future = [];
+          recordStep(before, "Free transform");
         }
         refresh();
       };
@@ -3497,9 +3586,7 @@ function drawPathHandles() {
           bind();
           editingStroke = current();
         } else {
-          past.push(before);
-          past = past.slice(-100);
-          future = [];
+          recordStep(before, "Edit path");
         }
         refresh();
       };
@@ -3553,7 +3640,7 @@ function jointMenu(e, u, part) {
     for (const axis of ["rotation", "X", "Y"]) {
       button(stageMenu, label + " " + axis, () => {
         stageMenu.close();
-        checkpoint();
+        checkpoint(label + " " + axis);
         selected = items.indexOf(p);
         if (axis === "rotation") {
           const prop = joint + "Limits";
@@ -3659,9 +3746,7 @@ function jointControls(svg, element, u) {
           ({ doc, selected, frame, path, contexts } = before);
           bind();
         } else {
-          past.push(before);
-          past = past.slice(-100);
-          future = [];
+          recordStep(before, "Edit joint limits");
         }
         refresh();
       };
@@ -3770,12 +3855,12 @@ function freeBoneArt(at) {
   };
 }
 const boneTargets = [];
-function beginBone(e, joint) {
+function beginBone(e) {
   if (frame !== 1) return note("Draw bones on frame 1.");
   const at = point(e, false);
   // Some browsers deliver the next press to the surface after capture
   // is canceled. Use the same visible handle radius in stage coordinates.
-  joint ??= boneTargets.findLast(({ cx, cy }) => Math.hypot(at.x-cx, at.y-cy) <= 8);
+  const joint = boneTargets.findLast(({ cx, cy }) => Math.hypot(at.x-cx, at.y-cy) <= 8);
   const start = joint ?? at;
   const source = joint ? null : freeBoneArt(start);
   if (!joint && !source)
@@ -3823,7 +3908,7 @@ function finishBone(e) {
         "Shift-drag to branch instead of extending a posed or constrained chain.",
       );
   }
-  checkpoint();
+  checkpoint("Draw bone");
   Object.assign(child, dest.registration);
   let owner;
   if (extend) {
@@ -4012,9 +4097,11 @@ function jointOverlay() {
       boneTargets.push(joint);
       if (part !== "tip") handle.oncontextmenu = (e) => jointMenu(e, u, part);
       handle.onpointerdown = (event) => {
+        // Let the stage own the whole construction gesture, including presses
+        // on an SVG handle. The selection tool still edits the actual joint.
+        if (tool === "bone") return;
         event.stopPropagation();
         stop();
-        if (tool === "bone") return beginBone(event, joint);
         svg.setPointerCapture(event.pointerId);
         const start = point(event),
           before = snapshot();
@@ -4052,9 +4139,7 @@ function jointOverlay() {
             ({ doc, selected, frame, path, contexts } = before);
             bind();
           } else {
-            past.push(before);
-            past = past.slice(-100);
-            future = [];
+            recordStep(before, "Pose armature");
           }
           refresh();
         };
@@ -4109,7 +4194,7 @@ function offset(axis) {
 const textGrip = $("textGrip");
 textGrip.ondblclick = (event) => {
   event.stopPropagation();
-  checkpoint();
+  checkpoint("Toggle automatic text size");
   const d = symbol(current());
   d.extending = !d.extending;
   refresh();
@@ -4144,7 +4229,7 @@ textGrip.onpointerdown = (event) => {
         null;
     if (!size) return;
     if (end.type === "pointerup") {
-      checkpoint();
+      checkpoint("Resize text field");
       Object.assign(d, size, { extending: false });
     }
     refresh();
@@ -4176,7 +4261,7 @@ function canSlice(d) {
 function sliceSettings(box, p, d) {
   if (!canSlice(d)) return;
   button(box, p.scale9 ? "Disable nine-slice" : "Enable nine-slice", () => {
-    checkpoint();
+    checkpoint("Toggle nine-slice scaling");
     if (p.scale9) delete p.scale9;
     else
       p.scale9 = [d.w, d.h, d.w, d.h].map((n) =>
@@ -4242,7 +4327,7 @@ function sliceGuides(p, b) {
         (line.style[side] = (100 * margin(e)) / (scale * length) + "%");
       line.onpointercancel = () => highlight(b);
       line.onpointerup = (e) => {
-        checkpoint();
+        checkpoint("Move nine-slice guide");
         p.scale9[i] = margin(e);
         refresh();
       };
@@ -4343,7 +4428,7 @@ const rulerForm = $("rulerForm"),
   lines = $("rulerLines");
 const preferences = () => doc.rulers ?? guideDefaults;
 function setPreferences(patch) {
-  checkpoint();
+  checkpoint("Change grid and ruler settings");
   doc.rulers = { ...preferences(), ...patch };
   refresh();
 }
@@ -4374,7 +4459,7 @@ rulerForm.onsubmit = (e) => {
 };
 $("clearRulers").onclick = () => {
   $("rulerDialog").close();
-  checkpoint();
+  checkpoint("Clear guides");
   for (const data of path.length === 1 ? Object.values(scene.symbols) : [root])
     delete data.rulerGuides;
   refresh();
@@ -4524,7 +4609,7 @@ plane.onpointerup = (e) => {
     (e.clientX < box.left + 20 || e.clientY < box.top + 20);
   renderGuides();
   if ((remove && !original) || (!remove && value === original?.value)) return;
-  checkpoint();
+  checkpoint("Edit ruler guide");
   root.rulerGuides ??= [];
   if (remove) root.rulerGuides.splice(root.rulerGuides.indexOf(original), 1);
   else if (original) original.value = value;
@@ -4892,7 +4977,7 @@ function field(title, value, change, type = "text") {
   input.value = value;
   label.classList.toggle("wide", type === "text");
   input.onchange = () =>
-    editInspector(change, type === "number" ? Number(input.value) : input.value);
+    editInspector(change, type === "number" ? Number(input.value) : input.value, "Set " + title);
   label.append(input);
   $("properties").append(label);
   return input;
@@ -5162,7 +5247,7 @@ function combineObjects(op, selection) {
   }
   if (!results.size)
     return note("No filled area remains. The original shapes were kept.");
-  checkpoint();
+  checkpoint(op);
   const tree = folderTree();
   const removed = new Set(layers.filter((p) => !results.has(p)));
   for (const p of removed) detachSoundLayer(p);
@@ -5541,7 +5626,7 @@ function primitiveControls(box, d) {
       ),
     );
     button(box, d.independent ? "Lock corners" : "Unlock corners", () => {
-      checkpoint();
+      checkpoint("Toggle corner lock");
       d.independent = !d.independent;
       d.corners = d.independent ? corners : corners.fill(corners[0]);
       store();
@@ -5565,7 +5650,7 @@ function primitiveControls(box, d) {
         "number",
       );
     button(box, d.openPath ? "Close path" : "Open path", () => {
-      checkpoint();
+      checkpoint("Open or close oval");
       d.oval = oval;
       d.openPath = !d.openPath;
       if (d.openPath && !d.outline) d.outline = 1;
@@ -5574,7 +5659,7 @@ function primitiveControls(box, d) {
     });
   }
   button(box, "Reset primitive", () => {
-    checkpoint();
+    checkpoint("Reset primitive");
     if (d.primitiveSize) [d.w, d.h] = d.primitiveSize;
     delete d.primitiveSize;
     delete d.corners;
@@ -5587,7 +5672,7 @@ function primitiveControls(box, d) {
     refresh();
   });
   button(box, "Convert to path", () => {
-    checkpoint();
+    checkpoint("Convert to path");
     if (rect) d.corners ??= Array(4).fill(d.radius ?? 0);
     else d.oval ??= { start: 0, end: 360, inner: 0 };
     updateArt(d);
@@ -5676,7 +5761,7 @@ function options(title, initial, choices, apply) {
   }
   select.setAttribute("aria-label", title);
   select.value = initial;
-  select.onchange = () => editInspector(apply, select.value);
+  select.onchange = () => editInspector(apply, select.value, "Set " + title);
   label.append(select);
   $("properties").append(label);
 }
@@ -5711,7 +5796,7 @@ async function framePicker(grid, p, start) {
         grid,
         text,
         () => {
-          checkpoint();
+          checkpoint("Pick graphic frame");
           p.start = i;
           refresh();
         },
@@ -6041,7 +6126,7 @@ function propertyGraph(box, p, times) {
       p.keys = before;
       if (e.type === "pointerup") {
         if (result !== before) {
-          checkpoint();
+          checkpoint("Move motion key");
           p.keys = result;
         }
         frame = to;
@@ -6071,7 +6156,7 @@ function propertyGraph(box, p, times) {
     if (new Set(target).size !== entries.length)
       return note("Choose a longer tween so the pasted keys stay distinct.");
     const ratio = fit ? (high - low) / (b - a) : 1;
-    checkpoint();
+    checkpoint("Paste property curve");
     for (const t of marks.slice(1, -1)) remove(t);
     for (const [i, k] of entries.entries()) {
       write(
@@ -6143,7 +6228,7 @@ function curveEditor(box, key) {
   paste.disabled = !copiedCurve;
   button(box, "Reverse curve", () => editInspector(write, reverseEase(mode)));
   const apply = button(box, "Apply curve to all", () => {
-    checkpoint();
+    checkpoint("Apply curve to all");
     key.ease = clone(mode);
     delete key.curves;
     property = "all";
@@ -6232,7 +6317,7 @@ function presetLibrary(box, kind, source, validate, apply) {
   };
   const actions = [
     button(panel, "Apply preset", (event) => {
-      if (kind !== "Motion") checkpoint();
+      if (kind !== "Motion") checkpoint("Apply preset");
       apply(clone(library.get(select.value)), event);
       refresh();
     }),
@@ -6439,7 +6524,7 @@ function applyMotion(p, data, event) {
     (layer) => !layer.locked && !layer.hidden,
   );
   if (!targets.length) return note("Select a visible, unlocked layer.");
-  checkpoint();
+  checkpoint("Apply motion");
   for (const target of targets) placeMotion(target, clone(data), event, last);
 }
 function placeMotion(p, data, event, last) {
@@ -6610,7 +6695,7 @@ function filters(box, p) {
   }
   function command(label, fn) {
     return button(box, label, (event) => {
-      checkpoint();
+      checkpoint(label);
       fn(event);
       refresh();
     });
@@ -6971,7 +7056,7 @@ function traceBitmap(p, d, wand) {
         "No visible regions. Select a color or adjust the settings.";
       return;
     }
-    checkpoint();
+    checkpoint("Trace bitmap");
     const parts = [];
     function piece(fields) {
       const id = "trace" + crypto.randomUUID().slice(0, 8);
@@ -7228,14 +7313,14 @@ function breakText(p, d, group) {
     } catch (error) {
       return note(error.message);
     }
-    checkpoint();
+    checkpoint("Convert text to shapes");
     layers.forEach((q, i) => {
       q.symbol = "glyph" + crypto.randomUUID().slice(0, 8);
       scene.symbols[q.symbol] = shapes[i];
       delete q.textRun;
     });
   } else {
-    checkpoint();
+    checkpoint("Split text into characters");
     const run = crypto.randomUUID();
     const letters = boxes.map(({ text, x, y, w, h }, i) => {
       const id = "letter" + crypto.randomUUID().slice(0, 8);
@@ -7277,7 +7362,7 @@ function bitmapTools(box, p, d) {
 
   if (d.bitmap) {
     button(box, "Break apart", () => {
-      checkpoint();
+      checkpoint("Break apart bitmap");
       // Keep the library bitmap and its other placements intact.
       const id = "shape" + crypto.randomUUID().slice(0, 8);
       const shape = {
@@ -7328,14 +7413,14 @@ function bitmapTools(box, p, d) {
     box,
     fill.locked ? "Unlock fill" : "Lock fill",
     () => {
-      checkpoint();
+      checkpoint("Toggle bitmap fill lock");
       fill.locked = !fill.locked;
       refresh();
     },
     fill.locked,
   );
   button(box, "Reset bitmap fill", () => {
-    checkpoint();
+    checkpoint("Reset bitmap fill");
     d.bitmapFill = initialBitmapFill(fill.source);
     refresh();
   });
@@ -7348,14 +7433,14 @@ function showInspector() {
     current() && symbol(current()),
   );
 }
-function editInspector(change, value) {
+function editInspector(change, value, label = "Edit motion curve") {
   if (toolPanels[tool]) {
     change(value);
     if (tool === "pencil" || tool === "brush" || tool === "eraser" || tool === "bucket" || tool === "inkBottle") autosave();
     showInspector();
     return;
   }
-  checkpoint();
+  checkpoint(label);
   change(value);
   refresh();
 }
@@ -7392,7 +7477,7 @@ function trimVideo(box, p, def) {
     def.frames + " frames · Separate audio stays on its timeline.";
   box.append(hint);
   button(box, "Reset video trim", () => {
-    checkpoint();
+    checkpoint("Reset video trim");
     delete p.videoTrim;
     p.start = 1;
     refresh();
@@ -7475,7 +7560,7 @@ function videoMarkers(p, def) {
     list.lastChild.children[1].select();
   };
   $("saveMarkers").onclick = () => run((points) => {
-    checkpoint();
+    checkpoint("Edit video markers");
     p.videoCues = points;
     dialog.close();
     refresh();
@@ -7635,7 +7720,7 @@ function convertStroke(p, d) {
   } catch (error) {
     return note(error.message);
   }
-  checkpoint();
+  checkpoint("Convert stroke to fill");
   const { def, x, y } = result;
   const stroke = offsetCharacter(p, x, y);
   delete stroke.erasures;
@@ -7800,7 +7885,7 @@ function inspect() {
       box,
       p[key] ? on : off,
       () => {
-        checkpoint();
+        checkpoint("Change layer visibility or lock");
         p[key] = !p[key];
         refresh();
       },
@@ -7827,7 +7912,7 @@ function inspect() {
   ]) {
     const index = selected + step;
     button(box, name, () => {
-      checkpoint();
+      checkpoint(name);
       items.splice(selected, 1);
       items.splice(index, 0, p);
       selected = index;
@@ -7845,7 +7930,7 @@ function inspect() {
   sliceSettings(box, p, d);
   if (p.erasures)
     button(box, "Restore erased areas", () => {
-      checkpoint();
+      checkpoint("Restore erased areas");
       delete p.erasures;
       refresh();
     });
@@ -7879,7 +7964,7 @@ function inspect() {
     ).className = "wide";
     if (d.videoSource && d.video.length)
       button(box, "Embed video", () => {
-        checkpoint();
+        checkpoint("Embed video");
         delete d.videoSource;
         refresh();
       }).className = "wide";
@@ -8226,7 +8311,7 @@ function inspect() {
             box,
             label,
             () => {
-              checkpoint();
+              checkpoint(label);
               p[key] = !p[key];
               refresh();
             },
@@ -8323,14 +8408,14 @@ function inspect() {
   field("Pivot X", p.pivotX ?? 0, (n) => (p.pivotX = n), "number");
   field("Pivot Y", p.pivotY ?? 0, (n) => (p.pivotY = n), "number");
   button(box, "Center pivot", () => {
-    checkpoint();
+    checkpoint("Center pivot");
     const b = bounds(p);
     p.pivotX = (d.left ?? 0) + b.w / 2;
     p.pivotY = (d.top ?? 0) + b.h / 2;
     refresh();
   });
   button(box, "Reset pivot", () => {
-    checkpoint();
+    checkpoint("Reset pivot");
     delete p.pivotX;
     delete p.pivotY;
     refresh();
@@ -8344,7 +8429,7 @@ function inspect() {
     refresh();
   });
   button(box, "Paste pose", () => {
-    checkpoint();
+    checkpoint("Paste pose");
     p.keys ??= { 1: pose(p, 1) };
     delete p.track;
     p.keys[frame] = clone(copiedPose);
@@ -8527,7 +8612,7 @@ function inspect() {
     button(box, "Shape key", () => {
       const silhouette = keySilhouette(d);
       if (!silhouette) return note("Choose one closed vector shape.");
-      checkpoint();
+      checkpoint("Key shape");
       p.keys ??= { 1: pose(p, 1) };
       p.keys[frame] = {
         ...v,
@@ -8678,7 +8763,7 @@ function inspect() {
   if (!d.field && !d.button && !d.video && !p.hidden && v.visible)
     button(box, "Edit in place", editInPlace).className = "wide";
   button(box, "Make unique", () => {
-    checkpoint();
+    checkpoint("Make unique");
     p.symbol = duplicateDefinition(p.symbol);
     refresh();
   }).className = "wide";
@@ -8702,7 +8787,7 @@ function inspect() {
     d.children.every((c) => !c.keys && !c.track && !c.mask)
   ) {
     button(box, "Break apart", () => {
-      checkpoint();
+      checkpoint("Break apart symbol");
       const parts = clone(d.children);
       for (const part of parts) {
         const pos = pose(part, 1);
@@ -8716,7 +8801,7 @@ function inspect() {
     }).className = "wide";
   }
   button(box, "Duplicate", () => {
-    checkpoint();
+    checkpoint("Duplicate instance");
     const copy = clone(p);
     delete copy.ik;
     copy.name = "item" + crypto.randomUUID().slice(0, 6);
@@ -8724,7 +8809,7 @@ function inspect() {
     refresh();
   });
   button(box, "Delete", () => {
-    checkpoint();
+    checkpoint("Delete instance");
     for (const layer of items) {
       if (layer.mask === p.name) delete layer.mask;
       if (usesBone(layer, p.name)) {
@@ -8755,7 +8840,7 @@ $("surface").ondblclick = () => {
   else if (!p && contexts[path.length - 1]) navigate(path.slice(0, -1));
 };
 function place(id, save = true, x = 32, y = 32, start = 1, guide = false) {
-  if (save) checkpoint();
+  if (save) checkpoint("Place library item");
   const name = instanceName(scene.symbols[id].title || "Artwork", items);
   items.push({ name, symbol: id, x, y, ...scene.symbols[id].registration,
     ...(guide ? { guide: true, locked: true } : {}),
@@ -8918,7 +9003,7 @@ function transformFrames() {
     const dx = read("dx"), dy = read("dy"), angle = read("angle");
     const sx = read("sx") / 100, sy = read("sy") / 100;
     const opacity = read("opacity") / 100;
-    checkpoint();
+    checkpoint("Transform frames");
     for (const p of targets) {
       const keys = captureFrames(p, first, last);
       for (const v of Object.values(keys)) {
@@ -8954,7 +9039,7 @@ function frameOperation(op) {
     const end = frame + length - 1;
     if (p?.locked || end > (root.stateButton ? 4 : 2000))
       return note("Choose an unlocked destination with enough frames.");
-    checkpoint();
+    checkpoint("Paste frames");
     root.frames = Math.max(root.frames, end);
     for (const { layer, keys } of tracks)
       pasteLayer(tracks.length === 1 ? p : null, layer, end, keys);
@@ -8990,7 +9075,7 @@ function frameOperation(op) {
       })
     )
       return note("Select the full keyed span of each motion guide.");
-    checkpoint();
+    checkpoint("Reverse frames");
     for (const layer of layers) {
       if (layer.motionPath) {
         // The first key controls guide timing across the entire span.
@@ -9022,7 +9107,7 @@ function frameOperation(op) {
     };
     note("Copied " + (b - a + 1) + " frames.");
     if (op === "copy") return;
-    checkpoint();
+    checkpoint("Cut frames");
     for (const layer of layers)
       replaceFrames(layer, a, b, { 0: { visible: false } });
   }
@@ -9042,7 +9127,7 @@ function motionCommand(command) {
   if (command === "join") {
     const boundaries = keySelection.filter((n) => p.keys?.[n]?.split);
     if (!boundaries.length) return note("Select a motion boundary to join.");
-    checkpoint();
+    checkpoint("Join motion");
     for (const n of boundaries) {
       delete p.keys[n].split;
       p.keys[n].channels = channels.slice();
@@ -9066,7 +9151,7 @@ function motionCommand(command) {
     $("keyChannel").value = property === "all" ? "x" : property;
     return $("propertyDialog").showModal();
   }
-  checkpoint();
+  checkpoint("Split motion");
   const key = pose(p, frame);
   delete key.channels;
   p.keys[frame] = { ...key, tween: true, split: true };
@@ -9076,7 +9161,7 @@ $("addPropertyKey").onclick = () => {
   const p = current();
   property = $("keyChannel").value;
   $("propertyDialog").close();
-  checkpoint();
+  checkpoint("Insert property key");
   const key = (p.keys[frame] ??= {
     ...pose(p, frame),
     channels: [],
@@ -9219,7 +9304,7 @@ function keyControls(row, p, i) {
             layer: clone(items[index]),
             keys: captureFrames(items[index], a, b),
           }));
-          checkpoint();
+          checkpoint("Transfer frames");
           if (!copy)
             for (const index of sources)
               replaceFrames(items[index], a, b, { 0: { visible: false } });
@@ -9245,7 +9330,7 @@ function keyControls(row, p, i) {
           );
           return;
         }
-        checkpoint();
+        checkpoint("Retime keyframes");
         for (const n of chosen) next[n + offset] = clone(source[n]);
         if (!next[1]) next[1] = { visible: false };
         p.keys = next;
@@ -9261,7 +9346,7 @@ function keyControls(row, p, i) {
 let guideSource;
 $("guideCommand").onclick = () => {
   $("layerMenu").close();
-  checkpoint();
+  checkpoint("Toggle guide layer");
   guideSource.guide = !guideSource.guide;
   refresh();
 };
@@ -9283,7 +9368,7 @@ function layerSwitches(head, layers, name, all = false) {
     input.setAttribute("aria-label", input.title);
     input.onclick = (event) => {
       stop();
-      checkpoint();
+      checkpoint(label);
       if (!all && event.altKey) {
         const inside = new Set(layers);
         const reset = items.every((p) => !!p[property] === !inside.has(p));
@@ -9320,7 +9405,7 @@ function layerSwitches(head, layers, name, all = false) {
           for (const row of rows) row.classList.remove("layerRange");
           if (event.type === "pointercancel" || end === index) return;
           stop();
-          checkpoint();
+          checkpoint(label);
           const value = !input.checked;
           for (const n of interval(index, end))
             for (const p of leaves(rows[n].layerNode)) p[property] = value;
@@ -9498,7 +9583,7 @@ function layerCommand(op) {
       return note("Copied " + branches.map((b) => b.value.name).join(", "));
   }
   if (op === "Delete" || op === "Cut") {
-    checkpoint();
+    checkpoint(op + " layers");
     detachBranches(branches);
     const removed = new Set(branches.flatMap(leaves).map((p) => p.name));
     for (const p of items) {
@@ -9521,7 +9606,7 @@ function layerCommand(op) {
     return note("Cannot paste missing or recursive symbols.");
   if (root.stateButton && source.frames > 4)
     return note("Button timelines have four states.");
-  checkpoint();
+  checkpoint(op + " layers");
   const used = new Set(items.map((p) => p.name));
   const names = new Map();
   function identify(branch) {
@@ -9614,7 +9699,7 @@ function saveTree(tree) {
   refresh();
 }
 function insertFolder(parent, index) {
-  checkpoint();
+  checkpoint("Insert folder");
   parent.children.splice(index, 0, {
     value: { name: "Folder", id: crypto.randomUUID() },
     children: [],
@@ -9641,14 +9726,14 @@ $("insideFolder").onclick = () => {
 $("renameFolder").onclick = () => {
   const name = $("folderName").value.trim();
   if (!name) return;
-  checkpoint();
+  checkpoint("Rename folder");
   folderSelection.node.value.name = name;
   $("folderMenu").close();
   refresh();
 };
 $("ungroupFolder").onclick = () => {
   const { tree, node } = folderSelection;
-  checkpoint();
+  checkpoint("Ungroup folder");
   const siblings = node.parent.children;
   siblings.splice(siblings.indexOf(node), 1, ...node.children);
   $("folderMenu").close();
@@ -9777,7 +9862,7 @@ function folderRows(rows) {
       for (let cursor = parent; cursor; cursor = cursor.parent)
         if (dragLayer.includes(cursor))
           return note("A folder cannot contain itself.");
-      checkpoint();
+      checkpoint("Reorder layers");
       detachBranches(dragLayer);
       if (parent === node) {
         node.children.push(...dragLayer);
@@ -9956,7 +10041,7 @@ $("libraryEdit").onclick = () => {
 };
 $("libraryDuplicate").onclick = () => {
   $("libraryMenu").close();
-  checkpoint();
+  checkpoint("Duplicate library item");
   duplicateDefinition(librarySource);
   refresh();
 };
@@ -10076,7 +10161,7 @@ $("assetSave").onclick = () => {
     $("assetMessage").textContent = "Use a unique name without slashes in this folder.";
     return;
   }
-  checkpoint();
+  checkpoint("Edit asset name and folder");
   scene.symbols[id].title = title;
   scene.symbols[id].libraryPath = folder;
   refresh();
@@ -10084,7 +10169,7 @@ $("assetSave").onclick = () => {
   organizeAssets(id);
 };
 $("assetSmooth").onchange = () => {
-  checkpoint();
+  checkpoint("Toggle bitmap smoothing");
   scene.symbols[assetList.value].smoothing = $("assetSmooth").checked;
   refresh();
   sampleAsset();
@@ -10102,7 +10187,7 @@ $("assetFile").onchange = async (event) => {
       image.close();
       return;
     }
-    checkpoint();
+    checkpoint("Replace image");
     images.set(bitmap, image);
     target.bitmap = bitmap;
     refresh();
@@ -10112,14 +10197,14 @@ $("assetFile").onchange = async (event) => {
   }
 };
 $("assetRemove").onclick = () => {
-  checkpoint();
+  checkpoint("Remove unused asset");
   delete scene.symbols[assetList.value];
   refresh();
   organizeAssets("");
 };
 $("assetReplace").onclick = () => {
   const id = assetList.value;
-  checkpoint();
+  checkpoint("Swap library asset");
   for (const p of assetRefs(id)) p.symbol = $("assetSwap").value;
   refresh();
   organizeAssets(id);
@@ -10137,6 +10222,247 @@ function filterLibrary() {
     : "Import an image or create your first symbol.";
 }
 $("search").oninput = filterLibrary;
+// Search editable definitions once, even if several placements use the
+// same symbol. Follow references by id rather than recursing into scripts,
+// serialized media, import metadata or generated geometry.
+function findSymbols() {
+  const ids = new Set(
+    $("findWhere").value === "tree"
+      ? [path.at(-1)]
+      : Object.keys(scene.symbols),
+  );
+  for (const id of ids)
+    for (const child of scene.symbols[id].children ?? [])
+      if (Object.hasOwn(scene.symbols, child.symbol)) ids.add(child.symbol);
+  return ids;
+}
+function findFields() {
+  const kind = $("findKind").value;
+  const rows = [];
+  let skipped = 0;
+  function add(label, from, to, apply) {
+    rows.push({
+      title: owner + " · " + label + " · " + from + " → " + to,
+      changed: from !== to,
+      apply,
+    });
+  }
+  const query = $("matchText").value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = "[\\p{L}\\p{M}\\p{N}_]";
+  const pattern = new RegExp(
+    $("findWord").checked
+      ? "(?<!" + word + ")" + query + "(?!" + word + ")"
+      : query,
+    $("findCase").checked ? "gu" : "giu",
+  );
+  function textField(target, key, label) {
+    const value = target[key];
+    if (!query || typeof value !== "string") return;
+    let match = false;
+    const next = value.replace(pattern, () => {
+      match = true;
+      return $("newText").value;
+    });
+    if (!match) return;
+    // An empty caption would change the type of the control.
+    if (key === "button" && !next) {
+      skipped++;
+      return;
+    }
+    add(label, value, next, () => (target[key] = next));
+  }
+  const color = $("matchColor").value;
+  const replacement = $("newColor").value;
+  function rgb(value) {
+    if (/^#[\da-f]{3,4}$/i.test(value))
+      return value.replace(/[\da-f]/gi, (c) => c + c);
+    return value;
+  }
+  function paint(target, key, label, mirrors = []) {
+    const value = target[key];
+    if (!value) return;
+    if (!/^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(rgb(value))) {
+      skipped++;
+      return;
+    }
+    if (rgb(value).slice(0, 7).toLowerCase() !== color) return;
+    add(label, color, replacement, () => {
+      for (const [obj, k] of [[target, key], ...mirrors]) {
+        const current = rgb(obj[k]);
+        if (current && current.slice(0, 7).toLowerCase() === color)
+          obj[k] = replacement + current.slice(7);
+      }
+    });
+  }
+  function colors(d) {
+    const art = d.art ?? [];
+    const mirrors = [];
+    if (
+      art.some(
+        ([type]) =>
+          ![
+            "stroke",
+            "rect",
+            "ellipse",
+            "circle",
+            "vector",
+            "paint",
+            "text",
+          ].includes(type),
+      )
+    ) {
+      skipped++;
+      return;
+    }
+    for (const [index, op] of art.entries()) {
+      const [type] = op;
+      const name = "Art " + (index + 1);
+      if (type === "vector" && op[7]) {
+        for (const stop of op[7].stops) paint(stop, 1, name + " gradient");
+        continue;
+      }
+      const slot = type === "circle" ? 4 : 5;
+      if (d.combined) {
+        const face = d.combined[index];
+        const links = [[op, slot]];
+        if (!index) links.push([d, "fill"]);
+        paint(face, "fill", name + " fill", links);
+        paint(face, "ink", name + " stroke", [[op, 7]]);
+      } else {
+        if (
+          art.length === 1 &&
+          d.fill &&
+          rgb(op[slot])?.slice(0, 7).toLowerCase() ===
+            rgb(d.fill).slice(0, 7).toLowerCase()
+        )
+          mirrors.push([op, slot]);
+        else paint(op, slot, name);
+        if (type === "paint") paint(op, 7, name + " stroke");
+      }
+    }
+    if (d.gradientStops) {
+      for (const [i, stop] of d.gradientStops.entries()) {
+        const links = [];
+        if (!i) links.push([d, "fill"], ...mirrors);
+        if (i === d.gradientStops.length - 1) links.push([d, "endColor"]);
+        paint(stop, "color", "Gradient stop " + (i + 1), links);
+      }
+    } else if (!d.combined) {
+      paint(d, "fill", "Fill", mirrors);
+      paint(d, "endColor", "End color");
+    }
+    for (const field of ["lineColor", "over", "down", "ink"])
+      paint(d, field, field);
+    for (const p of d.children ?? []) {
+      for (const [at, key] of Object.entries(p.keys ?? {})) {
+        if (!key.shape) continue;
+        const name = p.name + " · Frame " + at;
+        paint(key.shape, "fill", name + " fill");
+        if (key.shape.style) {
+          paint(key.shape.style, "endColor", name + " end color");
+          paint(key.shape.style, "lineColor", name + " stroke");
+        }
+      }
+    }
+  }
+  let owner;
+  for (const id of findSymbols()) {
+    const d = scene.symbols[id];
+    owner = d.title ?? id;
+    if (kind === "color") {
+      colors(d);
+      continue;
+    }
+    if (kind === "text") {
+      if (d.field || d.canvasText) textField(d, "text", "Text");
+      textField(d, "button", "Caption");
+      for (const op of d.art ?? [])
+        if (op[0] === "text") textField(op, 4, "Static text");
+    } else if (d.field || d.canvasText || d.button) {
+      const font = d.font ?? "system-ui",
+        next = $("newFont").value;
+      if (font === $("matchFont").value)
+        add("Typeface", font, next, () => (d.font = next));
+    }
+  }
+  return { rows, skipped };
+}
+function showMatches() {
+  const { rows, skipped } = findFields();
+  const list = $("findResults");
+  list.replaceChildren();
+  for (const row of rows) {
+    const item = new Option(row.title);
+    item.title = row.title;
+    list.add(item);
+  }
+  list.selectedIndex = 0;
+  $("findCount").textContent =
+    rows.length +
+    " matching fields · " +
+    skipped +
+    " unsupported values skipped";
+  $("findNext").disabled = rows.length < 2;
+  $("replaceOne").disabled = !rows[0]?.changed;
+  $("replaceAll").disabled = !rows.some((row) => row.changed);
+}
+$("findForm").oninput = (e) => {
+  if (e.target === $("findResults")) {
+    $("replaceOne").disabled =
+      !findFields().rows[e.target.selectedIndex].changed;
+    return;
+  }
+  const kind = $("findKind").value;
+  $("findText").hidden = kind !== "text";
+  $("findFont").hidden = kind !== "font";
+  $("findColor").hidden = kind !== "color";
+  showMatches();
+};
+$("findNext").onclick = () => {
+  const list = $("findResults");
+  list.selectedIndex = (list.selectedIndex + 1) % list.length;
+  list.dispatchEvent(new Event("input", { bubbles: true }));
+};
+function replaceMatches(all) {
+  const index = $("findResults").selectedIndex;
+  const selected = findFields().rows.filter(
+    (row, i) => row.changed && (all || i === index),
+  );
+  checkpoint();
+  for (const row of selected) row.apply();
+  $("findDialog").close();
+  refresh();
+  note("Replaced " + selected.length + " fields.");
+  if ($("findKind").value === "font" && typefaces.has($("newFont").value))
+    Promise.allSettled(
+      Object.values(scene.symbols)
+        .filter((d) => d.font === $("newFont").value)
+        .map(loadTypeface),
+    ).then(refresh);
+}
+$("replaceOne").onclick = () => replaceMatches(false);
+$("replaceAll").onclick = () => replaceMatches(true);
+$("findReplace").onclick = () => {
+  stop();
+  const fonts = new Set([
+    "system-ui",
+    "serif",
+    "sans-serif",
+    "monospace",
+    ...typefaces,
+  ]);
+  $("newFont").replaceChildren(
+    ...Array.from(fonts, (font) => new Option(font)),
+  );
+  for (const d of Object.values(scene.symbols)) if (d.font) fonts.add(d.font);
+  $("matchFont").replaceChildren(
+    ...Array.from(fonts, (font) => new Option(font)),
+  );
+  $("findForm").reset();
+  $("findKind").dispatchEvent(new Event("input", { bubbles: true }));
+  $("findDialog").showModal();
+};
+
 // Follow the same midpoint quadratic segments as the pencil artwork.
 function guideTable(guide, def, at = 1) {
   const m = placementMatrix(pose(guide, at), guide);
@@ -10270,8 +10596,7 @@ function refresh() {
   const soundCue = cueAt(frame, "");
   $("cue").value = soundCue?.id ? "custom" : (soundCue ?? 0);
   $("cue").disabled = !!root.stateButton && frame === 4;
-  $("undo").disabled = !past.length;
-  $("redo").disabled = !future.length;
+  updateHistory();
   $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
   $("frame").max = root.frames;
   $("frame").value = frame;
@@ -10353,7 +10678,7 @@ $("frame").onchange = (e) => {
   refreshPlayhead();
 };
 $("label").onchange = (e) => {
-  checkpoint();
+  checkpoint("Set frame label");
   for (const name in root.labels)
     if (root.labels[name] === frame) delete root.labels[name];
   if (e.target.value) root.labels[e.target.value] = frame;
@@ -10715,13 +11040,13 @@ function finishSound() {
 }
 $("splitSound").onclick = () => {
   const { cue, begin, cut, end } = streamCut();
-  checkpoint();
+  checkpoint("Split sound");
   cue.segment = [begin, cut];
   writeCue(frame, soundLayer(), { ...clone(cue), segment: [cut, end] });
   finishSound();
 };
 $("removeSound").onclick = () => {
-  checkpoint();
+  checkpoint("Remove sound");
   writeCue(frame, soundLayer());
   finishSound();
 };
@@ -10733,7 +11058,7 @@ $("moveSound").onclick = () => {
       "Choose an empty sound frame from 1 to " + last + ".";
     return;
   }
-  checkpoint();
+  checkpoint("Move sound");
   writeCue(to, soundLayer(), cueAt(frame, soundLayer()));
   writeCue(frame, soundLayer());
   frame = to;
@@ -10764,7 +11089,7 @@ function putSound(asset, id, target) {
     );
   if (existing && !target) return note("This sound is already in the Library.");
   const key = existing ?? crypto.randomUUID();
-  checkpoint();
+  checkpoint("Import sound");
   scene.sounds ??= {};
   scene.sounds[key] ??= asset;
   if (target) {
@@ -10837,7 +11162,7 @@ function replaceLibrarySound(id, asset) {
     if (length <= 0 || (cue.segment && cue.segment[1] > length))
       throw Error("Replacement is too short for an existing trim or split.");
   }
-  checkpoint();
+  checkpoint("Replace sound");
   scene.sounds[id] = asset;
   for (const cue of uses)
     if (cue.end > asset.duration) cue.end = asset.duration;
@@ -11098,7 +11423,7 @@ $("assignSound").onclick = () => {
   }
   if (!root.stateButton && (cue.mode === "stream" || cue.mode === "event"))
     rememberedSync = cue.mode;
-  checkpoint();
+  checkpoint("Assign sound");
   root.frames = last;
   scene.sounds ??= {};
   scene.sounds[id] = asset;
@@ -11109,7 +11434,7 @@ $("assignSound").onclick = () => {
   refresh();
 };
 $("cue").onchange = (e) => {
-  checkpoint();
+  checkpoint("Set sound cue");
   writeCue(frame, "", +e.target.value);
   note("Sound plays after the first click in Test Movie or the published app.");
   refresh();
@@ -11124,7 +11449,7 @@ function shiftAfter(data) {
 function removeFrame() {
   if (root.stateButton) return;
   if (root.frames === 1) return;
-  checkpoint();
+  checkpoint("Remove frame");
   function remove(data) {
     delete data[frame];
     for (const n of Object.keys(data))
@@ -11177,7 +11502,7 @@ $("cutFrame").onclick = removeFrame;
 function clearKey() {
   const p = current();
   if (!p?.keys?.[frame] || p.locked) return;
-  checkpoint();
+  checkpoint("Clear keyframe");
   delete p.keys[frame];
   if (!Object.keys(p.keys).length) delete p.keys;
   refresh();
@@ -11300,7 +11625,7 @@ $("symbolForm").onsubmit = (event) => {
   event.preventDefault();
   if ($("registration").hidden) {
     $("symbolDialog").close();
-    checkpoint();
+    checkpoint("Create symbol");
     const id = "symbol" + crypto.randomUUID().slice(0, 8);
     const stateButton = $("clipType").value === "button";
     scene.symbols[id] = {
@@ -11335,7 +11660,7 @@ $("symbolForm").onsubmit = (event) => {
     }
   }
   $("symbolDialog").close();
-  checkpoint();
+  checkpoint("Convert to symbol");
   if (layers.length > 1) return groupLayers(layers);
   const p = current(),
     d = symbol(p),
@@ -11413,7 +11738,7 @@ function insert(mode) {
     openSymbolDialog(false);
     return;
   }
-  checkpoint();
+  checkpoint({ extend: "Insert frame", key: "Insert keyframe", empty: "Insert blank keyframe", tween: "Create tween" }[mode]);
   if (mode === "extend") {
     root.frames++;
     for (const p of items) {
@@ -11463,6 +11788,10 @@ document.onkeydown = (e) => {
     e.target.matches("input,textarea")
   )
     return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+    e.preventDefault();
+    return $("findReplace").click();
+  }
   if (guideDrag && e.key === "Escape") return renderGuides();
   if ((e.ctrlKey || e.metaKey) && e.key === "'") {
     e.preventDefault();
@@ -11509,7 +11838,7 @@ document.onkeydown = (e) => {
     else insert(mode);
   }
 };
-let previewAudio, previewMuted = false;
+let previewAudio, previewMuted = false, realTimePreview = false;
 async function previewButtons() {
   stop();
   const copy = canvasScene(true);
@@ -11547,6 +11876,11 @@ async function previewButtons() {
 function controlPlayback(command) {
   if (command === "buttons") return previewButtons();
   if (command === "once") return playTimeline(true);
+  if (command === "clock") {
+    stop();
+    realTimePreview = !realTimePreview;
+    return;
+  }
   if (command === "scrub") {
     scrubEnabled = !scrubEnabled;
     stopScrubbing();
@@ -11579,6 +11913,7 @@ $("play").oncontextmenu = (event) => {
     back: "Step backward · ,",
     forward: "Step forward · .",
     last: "Go to end · End",
+    clock: realTimePreview ? "Show every frame" : "Keep real time",
     scrub: scrubEnabled ? "Disable sound scrubbing" : "Enable sound scrubbing",
     mute: previewMuted ? "Unmute preview" : "Mute preview",
   })) button(transportMenu, label, () => {
@@ -11637,9 +11972,10 @@ $("loopFrames").onclick = () => {
   setPlaybackRange(playbackRange ? null : limits);
   paint();
 };
-function nextPlaybackFrame() {
+function nextPlaybackFrame(steps) {
   const [a, b] = playbackRange ?? [1, root.frames];
-  return frame < a || frame >= b ? a : frame + 1;
+  const offset = frame < a || frame > b ? -1 : frame - a;
+  return a + (offset + steps) % (b - a + 1);
 }
 function stop() {
   stopScrubbing();
@@ -11663,13 +11999,24 @@ function playTimeline(once) {
   }
   $("play").textContent = "Ⅱ Pause";
   startPreviewAudio();
+  const origin = performance.now();
+  let elapsed = 0;
   timer = setInterval(() => {
-    if (once && frame >= last) {
+    // Preserve the fractional part of the frame period. A blocked main
+    // thread can skip paints without pushing later sound cues off time.
+    const tick = realTimePreview
+      ? Math.floor((performance.now() - origin) * scene.fps / 1000)
+      : elapsed + 1;
+    if (tick <= elapsed) return;
+    const steps = tick - elapsed;
+    elapsed = tick;
+    if (once && frame + steps > last) {
+      frame = last;
       stop();
       refreshPlayhead();
       return;
     }
-    frame = nextPlaybackFrame();
+    frame = nextPlaybackFrame(steps);
     syncPreviewAudio();
     $("frame").value = frame;
     paint();
@@ -11677,7 +12024,7 @@ function playTimeline(once) {
       row.querySelector(":scope > button.active")?.classList.remove("active");
       row.children[frame]?.classList.add("active");
     });
-  }, 1000 / scene.fps);
+  }, realTimePreview ? 500 / scene.fps : 1000 / scene.fps);
 }
 function point(e, snap = true) {
   const rect = $("surface").getBoundingClientRect(),
@@ -11906,7 +12253,7 @@ function colorDialog() {
   $("swatchForm").onsubmit=e=>{
     e.preventDefault();
     const fill=get("fill"), line=get("line");
-    checkpoint();
+    checkpoint("Edit swatches");
     doc.swatches=palette;
     doc.paintDefaults={
       fill:fill.color, fillOpacity:fill.opacity, lineColor:line.color,
@@ -12144,7 +12491,7 @@ function usePaintTool({ x, y }) {
     const line = tool !== "bucket" && hasArtwork(p, "lines", local.x, local.y);
     if (!line && !gap && !hasArtwork(p, "fills", local.x, local.y)) continue;
     if (tool === "eyedropper") return samplePaint(d, m, line);
-    checkpoint();
+    checkpoint("Apply paint");
     selected = i;
     let target = d;
     if (gap && d.points) {
@@ -12320,7 +12667,7 @@ function finishErasure({ brush: { mode }, polys, x, y }) {
     if (mode === "inside" || mode === "faucet") break;
   }
   if (!changes.length) return note("No editable artwork under the eraser.");
-  checkpoint();
+  checkpoint("Erase artwork");
   for (const { p, cut } of changes) (p.erasures ??= []).push(cut);
   refresh();
 }
@@ -12517,7 +12864,7 @@ function finishBrush() {
       index = target + 1;
     }
   }
-  checkpoint();
+  checkpoint("Brush stroke");
   const p = { name: "brush" + crypto.randomUUID().slice(0, 6) };
   paintShape(p, polys, $("paint").value);
   const d = symbol(p);
@@ -12625,6 +12972,31 @@ $("alignObjects").onclick=()=>{
   if (!layers.length) return note("Select visible unlocked layers to align.");
   $("alignStage").checked=layers.length===1;
   $("alignMessage").textContent="";
+  $("sequenceDrawings").onclick = () => {
+    const duration = $("holdDrawing").valueAsNumber;
+    const message = $("alignMessage");
+    if (layers.length < 2 || root.stateButton ||
+        layers.some(p => p.keys || p.track || p.ik || p.guide || p.mask ||
+          items.some(q => q.mask === p.name || usesBone(q, p.name)))) {
+      message.textContent = "Choose at least two unkeyed drawings without masks, guides or bones.";
+      return;
+    }
+    const last = frame + duration * layers.length - 1;
+    if (!Number.isInteger(duration) || duration < 1 || last > 2000) {
+      message.textContent = "Use whole frames and end by frame 2,000.";
+      return;
+    }
+    checkpoint("Distribute to frames");
+    const order = layers.slice();
+    if (!!root.frontFirst !== $("reverseDrawings").checked) order.reverse();
+    root.frames = Math.max(root.frames, last);
+    for (const [i, p] of order.entries()) {
+      const start = frame + i * duration;
+      p.show = [start, start + duration - 1];
+    }
+    $("alignDialog").close();
+    redrawSelection([order[0]]);
+  };
   $("alignApply").onclick=()=>{
     const [axis,mode]=$("alignChoice").value.split("-");
     const extent=axis==="x"?"w":"h";
@@ -12639,7 +13011,7 @@ $("alignObjects").onclick=()=>{
     const total=entries.reduce((sum,entry)=>sum+entry.b[extent],0);
     const gap=(bounds[extent]-total)/Math.max(1,entries.length-1);
     let cursor=bounds[axis];
-    checkpoint();
+    checkpoint("Align or distribute");
     for (const {p,v,b} of entries) {
       const size=b[extent];
       const destination=mode==="space"?cursor:bounds[axis]+Number(mode)*(bounds[extent]-size);
@@ -12807,7 +13179,7 @@ function pathCommands(box, d) {
         samples: d.samples,
         editing: true,
       });
-      checkpoint();
+      checkpoint(command);
       d.points = path.map(([x, y]) => [x / d.w, y / d.h]);
       if (d.samples) d.samples = path.map((pt) => pt.slice(2));
       d.pencilMode ??= "ink";
@@ -13233,7 +13605,7 @@ $("surface").onpointerup = (e) => {
   if (pen) return penUp();
   if (!drag) return;
   if (drag.brush) return finishBrush();
-  checkpoint();
+  checkpoint(tool === "select" ? "Move artwork" : "Draw " + tool);
   if (tool === "select") {
     const { x, y } = point(e);
     if (drag.moving) {
@@ -13464,7 +13836,7 @@ function insertDraftItems() {
   items.push(...draft.additions);
 }
 $("aiApply").onclick = () => {
-  checkpoint();
+  checkpoint("Apply assistant changes");
   insertDraftItems();
   actions[frame] = draft.code;
   $("aiApply").disabled = true;
@@ -13538,7 +13910,7 @@ for (const type of ["Class", "Interface"])
     $("sourceBody").focus();
   };
 $("saveSources").onclick = () => {
-  checkpoint();
+  checkpoint("Edit project sources");
   doc.sources = Object.fromEntries(sourceDraft);
   $("sourceFiles").close();
   refresh();
@@ -13698,7 +14070,7 @@ $("debugMovie").onclick = () => {
   compile(false, { file, lines: [...breakpoints] });
 };
 $("apply").onclick = () => {
-  checkpoint();
+  checkpoint("Apply ActionScript");
   if ($("mainSource").disabled) insertDraftItems();
   if (mainSource) doc.main = $("script").value;
   else if ($("script").value.trim()) actions[frame] = $("script").value;
@@ -13945,7 +14317,7 @@ $("videoFile").onchange = async (e) => {
     const frames = video.length;
     if (target !== root || before !== JSON.stringify(doc))
       throw Error("The timeline changed during import. Try again.");
-    checkpoint();
+    checkpoint("Import video");
     for (const [key, image] of cache) images.set(key, image);
     if (sound) {
       const key = crypto.randomUUID();
@@ -14062,7 +14434,7 @@ function sequenceDialog(files) {
         throw Error("Timeline changed during import. Reopen the sequence.");
       const factor = scale ? Math.min(scene.width / width,scene.height / height) : 1;
       const children = [];
-      checkpoint();
+      checkpoint("Import image sequence");
       for (const [i,{bitmap,image,file,number}] of pending.entries()) {
         const id = "image" + crypto.randomUUID().slice(0,8);
         images.set(bitmap,image);
@@ -14206,7 +14578,7 @@ function psdDialog(file, psd, reader) {
       const id = "psd"+crypto.randomUUID().slice(0,10);
       const frames = layout==="frames" ? children.length : 1;
       defs[id] = { title:file.name, w:psd.width, h:psd.height, frontFirst:true, children, frames };
-      checkpoint();
+      checkpoint("Import Photoshop layers");
       Object.assign(scene.symbols,defs);
       for (const [key,value] of cache) images.set(key,value);
       const p = { name:instanceName(file.name,items), symbol:id, sync:"once" };
@@ -14224,6 +14596,27 @@ function psdDialog(file, psd, reader) {
   };
   dialog.showModal();
 }
+$("importSvg").onclick = () => $("svgFile").click();
+$("svgFile").onchange = async (e) => {
+  const file = e.target.files[0], owner = root;
+  e.target.value = "";
+  try {
+    if (file.size > 2 * 1024 * 1024) throw Error("Choose an SVG under 2 MiB.");
+    const { readSvg } = await import("./svg-import.js");
+    const { id, defs, count, warnings } = readSvg(await file.text(), file.name);
+    if (owner !== root) throw Error("Document changed. Reopen the SVG file.");
+    checkpoint();
+    Object.assign(scene.symbols, defs);
+    const p = { name: instanceName(file.name, items), symbol: id };
+    if (frame > 1) p.show = [frame, root.frames];
+    selected = items.push(p) - 1;
+    refresh();
+    note("Imported SVG · " + count + " layers" +
+      (warnings.length ? " · " + warnings.join("; ") : ""));
+  } catch (error) {
+    note("SVG import failed. " + error.message);
+  }
+};
 $("importPsd").onclick = () => $("psdFile").click();
 $("psdFile").onchange = async (e) => {
   const file=e.target.files[0];
@@ -14255,7 +14648,7 @@ $("imageFile").onchange = async (e) => {
       (scene.width * 0.8) / image.width,
       (scene.height * 0.8) / image.height,
     );
-    checkpoint();
+    checkpoint("Import image");
     images.set(bitmap, image);
     scene.symbols[id] = {
       kind: "bitmap",
@@ -14289,7 +14682,7 @@ $("kitForm").onsubmit = async (e) => {
   try {
     const { kit, warnings } = readKit(JSON.parse(await selectedFile.text()));
     if (!$("kitDialog").open || selectedFile !== $("kitFile").files[0]) return;
-    checkpoint();
+    checkpoint("Import Figma kit");
     $("linkedKit").checked = $("asClip").checked;
     $("kitDialog").close();
     doc.kit = [...(doc.kit ?? []), ...kit];
@@ -14320,7 +14713,7 @@ function placeComponent(component) {
       return note("A symbol cannot contain itself.");
     return place(component.link, true, inset, inset);
   }
-  checkpoint();
+  checkpoint("Place component");
   const children = [];
   const target = linked ? {} : root;
   target.frontFirst = true;
