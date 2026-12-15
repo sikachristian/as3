@@ -37,12 +37,15 @@ export async function soundEditor(page) {
   await page.fill("#sound-start", "0.1");
   await page.fill("#sound-end", "0.6");
   await page.fill("#sound-volume", "0.3");
+  await page.selectOption("#sound-mode", "stream");
   await page.fill("#sound-plays", "3");
   await page.click("#assignSound");
   assert.equal(await page.inputValue("#cue"), "custom");
   await page.click("#audio");
   await page.dispatchEvent("#sounds", "change");
   assert.equal(await page.inputValue("#sound-plays"), "3");
+  assert.equal(await page.inputValue("#sound-mode"), "stream");
+  await page.selectOption("#sound-mode", "event");
   await page.click("#assignSound");
   await page.fill("#frame", "26");
   await page.press("#frame", "Tab");
@@ -51,6 +54,94 @@ export async function soundEditor(page) {
   await page.click("#assignSound");
 }
 export async function soundPlayer(page) {
+  const stream = await page.evaluate(async (bytes) => {
+    const { createPlayer } = await import("./player.js");
+    const log = [];
+    const proto = AudioBufferSourceNode.prototype;
+    const start = proto.start,
+      stop = proto.stop;
+    proto.start = function (now, offset, duration) {
+      log.push([+offset.toFixed(3), +duration.toFixed(3)]);
+      start.call(this, now, offset, duration);
+    };
+    proto.stop = function () {
+      log.push("stop");
+      stop.call(this);
+    };
+    const cue = {
+      id: "wav",
+      mode: "stream",
+      start: 0.1,
+      end: 0.6,
+      volume: 0.1,
+      plays: 3,
+    };
+    const scene = {
+      version: 1,
+      width: 100,
+      height: 100,
+      fps: 10,
+      root: "app",
+      sounds: { wav: { bytes } },
+      symbols: {
+        app: {
+          frames: 30,
+          cues: { 2: cue, 12: { ...cue, mode: "stop" }, 14: cue },
+        },
+      },
+    };
+    const container = document.createElement("div");
+    document.body.append(container);
+    const p = await createPlayer({
+      container,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+      autoplay: true,
+    });
+    try {
+      container.querySelector("canvas").click();
+      p.redraw();
+      const go = (f) => {
+        p.root.gotoAndPlay(f);
+        p.redraw();
+      };
+      go(2);
+      p.redraw();
+      go(8);
+      p.root.stop();
+      p.redraw();
+      p.root.play();
+      p.redraw();
+      go(5);
+      go(12);
+      go(14);
+      go(30);
+      go(2);
+      p.pause();
+      p.resume();
+      p.root.gotoAndStop(2);
+      p.redraw();
+      return log;
+    } finally {
+      p.destroy();
+      container.remove();
+      proto.start = start;
+      proto.stop = stop;
+    }
+  }, wave().toString("base64"));
+  assert.deepEqual(stream, [
+    [0.1, 1],
+    "stop",
+    [0.2, 0.4],
+    "stop",
+    [0.2, 0.4],
+    "stop",
+    [0.4, 0.7],
+    "stop",
+    [0.1, 1.5],
+    "stop",
+    [0.1, 1],
+    "stop",
+  ]);
   const events = await page.evaluate(async (bytes) => {
     const { createPlayer } = await import("./player.js");
     const log = [];

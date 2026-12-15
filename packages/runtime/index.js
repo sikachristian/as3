@@ -1704,6 +1704,8 @@ export async function createPlayer({
     elapsed = 0,
     depth = 0;
   let sound,
+    pendingResume,
+    pendingPause,
     volume,
     muted = false;
   function setMuted(value) {
@@ -1716,7 +1718,7 @@ export async function createPlayer({
       volume = sound.createGain();
       volume.connect(sound.destination);
       setMuted(muted);
-      sound.resume();
+      pendingResume = sound.resume();
     }
   }
   host.addEventListener("click", unlock, true);
@@ -1739,6 +1741,10 @@ export async function createPlayer({
       return;
     }
     if (cue.mode === "start" && active.size) return;
+    startVoice(cue, 0, (cue.end - cue.start) * cue.plays);
+  }
+  function startVoice(cue, offset, duration) {
+    const active = voices.get(cue.id);
     const source = sound.createBufferSource(),
       gain = sound.createGain();
     source.buffer = buffers.get(cue.id);
@@ -1749,7 +1755,45 @@ export async function createPlayer({
     source.connect(gain).connect(volume);
     active.add(source);
     source.onended = () => active.delete(source);
-    source.start(0, cue.start, (cue.end - cue.start) * cue.plays);
+    source.start(0, cue.start + (offset % (cue.end - cue.start)), duration);
+    return source;
+  }
+  // A stream belongs to a clip and spans the interval up to its next cue.
+  // Seek into the trimmed region on entry, including after a wrap or jump.
+  const streaming = [];
+  function syncStream(track) {
+    const { clip, times, voice } = track;
+    const frame = clip._frame;
+    const from = times.findLast((n) => n <= frame);
+    const cue = clip.def.cues[from];
+    const playing =
+      clip.isPlaying && clip.root === root && cue?.mode === "stream";
+    const offset = (frame - from) / scene.fps;
+    if (voice) {
+      const drift = Math.abs(sound.currentTime - track.epoch - offset);
+      if (
+        playing &&
+        from === track.from &&
+        frame >= track.frame &&
+        drift < 1.25 / scene.fps + 0.06
+      ) {
+        track.frame = frame;
+        return;
+      }
+      if (voices.get(track.id).delete(voice)) voice.stop();
+      track.voice = null;
+    }
+    if (!playing) return;
+    const end = times.find((n) => n > from) ?? clip.totalFrames + 1;
+    const duration =
+      Math.min((end - from) / scene.fps, (cue.end - cue.start) * cue.plays) -
+      offset;
+    if (duration <= 0) return;
+    track.id = cue.id;
+    track.voice = startVoice(cue, offset, duration);
+    track.frame = frame;
+    track.from = from;
+    track.epoch = sound.currentTime - offset;
   }
 
   function chime(hz) {
@@ -1781,6 +1825,8 @@ export async function createPlayer({
       scaleY: p.scaleY ?? 1,
       rotation: p.rotation ?? 0,
     });
+    if (Object.values(def.cues ?? {}).some((cue) => cue.mode === "stream"))
+      streaming.push({ clip, times: Object.keys(def.cues).map(Number) });
     clip.enter = (target) => {
       const frame = target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
@@ -1788,7 +1834,13 @@ export async function createPlayer({
       if (depth >= 64) throw Error("Recursive frame jump");
       clip._frame = frame;
       applyFrame(clip);
-      if (!p.sync && sound && running && def.cues?.[frame])
+      if (
+        !p.sync &&
+        sound &&
+        running &&
+        def.cues?.[frame] &&
+        def.cues[frame].mode !== "stream"
+      )
         playCue(def.cues[frame]);
       if (!p.sync && def.scripts?.[frame]) {
         depth++;
@@ -2158,6 +2210,7 @@ export async function createPlayer({
     ctx.restore();
   }
   function paint() {
+    if (sound && running) for (const track of streaming) syncStream(track);
     ctx.clearRect(0, 0, scene.width, scene.height);
     for (const clip of clips)
       if (clip.button && clip.root !== root) clip.button.style.display = "none";
@@ -2208,12 +2261,12 @@ export async function createPlayer({
   function play() {
     if (dead) throw Error("Destroyed player");
     running = true;
-    sound?.resume();
+    pendingResume = sound?.resume();
     schedule();
     paint();
   }
   function pause() {
-    sound?.suspend();
+    pendingPause = sound?.suspend();
     running = false;
     schedule();
     paint();
@@ -2232,6 +2285,9 @@ export async function createPlayer({
       for (const name of pointerEvents) node[name] = null;
     host.onkeydown = host.onkeyup = null;
     host.removeEventListener("click", unlock, true);
+    // Closing the context can reject a pending transport change. Settle
+    // these promises during teardown, including an immediate pause/resume.
+    Promise.allSettled([pendingPause, pendingResume]);
     sound?.close();
     host.remove();
   }
