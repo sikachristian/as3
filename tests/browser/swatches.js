@@ -1,0 +1,78 @@
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+export async function checkSwatches(page, upload, click, download) {
+  const data = {name:"Swatches",main:"package {import flash.display.MovieClip;public class Main extends MovieClip{public function Main(){}}}",actions:{},scene:{
+    version:1,width:320,height:240,fps:24,root:"app",symbols:{app:{frames:2,children:[]}},
+  }};
+  const save=async()=>JSON.parse(await readFile(await(await download("save")).path(),"utf8"));
+  const open = () => click("swatchButton");
+  const apply = () => page.click("#swatchForm .primary");
+  const draw = async (x,y)=>{
+    await page.click('[data-tool="rect"]');
+    const b=await page.locator("#surface").boundingBox();
+    const move=(i,j)=>page.mouse.move(b.x+i*b.width/320,b.y+j*b.height/240);
+    await move(x,y);await page.mouse.down();await move(x+80,y+80);await page.mouse.up();
+  };
+  await upload(data);
+  await open();
+  assert.ok(await page.isDisabled("#swatchSelection"));
+  await click("defaultColors");
+  await page.fill("#fillHex","bad");
+  await click("swatchAdd");
+  assert.equal(await page.locator("#swatchGrid button").count(),0);
+  await page.fill("#fillHex","ff0000");
+  await page.fill("#fillOpacity","40");
+  await click("swatchAdd");
+  await click("swatchDuplicate");
+  await click("swatchRemove");
+  await page.fill("#lineChip","#00ff00");
+  await page.fill("#lineOpacity","0");
+  await page.fill("#swatchWidth","8");
+  await click("swatchAdd");
+  await click("swapColors");
+  assert.equal(await page.inputValue("#fillHex"),"#00ff00");
+  await page.selectOption("#swatchTarget","fill");
+  await page.click("#swatchGrid button:first-child");
+  await page.selectOption("#swatchTarget","line");
+  await page.click("#swatchGrid button:last-child");
+  await apply();
+  await draw(40,40);
+  const first=await save();
+  const id=first.scene.symbols.app.children[0].symbol;
+  assert.equal(first.scene.symbols[id].fillOpacity,0.4);
+  assert.equal(first.scene.symbols[id].lineOpacity,0);
+  assert.equal(first.scene.symbols[id].lineColor,"#00ff00");
+  assert.equal(first.swatches.length,2);
+  await page.waitForFunction(()=>{
+    const c=Array.from(document.querySelectorAll("#art canvas")).at(-1);if(!c)return false;
+    const sample=(x,y)=>c.getContext("2d").getImageData(x*c.width/320,y*c.height/240,1,1).data;
+    return sample(80,80)[1]===153 && sample(38,80)[0]===255;
+  });
+  await open();
+  await page.uncheck("#swatchSelection");
+  await page.check("#swatchSelection");
+  await click("defaultColors");
+  await apply();
+  assert.equal((await save()).scene.symbols[id].fill,"#ffffff");
+  await click("undo");
+  assert.equal((await save()).scene.symbols[id].fill,"#ff0000");
+  await open();
+  await click("swatchAdd");
+  await page.click("#swatchDialog [data-close]");
+  await click("projects");
+  await upload(data);
+  await open();
+  assert.equal(await page.locator("#swatchGrid button").count(),0);
+  await page.click("#swatchDialog [data-close]");
+  await click("projects");
+  await upload(first);
+  await open();
+  assert.equal(await page.locator("#swatchGrid button").count(),2);
+  await click("defaultColors");
+  await page.fill("#swatchWidth","0");
+  await apply();
+  await draw(176,48);
+  const last=await save();
+  assert.equal(last.scene.symbols[last.scene.symbols.app.children[1].symbol].outline,undefined);
+  await click("projects");
+}

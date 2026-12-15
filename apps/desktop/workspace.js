@@ -18,6 +18,8 @@ const paths = {
     '<path d="M14 17H5" /> <path d="M19 7h-9" /> <circle cx="17" cy="17" r="3" /> <circle cx="7" cy="7" r="3" />',
   library:
     '<path d="m16 6 4 14" /> <path d="M12 6v14" /> <path d="M8 8v12" /> <path d="M4 4v16" />',
+  marquee: '<rect x="3" y="4" width="18" height="16" stroke-dasharray="3 3"/>',
+  lasso: '<ellipse cx="12" cy="10" rx="9" ry="7"/><path d="M10 17q-3 4 3 5M10 17c-6-5-7 3 0 0"/>',
   "mouse-pointer-2":
     '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />',
   pen: '<path d="M3 3 17 7 20 14 14 20 7 17Z M3 3 10 10 M14 20 20 14"/><circle cx="11.5" cy="11.5" r="2"/>',
@@ -122,8 +124,11 @@ for (const [id, name] of Object.entries({
 for (const b of document.querySelectorAll("nav [data-tool]")) {
   const key = {
     select: "mouse-pointer-2",
+    marquee: "marquee",
+    lasso: "lasso",
     pen: "pen",
     pencil: "pencil",
+    bone: "bone",
     inkBottle: "inkBottle",
     bucket: "bucket",
     eyedropper: "eyedropper",
@@ -143,6 +148,10 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
 }
 function stageTooltips() {
   const descriptions = {
+    bone: "Drag between two objects on frame 1. Drag from the elbow to extend or Shift-drag to branch. Escape cancels.",
+    alignObjects: "Align selected layers to the stage or space them evenly.",
+    marquee: "Drag a rectangle across objects. Shift adds to the selection.",
+    lasso: "Drag freely or Alt-click corners and press Enter. Shift adds to the selection.",
     select: "Click an object to select it. Drag to move it.",
     pen: "Click to add a corner or drag for a curve. Click the first point to close or press Enter to finish.",
     inkBottle: "Click a line or shape to apply a stroke color, width and style.",
@@ -160,6 +169,7 @@ function stageTooltips() {
     input: "Draw a field where viewers can type when the movie runs.",
     button: "Drag to create a button. Use Actions to define what a click does.",
     mergeDrawing: "On frame 1, overlapping rectangles and circles join if their colors match. Other colors cut into the earlier shape.",
+    swatchButton: "Set fill and stroke opacity, swap colors or save document swatches.",
     paint: "Choose the color for new shapes, strokes and buttons.",
   };
   const bar = document.querySelector("#work > nav");
@@ -292,14 +302,16 @@ const groups = [
   ["Eraser", /^(Eraser |Restore erased areas)/],
   ["Brush", /^(Brush |Paint mode|Tip shape|Tip angle|Tip thickness|Pen pressure|Pen tilt|Save brush|Remove brush|Rename brush)/],
   ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],
+  ["Drawing preferences", /^(Recognize lines|Recognize shapes|Connect lines|Click accuracy)$/],
   ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
-  ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %)$/],
+  ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %|Free transform|Finish transform|Skew [XY] °|Transform point [XY]|Flip horizontal|Flip vertical|Reset transform|Distort|Envelope|Reset envelope)$/],
+  ["Nine-slice", /nine-slice|^(Left|Top|Right|Bottom) slice$/i],
   ["Document", /^(Go to scene|Scene start|Frames|FPS|Background|Symbol name)$/],
   ["Instance", /^(Instance|Library name|AS3 class|Swap symbol)$/],
 
   [
     "Pivot & motion",
-    /pivot|pose\b|easing|motion|curve|time [12]|value [12]|bend [XY]|clear key/i,
+    /pivot|pose\b|easing|motion|curve|time [0-9]+|value [0-9]+|bend [XY]|clear key/i,
   ],
   [
     "Bitmap fill",
@@ -309,9 +321,11 @@ const groups = [
     "Geometry",
     /^(Width|Height|Corner radius|Top left|Top right|Bottom left|Bottom right|Lock corners|Unlock corners|Start angle|End angle|Inner radius %|Open path|Close path|Reset primitive|Convert to path|Stroke width|Width profile|Edit path|Finish path|Path strength|Smooth|Straighten|Optimize)$/,
   ],
+  ["Variable width", /^(Width tool|Finish widths|Width position|Width point|Point width|Start cap|End cap|Add width point|Duplicate width point|Delete width point|Reverse stroke)/],
+  ["Gradient", /^(Gradient |Add stop|Remove stop|Stop (color|alpha|position)|Focal point|Transform gradient|Finish gradient|Reset gradient)/],
   [
     "Appearance",
-    /^(Blend mode|Mask layer|Paint style|End color|Angle|Outline|Outline color|Line style|Fill)$/,
+    /^(Instance color|Tint color|Color amount %|.+ multiplier %|.+ offset|Blend mode|Mask layer|Paint style|End color|Angle|Outline|Outline color|Line style|Stroke cap|Stroke join|Miter limit|Stroke scaling|Convert stroke to fill|Fill)$/,
   ],
   ["Shadow & glow", /effect|softness|offset/i],
   ["Color effects", /brightness|contrast|saturation|hue/i],
@@ -321,7 +335,7 @@ const groups = [
   ],
   [
     "Rig",
-    /bone|kinematics|shoulder|elbow|wrist|IK target|length|upper angle|bend angle/i,
+    /branch parent|branch joint|select (parent|branch|sibling) ·|create armature folder|bone|kinematics|shoulder|elbow|wrist|IK target|length|upper angle|bend angle/i,
   ],
   [
     "Typography",
@@ -330,9 +344,9 @@ const groups = [
   ["Input", /entry mode|max characters/i],
   ["Button", /caption|^over$|^down$|hit padding/i],
   ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
-  ["Playback", /playback|pick frame|first frame|poses/i],
+  ["Playback", /playback|pick frame|first frame|poses|video in|video out|reset video trim|source range/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
-  ["Export", /PNG|Sprite sheet|CreateJS|WebM|MP4|Video export|SWF|XFL|FLA|publish hidden/i],
+  ["Export", /SVG|PNG|Sprite sheet|CreateJS|WebM|MP4|Video export|SWF|XFL|FLA|publish hidden/i],
   [
     "Accessibility",
     /^(Screen reader|Accessible name|Description|Keyboard focus|Tab children|Tab index)$/,

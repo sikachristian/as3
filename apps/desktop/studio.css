@@ -253,6 +253,7 @@ hr {
   background: #111419;
   overflow: hidden;
 }
+#selectionOverlay,
 #sketch {
   position: absolute;
   inset: 0;
@@ -896,6 +897,11 @@ pre:empty {
 }
 #frameCommands button {
   text-align: left;
+}
+#joints path.jointSlide {
+  stroke: #aeec7c;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
 }
 #joints path.rotationLimit {
   stroke: #ffb65f;

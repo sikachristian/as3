@@ -159,6 +159,9 @@
             />
           </svg>
         </button>
+        <button data-tool="marquee" title="Marquee">▢</button>
+        <button data-tool="lasso" title="Lasso (L)">◯</button>
+        <button id="alignObjects" title="Align and distribute">⇤</button>
         <button data-tool="pen" title="Pen (P)">✒</button>
         <button data-tool="brush" title="Brush (B)">◒</button>
         <button data-tool="eraser" title="Eraser (E)">◇</button>
@@ -173,6 +176,7 @@
         ><button data-tool="output" title="Text">T</button
         ><button data-tool="input" title="Input field">I₋</button
         ><button data-tool="button" title="Button">▣</button>
+        <button data-tool="bone" title="Bone">◇</button>
         <hr />
         <button
           id="mergeDrawing"
@@ -180,6 +184,7 @@
           aria-pressed="false"
           title="Merge Drawing for solid rectangles and circles on frame 1 (J)"
         ></button>
+        <button id="swatchButton" title="Color and swatches">▦</button>
         <input type="color" id="paint" value="#60d8c9" title="New shape fill" />
       </nav>
       <section class="desk">
@@ -225,6 +230,7 @@
                 <path id="brushPreview" />
                 <polygon id="brushCursor" fill="none" stroke="#111" stroke-width="1" vector-effect="non-scaling-stroke" />
               </svg>
+              <svg id="selectionOverlay"><path fill="#54a7ff22" stroke="#3887ec" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" /></svg>
               <svg id="sketch" hidden>
                 <polyline
                   fill="none"
@@ -302,6 +308,7 @@
             <input type="checkbox" id="linkVideo" /> Link video instead of
             embedding
           </label>
+          <button id="importPsd">Photoshop…</button><input id="psdFile" type="file" accept=".psd" hidden>
           <button id="libraryAudio" type="button">Import sound to Library…</button>
           <input id="librarySoundFile" hidden type="file" accept=".mp3,.wav" />
           <details id="videoOptions">
@@ -616,6 +623,62 @@
           ><button class="primary" id="atlasExport">Export ZIP</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="alignDialog" class="taskWindow" aria-label="Align and distribute">
+      <div class="bar"><b>Align and distribute</b><button data-close aria-label="Close">×</button></div>
+      <select id="alignChoice" aria-label="Object alignment">
+        <option value="x-0">Align left</option><option value="x-0.5">Center horizontally</option><option value="x-1">Align right</option>
+        <option value="y-0">Align top</option><option value="y-0.5">Center vertically</option><option value="y-1">Align bottom</option>
+        <option value="x-space">Space evenly across</option><option value="y-space">Space evenly down</option>
+      </select>
+      <label><input type="checkbox" id="alignStage"> Align to stage</label>
+      <p id="alignMessage" role="status"></p>
+      <div class="dialogActions"><button data-close>Cancel</button><button id="alignApply" class="primary">Apply</button></div>
+    </dialog>
+    <dialog id="swatchDialog" class="taskWindow" aria-label="Color and swatches">
+      <form id="swatchForm">
+        <div class="bar"><b>Color and swatches</b><button data-close type="button" aria-label="Close">×</button></div>
+        <div class="colorFields">
+          <span>Paint</span><span>Color</span><span>Hex</span><span>Alpha %</span>
+          <label for="fillChip">Fill RGB</label>
+          <input id="fillChip" type="color">
+          <input id="fillHex" aria-label="Fill hex" pattern="#?[A-Fa-f0-9]{6}" maxlength="7" required>
+          <input id="fillOpacity" aria-label="Fill alpha" type="number" min="0" max="100" required>
+          <label for="lineChip">Line RGB</label>
+          <input id="lineChip" type="color">
+          <input id="lineHex" aria-label="Stroke hex" pattern="#?[A-Fa-f0-9]{6}" maxlength="7" required>
+          <input id="lineOpacity" aria-label="Stroke alpha" type="number" min="0" max="100" required>
+        </div>
+        <label>Swatch stroke width <input type="number" min="0" max="200" step="0.1" required id="swatchWidth"></label>
+        <div class="dialogActions">
+          <button type="button" id="swapColors">Swap colors</button>
+          <button type="button" id="defaultColors">Black and white</button>
+        </div>
+        <div class="bar"><b>Document swatches</b><select aria-label="Apply swatch to" id="swatchTarget"><option value="fill">Fill</option><option value="line">Stroke</option></select></div>
+        <div id="swatchGrid"></div>
+        <div class="dialogActions">
+          <button type="button" id="swatchAdd">Add swatch</button>
+          <button type="button" id="swatchDuplicate">Copy swatch</button>
+          <button type="button" id="swatchRemove">Delete swatch</button>
+        </div>
+        <label><input type="checkbox" id="swatchSelection"> Apply solid colors to selected shape</label>
+        <p id="swatchMessage" role="status"></p>
+        <div class="dialogActions"><button data-close type="button">Cancel</button><button class="primary">Apply</button></div>
+      </form>
+    </dialog>
+    <dialog id="psdDialog" class="taskWindow" aria-label="Import Photoshop artwork">
+      <div class="bar"><b>Import Photoshop artwork</b><button data-close aria-label="Close">×</button></div>
+      <b id="psdSummary"></b>
+      <label>Import as <select id="psdLayout">
+        <option value="layers">Separate layers</option>
+        <option value="frames">Keyframes · bottom first</option>
+        <option value="composite">Saved composite · one bitmap</option>
+      </select></label>
+      <section id="psdLayers" aria-label="Photoshop layers"></section>
+      <label><input type="checkbox" id="psdEditable"> Convert unmasked text to editable text</label>
+      <p>Editable text uses approximate typography. Choose the saved composite for effects, clipping groups, adjustment layers and group masks. It ignores layer selection.</p>
+      <p role="alert" id="psdError"></p>
+      <div class="dialogActions"><button data-close>Cancel</button><button class="primary" id="psdApply">Import</button></div>
     </dialog>
     <dialog id="sequenceDialog" class="taskWindow" aria-label="Import image sequence">
       <div class="bar"><b>Image sequence</b><button data-close aria-label="Close">×</button></div>

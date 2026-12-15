@@ -41,16 +41,18 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 
 | Area | What you can do |
 | --- | --- |
-| Stage and artwork | Edit individual rectangle corners, oval arcs, rings, polygons and stars. Sample and transfer paint with the Eyedropper, Ink Bottle and Paint Bucket. Erase fills and strokes per instance, paint with round or angled brushes, draw cubic Pen paths, split handles, use Ink, Smooth or Straighten, optimize paths, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
+| Stage and artwork | Edit individual rectangle corners, oval arcs, rings, polygons and stars. Unite, intersect, punch and crop closed shapes. Edit variable stroke widths. Sample and transfer paint with the Eyedropper, Ink Bottle and Paint Bucket. Erase fills and strokes per instance, paint with round or angled brushes, draw cubic Pen paths, split handles, use Ink, Smooth or Straighten, optimize paths, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
 | Timeline | Import numbered PNG and JPEG sequences as editable Graphics. Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and transform poses across onion markers. Loop a selected interval. |
+| Selection | Select with a marquee, freehand lasso or polygon. Align, space and move selected layers together. |
+| Color | Save per-document swatches, edit gradient stops and alpha, drag gradient handles, set stroke caps and joins, and convert strokes to editable fills. |
 | Layers | Nest folders, Shift-select ranges, Command-click or Ctrl-click separate names, drag groups and copy branches. Toggle visibility, lock and colored outlines. Use animated masks and nonprinting guides. |
 | Library | Sort and preview symbols, organize folders, update shared bitmaps, replace compatible placements, trace bitmap regions into editable contours and select adjacent pixels with Magic Wand. |
 | Symbols | Convert artwork with a registration point, edit linked definitions in place, make independent copies, and author MovieClip, Graphic and four-state Button symbols. |
-| Motion | Edit property graphs, copy and rescale curves, insert property keys, split and join motion spans, drag Bézier handles for each property, reshape motion paths on the stage, follow a curved guide, orient to a path and exchange motion presets. Tween closed paths with angular or distributive blending, gradients and outlines. Pair up to 26 shape hints to control outline correspondence. |
-| Character animation | Pose two- or three-bone chains with IK targets or FK rotation handles. Retime paired poses, adjust armature spring strength and damping, set joint limits, lock an angle, reverse the bend and bind individual limb mesh points. |
-| Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
-| Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
-| Video | Place video on the stage, in the Library or on a tracing guide. Sample FLV and browser video, extract an editable stereo track, resize, relink, add playback controls, scrub and trigger custom and embedded FLV cues. |
+| Motion | Split custom easing into up to 16 segments, edit property graphs, copy and rescale curves, insert property keys, split and join motion spans, drag Bézier handles for each property, reshape motion paths on the stage, follow a curved guide, orient to a path and exchange motion presets. Tween closed paths with angular or distributive blending, gradients and outlines. Pair up to 26 shape hints to control outline correspondence. |
+| Character animation | Link branches, constrain individual joints and pose two- or three-bone chains with IK targets or FK rotation handles. Retime paired poses, adjust armature spring strength and damping, set joint limits, lock an angle, reverse the bend and bind individual limb mesh points. |
+| Compositing | Animate per-instance tint and RGBA channels, preserve corners with nine-slice scaling, stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
+| Text and controls | Break text into characters and editable outlines, set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
+| Video | Place video on the stage, in the Library or on a tracing guide. Sample FLV and browser video, extract an editable stereo track, resize, relink, trim synchronized instances, add playback controls, scrub and trigger custom and embedded FLV cues. |
 | Accessibility | Set names, descriptions, tab order and keyboard navigation inside containers. Hide decorative objects from the published accessibility tree. |
 | AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
 | Sound | Drop WAV or MP3 clips on the stage or timeline, mix independent layers on the same frame, trigger sounds on button state changes, loop sounds, split and move streams, replace shared sources, drag stereo envelope points and trim markers, audition the mix, set pan and repeat count, and choose Event, Start, Stop or Stream cues. |
@@ -104,7 +106,9 @@ The player supports nested timelines, named children, library class instances, t
 | Format | What survives |
 | --- | --- |
 | `.as3studio` | Editable Studio document with scene data, scripts and embedded assets. Use this as your working copy. |
+| Photoshop PSD | Select layers, import as keyframes or use the saved composite. Supports basic raster masks and approximate editable text in 8-bit RGB documents. |
 | HTML | Interactive playback, compiled AS3, controls and audio in a standalone file. Audio starts after user interaction. |
+| SVG | Current frame with editable paths, text, groups, gradients, embedded images and supported masks. Unsupported effects are listed in the file. |
 | PNG sequence and sprite sheet | Transparent frames with JSON timing, offsets and rectangles. Optional MaxRects packing, trimming, stacking, padding and extrusion. Scripts, native controls and audio are omitted. |
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | [MP4](apps/desktop/README.md#mp4-video) | H.264 video with optional AAC stereo sound from the main timeline and nested MovieClips. Requires local FFmpeg. |

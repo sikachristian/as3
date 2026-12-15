@@ -496,6 +496,32 @@ summary::-webkit-details-marker {
   height: 32px;
   font-size: 13px;
 }
+#properties .gradientRamp {
+  position: relative;
+  height: 25px;
+  margin: 5px 10px 16px;
+  background-size: auto, 12px 12px;
+  cursor: copy;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+#properties .gradientRamp button {
+  position: absolute;
+  bottom: -10px;
+  transform: translateX(-50%);
+  width: 15px;
+  height: 17px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid #222;
+  border-radius: 3px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+#properties .gradientRamp button.active {
+  box-shadow: 0 0 0 2px #fff;
+  z-index: 1;
+}
 .fields button:not(.wide) {
   white-space: normal;
 }
@@ -2544,3 +2570,86 @@ dialog.contextPopup:not([open]) {
 #assetSample canvas { width:128px; height:80px; background:#ddd; }
 #assetUses { display:block; min-height:50px; }
 #assetDetails[hidden] { display:none; }
+
+#psdDialog { width:min(490px,94vw); max-height:86vh; overflow:auto; }
+#psdDialog label { display:flex; gap:8px; align-items:center; margin:6px; }
+#psdLayers { max-height:32vh; overflow:auto; border:1px solid var(--line); }
+#psdLayers label { overflow-wrap:anywhere; }
+#swatchDialog { width:min(380px,94vw); }
+#swatchForm { display:grid; gap:12px; padding:12px; }
+.colorFields { display:grid; grid-template-columns:1fr 52px 94px 74px; align-items:center; gap:6px; }
+.colorFields input { width:100%; min-width:0; }
+#swatchWidth { width:72px; }
+#swatchGrid { display:grid; grid-template-columns:repeat(auto-fill,28px); gap:5px; min-height:30px; max-height:125px; overflow:auto; }
+#swatchGrid button { padding:0; height:28px; border-radius:5px; background:repeating-conic-gradient(#999 0 25%,#ddd 0 50%) 0/10px 10px; }
+#swatchGrid button::after { content:""; display:block; height:100%; background:var(--chip); opacity:var(--opacity); }
+#swatchGrid button[aria-pressed=true] { border:2px solid white; }
+
+#selection .sliceGuide {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 1;
+  filter: drop-shadow(0 0 1px #002c44);
+}
+.sliceGuide.sliceX {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  outline: 1px dashed #54f2ff;
+  cursor: ew-resize;
+}
+.sliceGuide.sliceY {
+  left: 0;
+  right: 0;
+  height: 1px;
+  outline: 1px dashed #54f2ff;
+  cursor: ns-resize;
+}
+
+/* A multi-row library list must scroll vertically even in base-select browsers. */
+#organizer #assetList {
+  display: block;
+  appearance: auto;
+  padding: 5px;
+  border-radius: 10px;
+  overflow: auto;
+  height: 144px;
+}
+#organizer #assetList option {
+  display: block;
+  min-height: 26px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#organizer, #psdDialog, #alignDialog, #sequenceDialog {
+  padding: 18px;
+  max-height: 90vh;
+  overflow: auto;
+}
+#organizer label { justify-content:space-between; }
+#organizer label > :is(input,select) { max-width:76%; }
+#assetSample { overflow:hidden; border-radius:6px; }
+#assetSample canvas { display:block; }
+#assetUses { color:var(--dim); }
+#assetReplace { margin:4px 0; }
+#assetMessage:empty, #psdError:empty, #swatchMessage:empty { display:none; }
+:is(#organizer,#psdDialog,#alignDialog,#swatchDialog,#sequenceDialog) .dialogActions { flex-wrap:wrap; }
+:is(#organizer,#psdDialog,#alignDialog,#swatchDialog,#sequenceDialog) .dialogActions button:not(.primary) { min-width:auto; padding-inline:10px; }
+#swatchDialog { max-height:90vh; overflow:auto; }
+#alignDialog label, #sequenceDialog label { display:block; margin:12px 0; }
+
+#assetSample span {
+  display:grid;
+  place-items:center;
+  width:128px;
+  height:80px;
+  font-size:13px;
+  background:var(--selected);
+  padding:8px;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  text-align:center;
+}

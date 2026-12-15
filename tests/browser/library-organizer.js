@@ -19,6 +19,8 @@ export async function checkLibraryOrganizer(page, upload, click, download) {
   await organize();
   await page.selectOption("#assetSort","Uses");
   assert.equal(await page.locator("#assetList option").first().getAttribute("value"),"old");
+  await pick("nest");
+  assert.equal(await page.innerText("#assetUses"),"1 placement");
   await pick("old");
   assert.equal(await page.innerText("#assetUses"),"2 placements");
   assert.equal(await page.isDisabled("#assetRemove"),true);
@@ -56,9 +58,16 @@ export async function checkLibraryOrganizer(page, upload, click, download) {
   saved.scene.symbols.rig = {frames:1,inlineArt:true,children:[
     {name:"arm",symbol:"alt",ik:{skin:{source:"nest"}}}
   ]};
+  saved.scene.symbols.btn = {frames:1,button:"Start"};
+  saved.scene.symbols.label = {frames:1,field:"output",text:"Score"};
+  saved.scene.symbols.prompt = {frames:1,field:"input"};
   await upload(saved);
   await organize();
   await page.selectOption("#assetScope","/");
+  for(const [id, caption] of [["btn","Start"],["label","Score"],["prompt","Input field"]]) {
+    await pick(id);
+    assert.equal(await page.innerText("#assetSample"),caption);
+  }
   await pick("nest");
   assert.match(await page.innerText("#assetUses"),/armature texture/);
   await pick("tile");

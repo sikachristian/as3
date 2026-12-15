@@ -14,6 +14,8 @@ export function setupHelp(icon, stop) {
     [
       "Stage tools",
       ["Select", "V"],
+      ["Lasso", "L"],
+      ["Free transform", "Q"],
       ["Pen", "P"],
       ["Brush", "B"],
       ["Eraser", "E"],

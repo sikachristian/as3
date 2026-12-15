@@ -15,6 +15,11 @@ export async function editor(origin, map) {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 860 },
   });
+  // Send Istanbul's large nested maps as one string across the browser boundary.
+  async function collectCoverage() {
+    const payload = await page.evaluate(() => JSON.stringify(window.__coverage__));
+    map.merge(JSON.parse(payload));
+  }
   page.setDefaultTimeout(4500);
   const errors = [];
   page.on("pageerror", (e) => {
@@ -41,7 +46,7 @@ export async function editor(origin, map) {
     if (["convert", "newSymbol", "importImage"].includes(id))
       await libraryTab();
     if (
-      ["sheet", "videoExport", "swfExport", "xflExport", "flaExport"].includes(
+      ["svgExport", "sheet", "videoExport", "swfExport", "xflExport", "flaExport"].includes(
         id,
       )
     )
@@ -98,55 +103,19 @@ export async function editor(origin, map) {
     await page.waitForFunction(() => !document.getElementById("file").disabled);
   };
   try {
-    await page.route("**/workspace.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument(
-          "apps/desktop/workspace.js",
-          "apps/desktop/workspace.js",
-        ),
-      }),
-    );
-    await page.route("**/editor.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("apps/desktop/editor.js", "apps/desktop/editor.js"),
-      }),
-    );
-    await page.route("**/player.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument(
-          "packages/runtime/index.js",
-          "packages/runtime/index.js",
-        ),
-      }),
-    );
-    for (const name of ["xfl-timeline.js", "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
+    // Instrument each module once. Every reload still creates a new coverage
+    // object in the page and contributes its own execution counts.
+    for (const name of [
+      "workspace.js", "editor.js", "player.js", "xfl-timeline.js",
+      "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js",
+      "svg-export.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
+    ]) {
+      const path = name === "player.js" ? "packages/runtime/index.js" : "apps/desktop/" + name;
+      const body = instrument(path, path);
       await page.route("**/" + name, (r) =>
-        r.fulfill({
-          contentType: "text/javascript",
-          body: instrument("apps/desktop/" + name, "apps/desktop/" + name),
-        }),
+        r.fulfill({ contentType: "text/javascript", body }),
       );
-    await page.route("**/xfl.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("apps/desktop/xfl.js", "apps/desktop/xfl.js"),
-      }),
-    );
-    await page.route("**/swf.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("apps/desktop/swf.js", "apps/desktop/swf.js"),
-      }),
-    );
-    await page.route("**/figma.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("apps/desktop/figma.js", "apps/desktop/figma.js"),
-      }),
-    );
+    }
     await page.addInitScript(() => {
       window.tones = 0;
       const original = OscillatorNode.prototype.start;
@@ -157,9 +126,29 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     for (const check of [
+      (await import("./nine-slice.js")).checkNineSlice,
+      (await import("./svg-export.js")).checkSvgExport,
+      (await import("./stage-selection.js")).checkStageSelection,
+      (await import("./booleans.js")).checkBooleans,
+      (await import("./width-tool.js")).checkWidthTool,
+      (await import("./multi-ease.js")).checkMultiEase,
+      (await import("./strokes.js")).checkStrokes,
+      (await import("./swatches.js")).checkSwatches,
+      (await import("./gradient-stops.js")).checkGradientStops,
+      (await import("./psd.js")).checkPsd,
+      (await import("./text-outlines.js")).checkTextOutlines,
+      (await import("./video-trim.js")).checkVideoTrim,
       (await import("./library-organizer.js")).checkLibraryOrganizer,
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,
+      (await import("./bone-tool.js")).checkBoneTool,
+      (await import("./scrub-sound.js")).checkScrubSound,
+      (await import("./armature-branches.js")).checkArmatureBranches,
+      (await import("./recognition.js")).checkRecognition,
+      (await import("./tint.js")).checkTint,
+      (await import("./free-transform.js")).checkFreeTransform,
+      (await import("./shape-envelope.js")).checkShapeEnvelope,
+      (await import("./joint-controls.js")).checkJointControls,
       (await import("./pose-timing.js")).checkPoseTiming,
       (await import("./image-sequence.js")).checkImageSequence,
       (await import("./shape-more.js")).checkShapeMore,
@@ -187,7 +176,7 @@ export async function editor(origin, map) {
       (await import("./timeline-more.js")).checkTimelineMore,
     ]) {
       await check(page, upload, click, download);
-      map.merge(await page.evaluate(() => window.__coverage__));
+      await collectCoverage();
       await page.evaluate(() => localStorage.clear());
       await page.reload();
     }
@@ -196,7 +185,7 @@ export async function editor(origin, map) {
     await (await import("./format.js")).checkFormatting(page, upload, click);
     await (await import("./stage-menu.js")).checkStageMenu(page, upload, click);
     // Start the standard workflows without prior menu items or autosaves.
-    map.merge(await page.evaluate(() => window.__coverage__));
+    await collectCoverage();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
@@ -2219,7 +2208,7 @@ export async function editor(origin, map) {
     await ink.close();
     await page.waitForTimeout(1100);
     assert.deepEqual(errors, []);
-    map.merge(await page.evaluate(() => window.__coverage__));
+    await collectCoverage();
   } catch (e) {
     await page.screenshot({ path: "coverage/failure.png" });
     throw e;

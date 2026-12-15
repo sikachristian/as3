@@ -19,5 +19,8 @@
     "test": "node tests/run.js",
     "preview": "node tools/server.js",
     "start": "node tools/studio.js"
+  },
+  "dependencies": {
+    "ag-psd": "34.2.6"
   }
 }

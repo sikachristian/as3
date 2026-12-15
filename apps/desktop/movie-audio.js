@@ -101,6 +101,32 @@ function voices(scene, ticks, exporting) {
   return all;
 }
 
+// Share trim, loop phase, stereo automation and stop rules with playback.
+// Scrubbing decodes only sounds under the playhead, without rendering an
+// entire offline mix for a short gesture on a long timeline.
+export function streamVoices(scene) {
+  return voices(scene, scene.symbols[scene.root].frames, false).filter(
+    (voice) => voice.stream,
+  );
+}
+
+export function decodeCue(context, sound) {
+  const bytes = Uint8Array.from(atob(sound.bytes), (c) => c.charCodeAt(0));
+  return context.decodeAudioData(bytes.buffer);
+}
+
+export function playCue(context, buffer, cue, t, elapsed) {
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = !!cue.loop || cue.plays > 1;
+  source.loopStart = cue.start;
+  source.loopEnd = cue.end;
+  const offset = elapsed + (cue.segment?.[0] ?? 0);
+  connectCue(source, context.destination, cue, t, offset);
+  source.start(t, cue.start + (offset % (cue.end - cue.start)));
+  return source;
+}
+
 export async function mixTimeline(
   scene,
   skip = 0,
@@ -135,19 +161,9 @@ export async function mixTimeline(
       continue;
     }
     if (until <= when) continue;
-    if (!buffers.has(cue.id)) {
-      const raw = atob(scene.sounds[cue.id].bytes);
-      const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
-      buffers.set(cue.id, await context.decodeAudioData(bytes.buffer));
-    }
-    const source = context.createBufferSource();
-    source.buffer = buffers.get(cue.id);
-    source.loop = !!cue.loop || cue.plays > 1;
-    source.loopStart = cue.start;
-    source.loopEnd = cue.end;
-    const offset = when - start + (cue.segment?.[0] ?? 0);
-    connectCue(source, context.destination, cue, t, offset);
-    source.start(t, cue.start + (offset % (cue.end - cue.start)));
+    if (!buffers.has(cue.id))
+      buffers.set(cue.id, await decodeCue(context, scene.sounds[cue.id]));
+    const source = playCue(context, buffers.get(cue.id), cue, t, when - start);
     source.stop(until - origin);
   }
   return context.startRendering();

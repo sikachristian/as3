@@ -113,7 +113,7 @@ Select **Extend timeline to stream length** for a finite Stream cue, or **Loop c
 
 To cut a Stream sound, position the playhead inside its duration and choose **Audio → Split stream here**. Select the new cue and use **Move cue** to move the second segment to an empty frame. The segment retains its original position in the trim, repeats and envelope. **Remove cue** keeps its source in the library. **Replace source** affects every use shown by the sound dialog. Studio rejects a shorter clip if an existing trim or cut would be invalid.
 
-Editor playback mixes the active timeline and its independent MovieClip instances. Scrubbing stays silent. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline and independent MovieClips, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
+Editor playback mixes the active timeline and its independent MovieClip instances. Right-click Play and choose **Enable sound scrubbing** to audition up to 80 ms at each frame you drag across. Each snippet plays forward, even when dragging backward. Choose **Disable sound scrubbing** to return to silent scrubbing. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline and independent MovieClips, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
 
 ## Import a bitmap
 
@@ -440,3 +440,73 @@ Enable **Bone spring** to adjust strength and damping for the armature. Preview 
 ## Sound on four-state buttons
 
 Edit the button timeline and assign cues to Up, Over or Down. Hit defines the clickable area and stays silent. Use the Play context menu's **Preview buttons…** command, Test Movie or published HTML. A browser may require a click before rollover audio can play. A Stream imported on a button state plays as an Event. Passive video export has no pointer transitions.
+
+## Import Photoshop artwork
+
+Choose **Library → Photoshop…** and open an 8-bit RGB PSD. Visible layers with saved pixels are preselected. Check the layers you want and pick an import mode.
+
+- **Separate layers** builds a Graphic with independently selectable bitmap placements. Studio keeps the saved offsets, opacity and supported blend modes. Photoshop group names become Library folders. Simple raster masks are applied to pixel alpha.
+- **Keyframes** places one selected layer per frame, starting with the bottom layer. The Graphic begins at the playhead and extends the parent timeline as needed.
+- **Saved composite** imports the file's merged preview. It ignores layer selection. Choose it to preserve the appearance of effects, clipping groups, group masks and adjustment layers when a current composite is available.
+
+**Convert unmasked text to editable text** uses a single style per field. Local font availability, layout and kerning affect the result. Leave it off for the saved raster appearance. Studio does not reproduce the Photoshop compositor or import editable layer effects. The file limit is 48 MiB, with up to 256 layers including groups, 8,192 pixels per side and 64 megapixels across the canvas, layers and masks. PSD decoding uses [ag-psd](https://github.com/Agamnentzar/ag-psd) locally.
+
+## Break text into artwork
+
+Choose **Break apart** on a supported text field to separate visible characters. Combined characters stay together. Break apart an individual character again or choose **Outline remaining characters** to convert letters to editable polygon contours. Duplicate the original first to keep a live text copy. Outlines approximate the rendered font. Input fields, bitmap fonts and more than 256 visible characters per split are excluded.
+
+## Trim a synchronized video
+
+Use **Playback → Video in** and **Video out** to set the inclusive source frame range for this placement. Set First frame within the range. Looping and play-once playback use the same limits during scrubbing and export. **Reset video trim** restores the full source. Other placements are independent. Movie players ignore these limits until synchronized again. Trim separate audio on its own track. Relinking a shorter source clamps the picture range and leaves later custom cues inactive until a longer source is available.
+
+## Select and arrange objects
+
+Drag **Marquee** over the transformed bounds of visible, unlocked objects. With **Lasso** (L), draw a freehand loop or hold Alt or Option, click polygon corners and press Enter. Escape cancels. Hold Shift to add to the current selection. These tools select whole objects by their bounds, including empty portions of an irregular object's bounding rectangle.
+
+Drag a selected object to move the selection together. **Align and distribute** uses the selection bounds or the Stage. Choose horizontal or vertical spacing to equalize the gaps. Convert to Symbol (F8) opens with the selected objects checked.
+
+## Color, gradients and strokes
+
+**Color and swatches** accepts six-digit hex colors and separate fill and stroke alpha percentages. Swap exchanges both paint and opacity. Black and white restores a white fill and a one-pixel black stroke. Add, copy and delete swatches, then Apply to save the palette with the document. Apply solid colors replaces the selected definition's gradient or bitmap fill. Leave that box clear to change drawing defaults only.
+
+On a gradient-filled object, select a stop to edit its position, color and opacity. Use the onstage controls to move, turn and resize the gradient independently of the outline. A radial gradient also has a focal point. Radial resizing uses a uniform radius. Gradients extend their endpoint colors. Reflect and repeat are unavailable. Shape-key interpolation uses two stops.
+
+For uniform strokes, choose the cap, join, miter limit and scaling behavior. **Convert stroke to fill** traces the stroke at its current width, including variable-width strokes. It creates editable polygon outlines. The original interior of a closed path remains separate.
+
+## Constrain joint movement
+
+Right-click a root, bend or wrist control to lock, release or constrain an axis. Drag the movement handles to set positions and the angular grips to change rotation limits. Root X and Y use stage coordinates. Child offsets are relative to their parent bone. An inserted offset key preserves other keyed properties.
+
+## Export the current frame as SVG
+
+Open the document inspector and choose **Export → SVG · Current frame**. The file includes paths, groups, supported gradient fills and clipping, text and embedded image pixels. It opens offline. The description records unsupported effects. Font substitution can change text layout. Scripts, audio and interactive behavior do not run in SVG.
+
+## Edit width, drawing recognition and combined objects
+
+Choose **Width tool** on a Line or Pencil stroke. Drag a center handle to slide a width point along the stroke or either edge to change the width. Up to 64 points describe a symmetric profile. Cubic Pen paths and independent left and right widths are excluded.
+
+The Pencil inspector has per-document options for **Recognize lines**, **Recognize shapes**, **Connect lines** and **Click accuracy**. Enable the options individually. Shape recognition supports axis-aligned rectangles, ellipses and circles. Endpoint snapping keeps the strokes independently editable. Pressure and tilt drawings retain their samples.
+
+Select closed, static solid fills, then right-click a selected object or layer. **Union** keeps visible color regions together. **Intersect** uses the front style. **Punch** subtracts the front shape and **Crop** keeps the portion inside it. Empty results leave the originals intact. Curves become editable polygons. Complex masks, textured fills, animated objects and rigs require separate editing.
+
+## Animate easing and color
+
+Choose a custom Bézier easing curve for all channels or one property. **Split curve** divides a segment without changing its timing. Drag the square between segments or edit its time and value. The round handles control the slopes. Up to 16 segments are supported. Removing a point joins the surrounding segments. Reverse mirrors both time and progress. Copy, paste and Studio motion preset XML retain the segments.
+
+Choose **Instance color** to set brightness, tint or alpha on a placement or its current key. **Advanced** exposes red, green, blue and alpha multipliers and offsets. Tweened keys interpolate the coefficients before applying filters. The effect leaves the shared symbol unchanged. Transparent canvas pixels stay transparent. Positive alpha offsets can reveal bounds in SVG.
+
+## Preserve corners when resizing
+
+Choose **Enable nine-slice** and drag the four guides, or set each border numerically. Scale the instance to stretch its center and edges. The guides belong to the placement and survive compatible swaps. Use bounded canvas artwork at least three pixels wide and high. Native controls, videos and nested slice grids are excluded.
+
+## Link armatures
+
+On frame one, choose **Bone** and drag between unlocked, unkeyed pieces of artwork to connect them. Drag from the elbow to extend a chain to a third piece. Shift-drag to start a branch.
+
+Select a child rig, choose **Branch parent**, then choose a shoulder, elbow, wrist or tip with **Branch joint**. A branch follows the parent joint position and rotation while retaining its own IK or FK controls. IK targets stay in stage space. Use an armature folder to organize the timeline layers.
+
+## Transform artwork on the stage
+
+Select an instance and press **Q** for Free transform. Drag a handle to scale, rotate or skew, or move the transform point to change the pivot. Use the Transform inspector for exact values. Use the dedicated motion path and bone controls for guided and rigged layers.
+
+For a static closed shape with a solid fill, **Distort** moves the four corners. **Envelope** adds eight curve handles. Escape cancels a drag. **Reset envelope** restores the source contour. Studio saves the controls and renders the result as sampled vector outlines. Open paths, gradients, bitmap fills, traced artwork, erased shapes and compound styles are excluded.

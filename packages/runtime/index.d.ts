@@ -290,9 +290,18 @@ export interface Player {
   setMuted(muted: boolean): void;
   destroy(): void;
 }
+export function sliceRegions(clip: {
+  def: { w?: number; h?: number; left?: number; top?: number };
+  placement: Placement;
+  scaleX: number;
+  scaleY: number;
+}): Array<{
+  x: number; y: number; width: number; height: number;
+  a: number; d: number; e: number; f: number;
+}> | null;
 export function placementMatrix(
-  v: Pick<DisplayObject, "x" | "y" | "rotation" | "scaleX" | "scaleY">,
-  p: { pivotX?: number; pivotY?: number },
+  v: Pick<DisplayObject, "x" | "y" | "rotation" | "scaleX" | "scaleY"> & Shears,
+  p: { pivotX?: number; pivotY?: number } & Shears,
 ): DOMMatrix;
 export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
 type TimelineCue = number | { id: string; layer?: string; guide?: boolean };
@@ -424,17 +433,35 @@ export interface InputClip extends TextClip {
   replaceSelectedText(value: string): void;
 }
 export type Easing =
-  "linear" | "in" | "out" | "smooth" | [number, number, number, number];
+  "linear" | "in" | "out" | "smooth" | [number, number, number, number, ...number[]];
 export type Channel = "x" | "y" | "rotation" | "alpha" | "scaleX" | "scaleY";
 export type Transform = Pick<DisplayObject, Channel>;
+export type SlideAxis = "x" | "y" | "elbowX" | "elbowY" | "wristX" | "wristY";
+export function limitSlide(limits: [] | [number, number] | undefined, value: number): number;
 export interface JointPose {
+  elbowX?: number;
+  elbowY?: number;
+  wristX?: number;
+  wristY?: number;
   fk?: boolean;
   shoulder?: number;
   flex?: number;
   wrist?: number;
 }
-export interface Keyframe extends Partial<Transform>, JointPose {
-  channels?: Channel[];
+export interface InstanceColor {
+  mode: "none" | "alpha" | "brightness" | "tint" | "advanced";
+  amount?: number;
+  color?: string;
+  /** RGBA multipliers as percentages, then additive offsets in byte units. */
+  values: [number, number, number, number, number, number, number, number];
+}
+interface Shears {
+  shearX?: number;
+  shearY?: number;
+}
+export interface Keyframe extends Partial<Transform>, JointPose, Shears {
+  colorEffect?: InstanceColor;
+  channels?: (Channel | keyof Shears)[];
   split?: boolean;
   visible?: boolean;
   tween?: boolean;
@@ -458,12 +485,14 @@ export interface Keyframe extends Partial<Transform>, JointPose {
     };
   };
 }
-export interface Placement extends Partial<Transform>, JointPose {
+export interface Placement extends Partial<Transform>, JointPose, Shears {
+  colorEffect?: InstanceColor;
+  scale9?: [number, number, number, number];
   erasures?: Array<{
     part: "fills" | "lines" | "normal";
     polygons: [number, number][][];
   }>;
-  shearX?: number;
+  transformPoint?: [number, number];
   accessibleName?: string;
   description?: string;
   tabIndex?: number;
@@ -476,6 +505,7 @@ export interface Placement extends Partial<Transform>, JointPose {
   orientPath?: boolean;
   reversePath?: boolean;
   player?: { skin: "light" | "dark" | "hidden"; start: "once" | "paused" | "loop" };
+  videoTrim?: [number, number];
   videoCues?: { frame: number; name: string; parameters: Record<string, unknown> }[];
   rovingPath?: boolean;
   motionPath?: [number, number, number][];
@@ -496,6 +526,7 @@ export interface Placement extends Partial<Transform>, JointPose {
     lower: string;
     hand?: string;
     c?: number;
+    translation?: Partial<Record<SlideAxis, [] | [number, number]>>;
     spring?: { enabled: boolean; strength: number; damping: number };
     wristLimits?: [number, number];
     target: string;

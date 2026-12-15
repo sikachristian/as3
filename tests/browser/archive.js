@@ -200,6 +200,7 @@ try {
   archive.url = await listen(backend);
   await mergeBrowserCoverage();
   await page.reload();
+  await page.locator("#shortcutGroups section").first().waitFor({ state: "attached" });
   assert.match(await page.locator("#shortcutGroups").textContent(), /⌘/);
   await page.getByText("Night train", { exact: true }).click();
   await page.waitForSelector("#work");

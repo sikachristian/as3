@@ -973,11 +973,65 @@ export function placementMatrix(v, p) {
     .translate(v.x + px, v.y + py)
     .rotate(v.rotation)
     .scale(v.scaleX, v.scaleY);
-  if (Number.isFinite(p.shearX)) {
-    matrix.c += matrix.a * p.shearX;
-    matrix.d += matrix.b * p.shearX;
+  // Compose local X then Y shear. X alone preserves the decomposition
+  // used by imported FLA files. Keep the registration translation last.
+  const x = v.shearX ?? p.shearX, y = v.shearY ?? p.shearY;
+  if (Number.isFinite(x)) {
+    matrix.c += matrix.a * x;
+    matrix.d += matrix.b * x;
+  }
+  if (Number.isFinite(y)) {
+    matrix.a += matrix.c * y;
+    matrix.b += matrix.d * y;
   }
   return matrix.translate(-px, -py);
+}
+// Source margins are local pixels, independent of the keyframe's scale.
+// Map each source interval into pre-transform coordinates so pivots,
+// reflections and rotation still come from the ordinary placement matrix.
+export function sliceRegions(clip) {
+  const margins = clip.placement.scale9;
+  if (!margins || !clip.scaleX || !clip.scaleY) return null;
+  const d = clip.def;
+  if (!(d.w >= 3 && d.h >= 3)) return null;
+  function axis(start, size, scale, a, b) {
+    // A smaller replacement must retain a nonempty source center.
+    const fit = Math.min(1, (size - 1) / (a + b));
+    a *= fit;
+    b *= fit;
+    const stretch = Math.min(1 / Math.abs(scale), size / (a + b));
+    const end = start + size;
+    const source = [start, start + a, end - b, end];
+    const dest = [start, start + a * stretch, end - b * stretch, end];
+    return [0, 1, 2].map((i) => {
+      const length = dest[i + 1] - dest[i];
+      const factor = length / (source[i + 1] - source[i]);
+      return {
+        start: dest[i],
+        length,
+        factor,
+        offset: dest[i] - source[i] * factor,
+      };
+    });
+  }
+  const cols = axis(d.left ?? 0, d.w, clip.scaleX, margins[0], margins[2]);
+  const rows = axis(d.top ?? 0, d.h, clip.scaleY, margins[1], margins[3]);
+  const cells = [];
+  for (const col of cols)
+    for (const row of rows) {
+      if (col.length <= 1e-9 || row.length <= 1e-9) continue;
+      cells.push({
+        x: col.start,
+        y: row.start,
+        width: col.length,
+        height: row.length,
+        a: col.factor,
+        d: row.factor,
+        e: col.offset,
+        f: row.offset,
+      });
+    }
+  return cells;
 }
 function world(clip) {
   let result = new DOMMatrix();
@@ -1043,11 +1097,22 @@ export function gradientAxis(d) {
 }
 function gradient(ctx, d, start) {
   const [[x, y], [u, v]] = gradientAxis(d);
+  const focal = d.gradientFocal ?? 0;
   const fill = d.gradient === "radial"
-    ? ctx.createRadialGradient(x, y, 0, x, y, Math.hypot(u - x, v - y))
+    ? ctx.createRadialGradient(x + (u - x) * focal, y + (v - y) * focal, 0, x, y, Math.hypot(u - x, v - y))
     : ctx.createLinearGradient(x, y, u, v);
-  fill.addColorStop(0, start);
-  fill.addColorStop(1, d.endColor ?? "#ffffff");
+  if (d.gradientStops) {
+    for (const { offset, color, alpha } of d.gradientStops) {
+      const opacity = Math.round((alpha ?? 1) * 255).toString(16).padStart(2, "0");
+      // The drawing panel stores hex. Imported art can use CSS color names.
+      const value = /^#[a-f0-9]{6}$/i.test(color) ? color + opacity :
+        "color-mix(in srgb, " + color + " " + ((alpha ?? 1) * 100) + "%, transparent)";
+      fill.addColorStop(offset, value);
+    }
+  } else {
+    fill.addColorStop(0, start);
+    fill.addColorStop(1, d.endColor ?? "#ffffff");
+  }
   return fill;
 }
 function bitmapPaint(ctx, clip) {
@@ -1092,13 +1157,15 @@ function cutArtwork(ctx, cuts, part, d) {
   }
 }
 export function probeArtwork(ctx, def, placement, part) {
-  artwork(ctx, { def, placement }, part);
+  artwork(ctx, { def, placement, scaleX: placement.scaleX, scaleY: placement.scaleY }, part);
 }
 function artwork(ctx, clip, part = "normal") {
   const style = clip._shape?.style;
   const d = style ? {
     ...clip.def,
     gradientAxis: undefined,
+    gradientStops: undefined,
+    gradientFocal: undefined,
     gradient: style.gradient,
     endColor: style.endColor,
     angle: style.angle,
@@ -1117,6 +1184,8 @@ function artwork(ctx, clip, part = "normal") {
   if (d.pattern === "dash") ctx.setLineDash([9, 6]);
   if (d.pattern === "dot") ctx.setLineDash([0.1, 8]);
   const cuts = clip.placement?.erasures;
+  const baseOpacity = ctx.globalAlpha;
+  ctx.globalAlpha *= d.fillOpacity ?? 1;
   const outlineOnly = part === "lines" && !d.points;
   if (cuts || outlineOnly) {
     ctx.save();
@@ -1130,21 +1199,21 @@ function artwork(ctx, clip, part = "normal") {
     ctx.fill(path);
   } else if (d.openPath) {
     path = new Path2D(d.art[0][6]);
-  } else for (const shape of d.art ?? []) draw(ctx, shape, paint);
+  } else for (const shape of d.art ?? []) draw(ctx, shape, paint, clip);
   if (cuts || outlineOnly) ctx.restore();
+  ctx.globalAlpha = baseOpacity;
   if (d.outline && part !== "fills") {
+    ctx.globalAlpha *= d.lineOpacity ?? 1;
     if (cuts) {
       ctx.save();
       cutArtwork(ctx, cuts, "lines", d);
     }
     ctx.strokeStyle = d.lineColor ?? "#000000";
-    ctx.lineWidth = d.outline;
-    ctx.lineJoin = ctx.lineCap = "round";
-    if (path) ctx.stroke(path);
-    else if (d.art?.[0]?.[0] === "vector") ctx.stroke(new Path2D(d.art[0][6]));
-    else ctx.stroke();
+    if (!path && d.art?.[0]?.[0] === "vector") path = new Path2D(d.art[0][6]);
+    strokeArtwork(ctx, clip, d.outline, path);
     if (cuts) ctx.restore();
   }
+  ctx.globalAlpha = baseOpacity;
   if (d.pattern) ctx.setLineDash([]);
   if (d.brushClip) ctx.restore();
 }
@@ -1218,6 +1287,17 @@ DisplayObjectContainer.prototype.areInaccessibleObjectsUnderPoint =
   };
 function hit(clip, point, exact, picking = false, areaRoot = false) {
   if (!withinLayer(clip, point, areaRoot)) return null;
+  const slices = sliceRegions(clip);
+  if (slices) {
+    const { x, y } = clip.globalToLocal(point);
+    const cell = slices.find(
+      (c) => x >= c.x && x < c.x + c.width && y >= c.y && y < c.y + c.height,
+    );
+    if (!cell) return null;
+    point = clip.localToGlobal(
+      new Point((x - cell.e) / cell.a, (y - cell.f) / cell.d),
+    );
+  }
   return hitContent(clip, point, exact, picking, false);
 }
 function hitContent(clip, point, exact, picking, ownOnly) {
@@ -2718,7 +2798,37 @@ function drawVector(ctx, op) {
   ctx.fill(local);
   ctx.restore();
 }
-export function draw(ctx, op, paint) {
+// The current canvas path already includes the instance transform. Path2D
+// is transformed at stroke time, so compensate its coordinates explicitly
+// when removing the instance scales from the pen.
+function strokeArtwork(ctx, clip, width, path) {
+  const d = clip?.def ?? {};
+  const mode = d.lineScaleMode ?? "normal";
+  ctx.save();
+  ctx.lineCap = d.lineCap ?? "round";
+  ctx.lineJoin = d.lineJoin ?? "round";
+  ctx.miterLimit = d.miterLimit ?? 3;
+  if (mode !== "normal") {
+    const x = Math.abs(clip.scaleX ?? 1), y = Math.abs(clip.scaleY ?? 1);
+    if (!x || !y) {
+      ctx.restore();
+      return;
+    }
+    if (mode === "horizontal") width *= x;
+    if (mode === "vertical") width *= y;
+    if (path) {
+      const projected = new Path2D();
+      projected.addPath(path, new DOMMatrix().scale(x, y));
+      path = projected;
+    }
+    ctx.scale(1 / x, 1 / y);
+  }
+  ctx.lineWidth = width;
+  if (path) ctx.stroke(path);
+  else ctx.stroke();
+  ctx.restore();
+}
+export function draw(ctx, op, paint, clip) {
   const [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic, linear] = op;
   ctx.fillStyle = paint ?? color;
   if (kind === "vector") return drawVector(ctx, op);
@@ -2726,8 +2836,6 @@ export function draw(ctx, op, paint) {
     return inkStroke(ctx, a, b, profile, samples);
   if (kind === "stroke") {
     ctx.beginPath();
-    ctx.lineWidth = b;
-    ctx.lineJoin = ctx.lineCap = "round";
     ctx.strokeStyle = paint ?? color;
     ctx.moveTo(...a[0]);
     for (let i = 1; i < a.length - 1; i++) {
@@ -2740,9 +2848,18 @@ export function draw(ctx, op, paint) {
         );
     }
     ctx.lineTo(...a.at(-1));
-    ctx.stroke();
+    strokeArtwork(ctx, clip, b);
   } else if (kind === "paint") {
-    ctx.fill(paintPath(a));
+    const path = paintPath(a);
+    ctx.fill(path);
+    if (radius) {
+      ctx.save();
+      ctx.strokeStyle = profile;
+      ctx.lineWidth = radius;
+      ctx.lineJoin = "round";
+      ctx.stroke(path);
+      ctx.restore();
+    }
   } else if (kind === "rect") {
     ctx.beginPath();
     ctx.roundRect(x, y, a, b, radius);
@@ -2761,23 +2878,34 @@ export function draw(ctx, op, paint) {
     ctx.fillText(b, x, y);
   } else throw Error("Unsupported artwork " + kind);
 }
-const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
+const shears = ["shearX", "shearY"];
+const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha", ...shears];
 const properties = [...transforms, "shoulder", "flex", "wrist"];
+const slides = ["elbowX", "elbowY", "wristX", "wristY"];
+const jointProperties = [...properties, ...slides];
+export function limitSlide(limits, value) {
+  if (!limits?.length) return value;
+  return Math.max(limits[0], Math.min(limits[1], value));
+}
 // The time axis of a cubic Bezier is monotone when both control times are in [0,1].
 export function easeAt(mode, t) {
   if (Array.isArray(mode)) {
     if (t === 0 || t === 1) return t;
-    const [x1, y1, x2, y2] = mode;
-    const cubic = (p, q, v) =>
-      3 * (1 - v) * (1 - v) * v * p + 3 * (1 - v) * v * v * q + v * v * v;
-    let lo = 0,
-      hi = 1;
-    for (let i = 0; i < 30; i++) {
-      const u = (lo + hi) / 2;
-      if (cubic(x1, x2, u) < t) lo = u;
-      else hi = u;
+    let i=0;
+    while (i+4<mode.length && t>mode[i+4]) i+=6;
+    const x0=mode[i-2] ?? 0, y0=mode[i-1] ?? 0;
+    const x3=mode[i+4] ?? 1, y3=mode[i+5] ?? 1;
+    const cubic=(a,b,c,d,u)=>{
+      const v=1-u;
+      return v*v*v*a+3*v*v*u*b+3*v*u*u*c+u*u*u*d;
+    };
+    let lo=0, hi=1;
+    for (let j=0;j<30;j++) {
+      const u=(lo+hi)/2;
+      if(cubic(x0,mode[i],mode[i+2],x3,u)<t) lo=u;
+      else hi=u;
     }
-    return cubic(y1, y2, (lo + hi) / 2);
+    return cubic(y0,mode[i+1],mode[i+3],y3,(lo+hi)/2);
   }
   if (mode === "in") return t * t;
   if (mode === "out") return t * (2 - t);
@@ -2918,6 +3046,11 @@ export function pose(p, f) {
     y: p.y ?? 0,
     visible: !show || (f >= show[0] && f <= show[1]),
   };
+  if (p.colorEffect) value.colorEffect=p.colorEffect;
+  for (const k of shears) value[k] = p[k] ?? 0;
+  const translation = p.ik?.translation;
+  if (translation)
+    for (const key of slides) value[key] = p[key] ?? 0;
   if (track) {
     const [key, a, b, start, end, ease] = track;
     const t = Math.max(0, Math.min(1, (f - a) / (b - a)));
@@ -2945,7 +3078,7 @@ export function pose(p, f) {
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
         const u = easeAt(from.ease, t);
-        for (const k of properties) {
+        for (const k of translation ? jointProperties : properties) {
           let left = a,
             right = b;
           if (sparse) {
@@ -2960,11 +3093,21 @@ export function pose(p, f) {
             start.curves?.[k] || start.ease,
             (f - left) / (right - left),
           );
-          value[k] += ((keys[right][k] ?? value[k]) - value[k]) * progress;
+          // Legacy keys omit joint translations. At those keys the
+          // joint returns to its authored rest position.
+          const fallback = shears.includes(k) || (translation && slides.includes(k))
+            ? p[k] ?? 0 : value[k];
+          value[k] += ((keys[right][k] ?? fallback) - value[k]) * progress;
           if (k === "x" || k === "y") {
             const bend = k === "x" ? start.bendX : start.bendY;
             value[k] += 4 * progress * (1 - progress) * (bend ?? 0);
           }
+        }
+        if (f!==a && (value.colorEffect || keys[b].colorEffect)) {
+          const neutral=[100,100,100,100,0,0,0,0];
+          const left=value.colorEffect?.values ?? neutral;
+          const right=(keys[b].colorEffect ?? p.colorEffect)?.values ?? neutral;
+          value.colorEffect={mode:"advanced",values:left.map((start,i)=>start+(right[i]-start)*u)};
         }
         if (from.shape && keys[b].shape && f !== a)
           value.shape = tweenShape(from, keys[b].shape, u);
@@ -2982,13 +3125,24 @@ export function pose(p, f) {
       if (dx || dy) value.rotation = (Math.atan2(dy, dx) * 180) / Math.PI;
     }
   }
+  if (translation) {
+    for (const key of ["x", "y", ...slides])
+      value[key] = limitSlide(translation[key], value[key]);
+  }
+  for (const k of shears)
+    if (!value[k] && !p[k]) delete value[k];
   return value;
 }
 export function graphicFrame(p, frame, total) {
-  const first = p.start ?? 1;
+  // A placement owns the inclusive source range. The first displayed
+  // frame can be offset within it, but looping always wraps to the in point.
+  const [begin, end] = (p.sync && p.videoTrim) || [1, total];
+  const first = Math.max(begin, Math.min(end, p.start ?? begin));
   if (p.sync === "single") return first;
-  const index = first - 1 + Math.max(0, frame - (p.show?.[0] ?? 1));
-  return p.sync === "once" ? Math.min(total, index + 1) : 1 + (index % total);
+  const source = first + Math.max(0, frame - (p.show?.[0] ?? 1));
+  return p.sync === "once"
+    ? Math.min(end, source)
+    : begin + ((source - begin) % (end - begin + 1));
 }
 // A quadratic transition between the two rigid spans keeps the tangent
 // continuous. Shared cross sections form a tapered strip in parent space.
@@ -3163,19 +3317,53 @@ function boneResponse(owner, target, frame, fps) {
   }
   return offsets[frame];
 }
+// Local X is perpendicular to the parent bone. Local Y extends it.
+// Solve with the translated chord, then convert back to joint angles
+// before applying independent rotation limits.
+function jointSegment(length, x, y) {
+  return {
+    length: Math.max(1e-6, Math.hypot(length + y, x)),
+    tilt: Math.atan2(x, length + y),
+  };
+}
 export function solveBones(children, frame = 1, fps = 24) {
+  // Resolve parents before their branches, independently of paint order.
+  // A missing parent or a circular link has no root, so it stays unsolved.
+  const pending = new Map(), queue = [];
   for (const child of children) {
     child._mesh = null;
     child._chain = null;
     child._covered = false;
+    const rig = child.placement.ik;
+    if (!rig) continue;
+    if (!rig.parent) queue.push([child]);
+    else {
+      if (!pending.has(rig.parent)) pending.set(rig.parent, []);
+      pending.get(rig.parent).push(child);
+    }
   }
-  for (const upper of children) {
+  for (const [upper, parent] of queue) {
     const p = upper.placement,
       rig = p.ik;
-    if (!rig) continue;
     const lower = children.find((c) => c.name === rig.lower);
     const target = children.find((c) => c.name === rig.target);
     if (!lower || !target) continue;
+    let base = 0;
+    if (parent) {
+      const { x, y, jx, jy, wx, wy, tx, ty, angle, elbow, wrist } = parent;
+      const [cx, cy, axis] = {
+        shoulder: [x, y, parent.base],
+        elbow: [jx, jy, angle],
+        wrist: [wx, wy, angle + elbow],
+        tip: [tx, ty, angle + elbow + wrist],
+      }[rig.joint] ?? [x, y, parent.base];
+      upper.x = cx - (p.pivotX ?? 0);
+      upper.y = cy - (p.pivotY ?? 0);
+      base = axis;
+    } else if (rig.translation) {
+      upper.x = limitSlide(rig.translation.x, upper.x);
+      upper.y = limitSlide(rig.translation.y, upper.y);
+    }
     const x = upper.x + (p.pivotX ?? 0),
       y = upper.y + (p.pivotY ?? 0);
     let dx = target.x + (target.placement.pivotX ?? 0) - x;
@@ -3192,7 +3380,13 @@ export function solveBones(children, frame = 1, fps = 24) {
         dy += response[1];
       }
     }
-    const { a, b: middle, c = 0 } = rig;
+    const { c = 0 } = rig;
+    let a = rig.a, middle = rig.b, first = 0, second = 0;
+    if (rig.translation) {
+      const v = pose(p, frame);
+      ({ length: a, tilt: first } = jointSegment(a, v.elbowX, v.elbowY));
+      if (c) ({ length: middle, tilt: second } = jointSegment(middle, v.wristX, v.wristY));
+    }
     const hand = c && children.find((child) => child.name === rig.hand);
     if (c && !hand) continue;
     const direction = rig.reverse ? -1 : 1;
@@ -3217,7 +3411,7 @@ export function solveBones(children, frame = 1, fps = 24) {
       wrist = constrainRotation(
         upper.fk
           ? (wristAngle * Math.PI) / 180
-          : direction *
+          : second + direction *
               Math.acos(
                 Math.max(
                   -1,
@@ -3230,8 +3424,8 @@ export function solveBones(children, frame = 1, fps = 24) {
               ),
         rig.wristLimits,
       );
-      const rx = middle + c * Math.cos(wrist),
-        ry = c * Math.sin(wrist);
+      const rx = middle + c * Math.cos(wrist - second),
+        ry = c * Math.sin(wrist - second);
       b = Math.max(1e-9, Math.hypot(rx, ry));
       offset = Math.atan2(ry, rx);
     }
@@ -3239,33 +3433,33 @@ export function solveBones(children, frame = 1, fps = 24) {
     const elbow = constrainRotation(
       upper.fk
         ? (flex * Math.PI) / 180
-        : direction * Math.acos(Math.max(-1, Math.min(1, cosine))) - offset,
+        : direction * Math.acos(Math.max(-1, Math.min(1, cosine))) - offset + first - second,
       rig.elbowLimits,
     );
-    const angle = constrainRotation(
+    const angle = base + constrainRotation(
       upper.fk
         ? (shoulder * Math.PI) / 180
-        : Math.atan2(dy, dx) -
+        : Math.atan2(dy, dx) - base - first -
             Math.atan2(
-              b * Math.sin(elbow + offset),
-              a + b * Math.cos(elbow + offset),
+              b * Math.sin(elbow + second - first + offset),
+              a + b * Math.cos(elbow + second - first + offset),
             ),
       rig.shoulderLimits,
     );
     upper.rotation = (angle * 180) / Math.PI + (rig.upperOffset ?? 0);
     lower.rotation = ((angle + elbow) * 180) / Math.PI + (rig.lowerOffset ?? 0);
-    lower.x = x + a * Math.cos(angle) - (lower.placement.pivotX ?? 0);
-    const jx = x + a * Math.cos(angle),
-      jy = y + a * Math.sin(angle);
+    lower.x = x + a * Math.cos(angle + first) - (lower.placement.pivotX ?? 0);
+    const jx = x + a * Math.cos(angle + first),
+      jy = y + a * Math.sin(angle + first);
     lower.y = jy - (lower.placement.pivotY ?? 0);
-    const wx = jx + middle * Math.cos(angle + elbow),
-      wy = jy + middle * Math.sin(angle + elbow);
+    const wx = jx + middle * Math.cos(angle + elbow + second),
+      wy = jy + middle * Math.sin(angle + elbow + second);
     const tx = wx + c * Math.cos(angle + elbow + wrist),
       ty = wy + c * Math.sin(angle + elbow + wrist);
     if (c) {
       hand.x = wx - (hand.placement.pivotX ?? 0);
       hand.y = wy - (hand.placement.pivotY ?? 0);
-      hand.rotation = ((angle + elbow + wrist) * 180) / Math.PI;
+      hand.rotation = ((angle + elbow + wrist) * 180) / Math.PI + (rig.handOffset ?? 0);
       hand._covered = !!rig.skin;
     }
     if (upper.fk) {
@@ -3273,6 +3467,7 @@ export function solveBones(children, frame = 1, fps = 24) {
       target.y = ty - (target.placement.pivotY ?? 0);
     }
     upper._chain = {
+      base,
       x,
       y,
       jx,
@@ -3288,8 +3483,16 @@ export function solveBones(children, frame = 1, fps = 24) {
       hand,
       target,
     };
+    const linked = pending.get(p.name);
+    if (linked) {
+      pending.delete(p.name);
+      for (const child of linked) queue.push([child, upper._chain]);
+    }
     if (rig.skin) {
-      upper._mesh = skinMesh(upper._chain, rig);
+      upper._mesh = skinMesh(
+        { ...upper._chain, angle: angle + first, elbow: elbow + second - first, wrist: wrist - second },
+        { ...rig, a, b: middle },
+      );
       lower._covered = true;
     }
   }
@@ -3306,6 +3509,7 @@ function applyFrame(clip) {
       child.wrist = v.wrist;
     }
     child._shape = v.shape;
+    child._colorEffect = v.colorEffect;
     if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
     if (p.keys) for (const k of transforms) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
@@ -4306,11 +4510,13 @@ export async function createPlayer({
     }
   }
   const surfaces = new WeakMap();
+  let slicing = false;
   function render(clip, ancestorShown = true, output = ctx) {
     let target = output;
     const fx = clip.placement.effect;
+    const transform = clip._colorEffect?.values;
     if (ancestorShown && clip.visible && clip._shown !== false &&
-        (clip.blendMode !== BlendMode.NORMAL || (fx && !clip.button))) {
+        (clip.blendMode !== BlendMode.NORMAL || transform || (fx && !clip.button))) {
       if (!surfaces.has(clip))
         surfaces.set(
           clip,
@@ -4333,6 +4539,15 @@ export async function createPlayer({
       output.resetTransform();
       output.globalCompositeOperation =
         blends[clip.blendMode] ?? clip.blendMode;
+      if (transform) {
+        const pixels=target.getImageData(0,0,target.canvas.width,target.canvas.height);
+        const data=pixels.data;
+        for(let i=0;i<data.length;i+=4) {
+          if(!data[i+3]) continue;
+          for(let k=0;k<4;k++) data[i+k]=data[i+k]*transform[k]/100+transform[k+4];
+        }
+        target.putImageData(pixels,0,0);
+      }
       if (fx) {
         if ("filter" in output)
           output.filter = filterChain(fx, devicePixelRatio);
@@ -4453,6 +4668,25 @@ export async function createPlayer({
       }
     }
     const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
+    // Render vector children directly into each clipped region. Nested
+    // grids are suppressed to bound work to nine passes per subtree.
+    const cells = rigid && !slicing && sliceRegions(clip);
+    if (cells) {
+      slicing = true;
+      for (const { x, y, width, height, a, d, e, f } of cells) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, width, height);
+        ctx.clip();
+        ctx.transform(a, 0, 0, d, e, f);
+        drawBody(clip, ctx, rigid, shown);
+        ctx.restore();
+      }
+      slicing = false;
+    } else drawBody(clip, ctx, rigid, shown);
+    ctx.restore();
+  }
+  function drawBody(clip, ctx, rigid, shown) {
     if (rigid && clip.bitmap) {
       const smooth = ctx.imageSmoothingEnabled;
       ctx.imageSmoothingEnabled = clip.def.smoothing !== false;
@@ -4466,7 +4700,6 @@ export async function createPlayer({
     if (shown && !clip._wire) clip.graphics._paint(ctx);
     solveBones(clip.children, clip._frame, clip._fps);
     for (const child of clip.children) render(child, shown, ctx);
-    ctx.restore();
   }
   function paint() {
     if (sound && running) for (const track of streaming) syncStream(track);
