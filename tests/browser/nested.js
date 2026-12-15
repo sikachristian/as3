@@ -164,6 +164,20 @@ export async function nested(map) {
           .getContext("2d")
           .getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1)
           .data[0];
+      if (sample(760, 320) !== 248) throw Error("add blend");
+      badge.blendMode = "multiply";
+      const original = devicePixelRatio;
+      Object.defineProperty(window, "devicePixelRatio", {
+        value: original * 2,
+        configurable: true,
+      });
+      player.resize();
+      if (Math.abs(sample(760, 320) - 9) > 1) throw Error("multiply blend");
+      Object.defineProperty(window, "devicePixelRatio", {
+        value: original,
+        configurable: true,
+      });
+      player.resize();
       if (sample(624, 98) !== 18 || sample(604, 84) !== 214)
         throw Error("mask pixels");
       mask._shown = false;

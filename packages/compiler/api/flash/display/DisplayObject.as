@@ -6,6 +6,7 @@ package flash.display {
         public function localToGlobal(p:Point):Point {throw "native";}
         public function hitTestPoint(x:Number,y:Number,shapeFlag:Boolean=false):Boolean {throw "native";}
         public var mask:DisplayObject;
+        public var blendMode:String;
         public var x:Number;
         public var y:Number;
         public var name:String;

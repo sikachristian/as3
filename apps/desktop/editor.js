@@ -358,6 +358,23 @@ function inspect() {
     p.start = Math.min(p.start ?? 1, symbol(p).frames);
   });
   if (!d.field && !d.button) {
+    options(
+      "Blend mode",
+      p.blendMode ?? "normal",
+      {
+        normal: "Normal",
+        layer: "Layer",
+        multiply: "Multiply",
+        screen: "Screen",
+        lighten: "Lighten",
+        darken: "Darken",
+        difference: "Difference",
+        add: "Add",
+        overlay: "Overlay",
+        hardlight: "Hardlight",
+      },
+      (value) => (p.blendMode = value),
+    );
     const masks = { "": "No mask" };
     for (const layer of items)
       if (

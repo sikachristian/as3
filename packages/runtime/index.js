@@ -91,7 +91,20 @@ export class Graphics {
 }
 
 // Function constructors are required by Royale's generated base calls.
+export const BlendMode = Object.freeze({
+  NORMAL: "normal",
+  LAYER: "layer",
+  MULTIPLY: "multiply",
+  SCREEN: "screen",
+  LIGHTEN: "lighten",
+  DARKEN: "darken",
+  DIFFERENCE: "difference",
+  ADD: "add",
+  OVERLAY: "overlay",
+  HARDLIGHT: "hardlight",
+});
 export function DisplayObject() {
+  this.blendMode = BlendMode.NORMAL;
   this.graphics = new Graphics();
   this.mask = null;
   this.parent = null;
@@ -597,6 +610,7 @@ function linkDocument(link, timers) {
           "flash.display.DisplayObject",
           "flash.display.DisplayObjectContainer",
           "flash.display.Shape",
+          "flash.display.BlendMode",
           "flash.display.Sprite",
           "flash.display.Stage",
           "flash.display.Graphics",
@@ -638,6 +652,7 @@ function linkDocument(link, timers) {
       display: {
         MovieClip,
         Graphics,
+        BlendMode,
         Sprite,
         Shape,
         DisplayObject,
@@ -795,6 +810,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
     const def = scene.symbols[p.symbol];
     Object.assign(clip, {
       placement: p,
+      blendMode: p.blendMode ?? BlendMode.NORMAL,
       def,
       visible: true,
       x: p.x ?? 0,
@@ -927,7 +943,42 @@ export async function createPlayer({ container, project, autoplay = false }) {
       pointer;
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip.currentFrame);
-  function render(clip, ancestorShown = true) {
+  const blends = {
+    add: "lighter",
+    hardlight: "hard-light",
+    layer: "source-over",
+  };
+  const surfaces = new WeakMap();
+  function render(clip, ancestorShown = true, output = ctx) {
+    let target = output;
+    if (clip.blendMode !== BlendMode.NORMAL) {
+      if (!surfaces.has(clip))
+        surfaces.set(
+          clip,
+          new OffscreenCanvas(canvas.width, canvas.height).getContext("2d"),
+        );
+      target = surfaces.get(clip);
+      if (
+        target.canvas.width !== canvas.width ||
+        target.canvas.height !== canvas.height
+      ) {
+        target.canvas.width = canvas.width;
+        target.canvas.height = canvas.height;
+      }
+      target.reset();
+      target.setTransform(output.getTransform());
+    }
+    renderContents(clip, ancestorShown, target);
+    if (target !== output) {
+      output.save();
+      output.resetTransform();
+      output.globalCompositeOperation =
+        blends[clip.blendMode] ?? clip.blendMode;
+      output.drawImage(target.canvas, 0, 0);
+      output.restore();
+    }
+  }
+  function renderContents(clip, ancestorShown, ctx) {
     const shown =
       ancestorShown && clip.visible && clip._shown !== false && !isMask(clip);
     ctx.save();
@@ -965,7 +1016,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
     }
     if (shown) for (const shape of clip.def.art ?? []) draw(ctx, shape);
     if (shown) clip.graphics._paint(ctx);
-    for (const child of clip.children) render(child, shown);
+    for (const child of clip.children) render(child, shown, ctx);
     ctx.restore();
   }
   function paint() {

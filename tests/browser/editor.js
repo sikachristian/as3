@@ -308,6 +308,7 @@ export async function editor(origin, map) {
       await page.getByLabel("Rotation", { exact: true }).inputValue(),
       "90",
     );
+    await page.getByLabel("Blend mode").selectOption("multiply");
     await prop("Instance", "aperture");
     await page.click('[title="panel · 1"]');
     await page.getByLabel("Mask layer").selectOption("aperture");

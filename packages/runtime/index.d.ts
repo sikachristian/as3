@@ -104,10 +104,12 @@ export declare class EventDispatcher {
   willTrigger(type: string): boolean;
   dispatchEvent(event: Event): boolean;
 }
+export declare const BlendMode: Readonly<Record<string, string>>;
 export declare class DisplayObject extends EventDispatcher {
   localToGlobal(p: Point): Point;
   globalToLocal(p: Point): Point;
   hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
+  blendMode: string;
   mask: DisplayObject | null;
   readonly parent: DisplayObjectContainer | null;
   readonly root: DisplayObject;
