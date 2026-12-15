@@ -1006,7 +1006,12 @@ function timerClass(timers) {
   };
 }
 
-function linkDocument(link, timers) {
+function linkDocument(link, timers, scene, libraryClass) {
+  const linked = new Set(
+    Object.values(scene.symbols)
+      .map((def) => def.linkage)
+      .filter(Boolean),
+  );
   const bound = new WeakMap();
   const Language = {
     closure(fn, owner) {
@@ -1018,11 +1023,16 @@ function linkDocument(link, timers) {
   };
   const goog = {
     provide(name) {
-      if (name !== "Main" && !/^StudioSymbol\d+$/.test(name))
+      if (
+        !linked.has(name) &&
+        name !== "Main" &&
+        !/^StudioSymbol\d+$/.test(name)
+      )
         throw Error("Unknown document " + name);
     },
     require(name) {
       if (
+        !linked.has(name) &&
         !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.display.MovieClip",
@@ -1060,6 +1070,7 @@ function linkDocument(link, timers) {
   };
   const start = performance.now();
   return link({
+    libraryClass,
     trace(...args) {
       console.log(...args);
       if (document.querySelector('meta[name="as3-preview"]'))
@@ -1319,7 +1330,23 @@ export async function createPlayer({
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
   const timers = new Set();
-  const Main = linkDocument(link, timers);
+  // Keep authored placements on their raw constructors. AS3 new expressions
+  // receive a constructor that hydrates a fresh tree before returning it.
+  const Main = linkDocument(
+    link,
+    timers,
+    scene,
+    (symbol, Type) =>
+      new Proxy(Type, {
+        construct(Target) {
+          const start = clips.length;
+          const result = mount(new Target(), { symbol });
+          const subtree = clips.splice(start);
+          for (const item of subtree.reverse()) item.enter(item._frame);
+          return result;
+        },
+      }),
+  );
   const host = document.createElement("div");
   host.style.cssText =
     "position:relative;width:100%;container-type:inline-size;overflow:hidden";

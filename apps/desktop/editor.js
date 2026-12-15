@@ -805,6 +805,24 @@ function inspect() {
     d.title ?? p.symbol,
     (n) => (d.title = n.trim() || p.symbol),
   );
+  if (!d.button && !d.field && !d.bitmap)
+    field("AS3 class", d.linkage ?? "", (value) => {
+      const name = value.trim();
+      if (!name) {
+        delete d.linkage;
+        return;
+      }
+      if (
+        !/^[A-Z][A-Za-z0-9_]*$/.test(name) ||
+        Object.values(scene.symbols).some(
+          (def) => def !== d && def.linkage === name,
+        )
+      )
+        return note(
+          "Choose a unique AS3 class starting with a capital letter.",
+        );
+      d.linkage = name;
+    });
   const choices = {};
   for (const [id, def] of Object.entries(scene.symbols)) {
     if (!recursive(id) && def.field === d.field && !!def.button === !!d.button)
@@ -1244,6 +1262,7 @@ function inspect() {
     checkpoint();
     const id = "copy" + crypto.randomUUID().slice(0, 8);
     scene.symbols[id] = { ...clone(d), title: (d.title ?? p.symbol) + " copy" };
+    delete scene.symbols[id].linkage;
     p.symbol = id;
     refresh();
   }).className = "wide";

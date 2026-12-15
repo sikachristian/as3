@@ -21,8 +21,8 @@ for (const name of "Object Class String Number Boolean Function int uint Array".
 const mappings = [];
 const linked = new Map();
 for (const [id, def] of Object.entries(scene.symbols)) {
-  if (def !== root && Object.keys(def.actions ?? {}).length) {
-    linked.set(id, "StudioSymbol" + linked.size);
+  if (def !== root && (def.linkage || Object.keys(def.actions ?? {}).length)) {
+    linked.set(id, def.linkage ?? "StudioSymbol" + linked.size);
   }
 }
 function emit(className, def, source, actions) {
@@ -79,7 +79,7 @@ for (const [id, name] of linked) {
   const def = scene.symbols[id];
   const actions = {};
   def.scripts = {};
-  for (const [f, text] of Object.entries(def.actions)) {
+  for (const [f, text] of Object.entries(def.actions ?? {})) {
     const file = id + "/frame" + f + ".as";
     actions[f] = { file, text };
     def.scripts[f] = file;
@@ -182,7 +182,7 @@ write(
   "build/site/project.js",
   "export default {scene:" +
     JSON.stringify(scene) +
-    ",link({goog,flash,org,trace}){let " +
+    ",link({goog,flash,org,trace,libraryClass}){let " +
     classes.join(",") +
     ";\n" +
     code +
@@ -190,7 +190,15 @@ write(
     [...linked]
       .map(([id, name]) => "[" + JSON.stringify(id) + "," + name + "]")
       .join(",") +
-    "]);return Main;}};\n",
+    "]);" +
+    [...linked]
+      .filter(([id]) => scene.symbols[id].linkage)
+      .map(
+        ([id, name]) =>
+          name + "=libraryClass(" + JSON.stringify(id) + "," + name + ");",
+      )
+      .join("") +
+    "return Main;}};\n",
 );
 const npm = (...args) => execFileSync("npm", args, { encoding: "utf8" }).trim();
 const archive = npm(

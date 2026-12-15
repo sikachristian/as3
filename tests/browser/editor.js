@@ -482,6 +482,10 @@ export async function editor(origin, map) {
     await page.locator("#crumbs button").nth(1).click();
     await page.locator("#crumbs button").first().click();
     await page.click('[title="panel · 1"]');
+    await prop("AS3 class", "bad name");
+    await prop("AS3 class", "FirstCard");
+    await prop("AS3 class", "");
+    await prop("AS3 class", "PanelCard");
     await page.getByText("Pick frame", { exact: true }).click();
     await page.getByText("Later", { exact: true }).click();
     await page.getByText("Earlier", { exact: true }).click();
@@ -747,7 +751,7 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await edit("");
     await edit(
-      'import flash.events.MouseEvent;\nstop();\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(1,"Second");}',
+      'import flash.events.MouseEvent;\nstop();\nvar card:PanelCard=new PanelCard();\ncard.gotoAndStop(6);\ncard.y=250;\naddChild(card);\ntrace("Library",card.content.x,panel.currentFrame);\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(1,"Second");}',
     );
     await click("actions");
     await page.selectOption("#source", "main");
@@ -766,8 +770,9 @@ export async function editor(origin, map) {
     await entry.fill("S\nky", { timeout: 15000 });
     await entry.pressSequentially("123");
     assert.equal(await entry.inputValue(), "S\nky1");
+    await page.getByText("Library 12 1", { exact: true }).waitFor();
     await preview.getByText("Start").click({ timeout: 15000 });
-    await page.getByText("Jump to 2", { exact: true }).waitFor();
+    await page.locator("#outputLog").filter({ hasText: "Jump to 2" }).waitFor();
     await page.click("#movie [data-close]");
     await click("projects");
     await click("form");

@@ -110,3 +110,15 @@ Draw with Pencil using a stylus to record pressure and tilt samples. After relea
 ### Silent WebM
 
 With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and skips hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).
+
+### Create a library instance in AS3
+
+Select a vector symbol on stage and enter a unique AS3 class name such as PanelCard. Use a capital letter first and omit packages. The class belongs to the definition, so it stays available after deleting its last placement. Use Make unique before assigning a different class. The vector tree can include nested clips and frame scripts. Native controls and bitmaps are unsupported in these constructors.
+
+```actionscript
+var panelCopy:PanelCard = new PanelCard();
+panelCopy.x = 120;
+panelCopy.y = 60;
+addChild(panelCopy);
+panelCopy.gotoAndStop(1);
+```

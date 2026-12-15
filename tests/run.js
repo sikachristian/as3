@@ -134,6 +134,10 @@ import flash.events.TimerEvent;
 import flash.display.Sprite;
 import flash.display.Shape;
 import flash.display.BlendMode;
+var emblem:Emblem = new Emblem();
+emblem.name = "libraryInstance";
+emblem.gotoAndStop(2);
+addChild(emblem);
 var group:Sprite=new Sprite();
 group.name="badge";
 group.blendMode=BlendMode.ADD;
@@ -154,6 +158,20 @@ clockTimer.start();
 `,
 );
 const nestedScene = structuredClone(scene);
+nestedScene.symbols.emblem = {
+  frames: 2,
+  linkage: "Emblem",
+  children: [{ name: "stamp", symbol: "seal" }],
+};
+nestedScene.symbols.seal = { frames: 1, art: [] };
+for (const key of ["bad", "StudioSymbol1", "MovieClip", "Emblem"]) {
+  const invalid = structuredClone(nestedScene);
+  invalid.symbols.seal.linkage = key;
+  assert.throws(() => validateScene(invalid), /linkage class/);
+}
+const badLibrary = structuredClone(nestedScene);
+badLibrary.symbols.seal.field = "input";
+assert.throws(() => validateScene(badLibrary), /vector symbol/);
 nestedScene.symbols.station.children[1].sync = "loop";
 validateScene(nestedScene);
 delete nestedScene.symbols.station.children[1].sync;

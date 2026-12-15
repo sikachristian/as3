@@ -69,4 +69,46 @@ export function validateScene(scene) {
       valid(scene.height, 8192),
   );
   validate(scene.root);
+  const classes = new Set();
+  function vector(symbol) {
+    const def = scene.symbols[symbol];
+    return (
+      !def.bitmap &&
+      !def.button &&
+      !def.field &&
+      (def.children ?? []).every((p) => vector(p.symbol))
+    );
+  }
+  for (const [id, def] of Object.entries(scene.symbols))
+    if (def.linkage) {
+      const name = def.linkage;
+      assert(
+        typeof name === "string" &&
+          /^[A-Z][A-Za-z0-9_]*$/.test(name) &&
+          !/^StudioSymbol/.test(name) &&
+          ![
+            "Map",
+            "Main",
+            "Array",
+            "Object",
+            "String",
+            "Number",
+            "Boolean",
+            "MovieClip",
+            "TextField",
+            "Function",
+            "Class",
+            "Proxy",
+          ].includes(name) &&
+          !classes.has(name),
+        "Invalid or duplicate linkage class",
+      );
+      classes.add(name);
+      assert(def !== root, "Document class must be Main");
+      validate(id);
+      assert(
+        vector(id),
+        "Linkage requires a vector symbol without bitmaps or native controls",
+      );
+    }
 }

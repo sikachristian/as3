@@ -40,10 +40,54 @@ export async function nested(map) {
       const { player } = await import("./app.js");
       const { Point, MovieClip, GradientType, Matrix, Graphics } =
         await import("./player.js");
+      const { createPlayer } = await import("./player.js");
+      let Card;
+      const stage = await createPlayer({
+        container: document.createElement("div"),
+        project: {
+          scene: {
+            version: 1,
+            root: "r",
+            fps: 24,
+            width: 100,
+            height: 80,
+            symbols: {
+              r: { frames: 1 },
+              card: {
+                frames: 2,
+                linkage: "Card",
+                children: [{ name: "inside", symbol: "inner" }],
+              },
+              inner: { frames: 1 },
+            },
+          },
+          link: ({ goog, libraryClass, flash }) => {
+            goog.provide("Card");
+            goog.require("Card");
+            Card = libraryClass("card", flash.display.MovieClip);
+            return flash.display.MovieClip;
+          },
+        },
+      });
+      const one = new Card(),
+        two = new Card();
+      stage.root.addChild(one);
+      one.gotoAndStop(2);
+      if (
+        one.inside === two.inside ||
+        two.currentFrame !== 1 ||
+        one.currentFrame !== 2
+      )
+        throw Error("shared library state");
+      stage.destroy();
       const canvas = document.querySelector("canvas");
       canvas.dispatchEvent(
         new MouseEvent("click", { clientX: -10, clientY: -10 }),
       );
+      const emblem = player.root.getChildByName("libraryInstance");
+      if (emblem.currentFrame !== 2 || emblem.stamp.parent !== emblem)
+        throw Error("compiled linkage");
+      player.root.removeChild(emblem);
       const badge = player.root.getChildByName("badge");
       if (
         badge.x !== 760 ||
