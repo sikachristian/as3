@@ -234,12 +234,16 @@ export async function editor(origin, map) {
           },
         ],
       },
-      tile: { frames: 1, art: [["rect", 0, 0, 20, 20, "red"]] },
+      tile: { frames: 2, art: [["rect", 0, 0, 20, 20, "red"]] },
     };
     sprites.actions = {};
     await upload(sprites);
     const archive = await download("sheet");
     await archive.saveAs("coverage/frames.zip");
+    await page.click('[title="box · 1"]');
+    await page.getByText("Pick frame", { exact: true }).click();
+    await page.getByTitle("Choose frame 2", { exact: true }).click();
+    assert.equal(await page.getByLabel("First frame").inputValue(), "2");
     const bytes = await readFile(await archive.path());
     const entries = {};
     let off = 0;
@@ -362,6 +366,21 @@ export async function editor(origin, map) {
     await page.locator("#crumbs button").nth(1).click();
     await page.locator("#crumbs button").first().click();
     await page.click('[title="panel · 1"]');
+    await page.getByText("Pick frame", { exact: true }).click();
+    await page.getByText("Later", { exact: true }).click();
+    await page.getByText("Earlier", { exact: true }).click();
+    const idle = page.getByTitle("Choose frame 6 · idle");
+    assert.ok(
+      await idle
+        .locator("canvas")
+        .evaluate(
+          (el) => el.getContext("2d").getImageData(72, 48, 1, 1).data[3] > 0,
+        ),
+    );
+    await idle.click();
+    assert.equal(await page.getByLabel("First frame").inputValue(), "6");
+    await click("undo");
+    assert.equal(await page.getByLabel("First frame").inputValue(), "1");
     await page.getByText("Duplicate", { exact: true }).click();
     await page.getByText("Delete", { exact: true }).click();
     await page.locator("#library button").first().click();

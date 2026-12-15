@@ -92,3 +92,5 @@ Draw two horizontal limbs extending right from their pivots and a third instance
 ### Transparent sprites
 
 Deselect all layers at the document root and choose **PNG sequence + sheet**. The ZIP contains one transparent PNG per frame, a uniform grid in sheet.png and sheet.json with frame rectangles, start times in seconds, labels and FPS. The export strips the document background rectangle and uses authored canvas animation. Hidden layers, scripts and audio are omitted. Use Publish for DOM text and buttons. Reduce the frame count or stage dimensions for sheets over 32 million pixels or 16,384 pixels on one side.
+
+For a symbol with multiple frames, click Pick frame in Properties. Earlier and Later page through nine canvas thumbnails at a time. Click a pose to change First frame for this instance. Labels appear beside the frame number. Thumbnails omit native controls and scripts.

@@ -542,3 +542,24 @@ pre:empty {
 #library button[data-kit]::before {
   content: "+";
 }
+.poses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.poses:empty {
+  display: none;
+}
+.poses button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px;
+  height: auto;
+  font-size: 11px;
+}
+.poses canvas {
+  display: block;
+  width: 100%;
+  margin-bottom: 3px;
+  background: #16191d;
+}

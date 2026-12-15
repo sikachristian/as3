@@ -177,8 +177,16 @@ function bundle(files) {
     word(0),
   ]);
 }
-async function rasterize() {
+function canvasScene() {
   const copy = clone({ ...scene, sounds: undefined });
+  for (const data of Object.values(copy.symbols)) {
+    delete data.scripts;
+    if (data.children) data.children = data.children.filter((c) => !c.hidden);
+  }
+  return copy;
+}
+async function rasterize() {
+  const copy = canvasScene();
   const { width: w, height: h, fps, symbols } = copy;
   const main = symbols[copy.root],
     count = main.frames;
@@ -190,10 +198,6 @@ async function rasterize() {
     return note(
       "Sprite sheet too large. Reduce the frame count or stage size.",
     );
-  for (const data of Object.values(symbols)) {
-    delete data.scripts;
-    if (data.children) data.children = data.children.filter((c) => !c.hidden);
-  }
   main.art.shift();
   const container = document.createElement("div");
   const player = await createPlayer({
@@ -327,13 +331,9 @@ function paint() {
       ? [frame - 1, frame]
       : [frame];
   for (const f of frames) {
-    const copy = clone({ ...scene, sounds: undefined });
+    const copy = canvasScene();
     copy.root = path.at(-1);
     const def = copy.symbols[copy.root];
-    for (const data of Object.values(copy.symbols)) {
-      delete data.scripts;
-      if (data.children) data.children = data.children.filter((p) => !p.hidden);
-    }
     for (const p of def.children)
       if (!p.sync)
         p.start =
@@ -426,6 +426,60 @@ function options(title, initial, choices, apply) {
   };
   label.append(select);
   $("properties").append(label);
+}
+async function framePicker(grid, p, start) {
+  const copy = canvasScene();
+  copy.root = p.symbol;
+  const d = copy.symbols[p.symbol],
+    container = document.createElement("div");
+  copy.width = 144;
+  copy.height = 96;
+  const player = await createPlayer({
+    container,
+    images,
+    project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
+  });
+  try {
+    const w = d.w ?? scene.width,
+      h = d.h ?? scene.height;
+    const scale = Math.min(136 / w, 88 / h);
+    player.root.scaleX = player.root.scaleY = scale;
+    player.root.x = (144 - w * scale) / 2 - (d.left ?? 0) * scale;
+    player.root.y = (96 - h * scale) / 2 - (d.top ?? 0) * scale;
+    grid.replaceChildren();
+    for (let i = start; i < Math.min(start + 9, d.frames + 1); i++) {
+      player.root.enter(i);
+      player.resize();
+      const label = Object.keys(d.labels ?? {}).find(
+        (key) => d.labels[key] === i,
+      );
+      const text = label ? i + " · " + label : String(i);
+      const tile = button(
+        grid,
+        text,
+        () => {
+          checkpoint();
+          p.start = i;
+          refresh();
+        },
+        i === (p.start ?? 1),
+      );
+      tile.title = "Choose frame " + text;
+      const thumb = document.createElement("canvas");
+      thumb.width = 144;
+      thumb.height = 96;
+      thumb
+        .getContext("2d")
+        .drawImage(container.querySelector("canvas"), 0, 0, 144, 96);
+      tile.prepend(thumb);
+    }
+    if (start > 1)
+      button(grid, "Earlier", () => framePicker(grid, p, start - 9));
+    if (start + 9 <= d.frames)
+      button(grid, "Later", () => framePicker(grid, p, start + 9));
+  } finally {
+    player.destroy();
+  }
 }
 function inspect() {
   const box = $("properties");
@@ -929,6 +983,14 @@ function inspect() {
         else delete p.sync;
       },
     );
+    if (d.frames > 1) {
+      const grid = document.createElement("div");
+      grid.className = "wide poses";
+      button(box, "Pick frame", () =>
+        framePicker(grid, p, 1 + 9 * Math.floor(((p.start ?? 1) - 1) / 9)),
+      ).className = "wide";
+      box.append(grid);
+    }
     field(
       "First frame",
       p.start ?? 1,
