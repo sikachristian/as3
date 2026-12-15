@@ -161,6 +161,26 @@ export async function exercise(coverage) {
             () => make({ link: ({ goog }) => goog.provide("foo") }),
             /document/,
           );
+          const sync = structuredClone(project.scene);
+          const children = sync.symbols.station.children;
+          children[1].sync = "loop";
+          children[2].sync = "once";
+          children[2].show = [2, 288];
+          const linked = await make({ scene: sync });
+          linked.root.gotoAndStop(30);
+          if (
+            linked.root.east.currentFrame !== 6 ||
+            linked.root.west.currentFrame !== 24 ||
+            linked.root.east.isPlaying
+          )
+            throw Error("sync end");
+          linked.root.gotoAndStop(3);
+          if (
+            linked.root.east.currentFrame !== 3 ||
+            linked.root.west.currentFrame !== 8
+          )
+            throw Error("backward sync");
+          linked.destroy();
           const custom = structuredClone(project.scene);
           custom.symbols.clock.labels = { late: 23, noon: 12 };
           const sample = await make({ scene: custom });

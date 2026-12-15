@@ -184,7 +184,9 @@ function paint() {
     const def = copy.symbols[copy.root];
     for (const data of Object.values(copy.symbols)) delete data.scripts;
     for (const p of def.children)
-      p.start = (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
+      if (!p.sync)
+        p.start =
+          (((p.start ?? 1) + f - 2) % copy.symbols[p.symbol].frames) + 1;
     createPlayer({
       container: $("art"),
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
@@ -243,6 +245,23 @@ function move(p, x, y) {
     p.x = x;
     p.y = y;
   }
+}
+function options(title, initial, choices, apply) {
+  const label = document.createElement("label"),
+    select = document.createElement("select");
+  label.textContent = title;
+  label.className = "wide";
+  for (const [key, name] of Object.entries(choices))
+    select.add(new Option(name, key));
+  select.setAttribute("aria-label", title);
+  select.value = initial;
+  select.onchange = () => {
+    checkpoint();
+    apply(select.value);
+    refresh();
+  };
+  label.append(select);
+  $("properties").append(label);
 }
 function inspect() {
   const box = $("properties");
@@ -329,6 +348,28 @@ function inspect() {
       },
       "color",
     );
+  if (!d.field && !d.button) {
+    options(
+      "Playback",
+      p.sync ?? "",
+      {
+        "": "MovieClip · independent",
+        loop: "Graphic · loop",
+        once: "Graphic · play once",
+        single: "Graphic · single frame",
+      },
+      (mode) => {
+        if (mode) p.sync = mode;
+        else delete p.sync;
+      },
+    );
+    field(
+      "First frame",
+      p.start ?? 1,
+      (n) => (p.start = Math.min(d.frames, Math.max(1, Math.round(n)))),
+      "number",
+    );
+  }
   if (!d.field && !d.button)
     button(box, "Edit symbol", () => navigate([...path, p.symbol])).className =
       "wide";

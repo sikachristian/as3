@@ -21,6 +21,13 @@ export function validateScene(scene) {
       names.add(c.name);
       validate(c.symbol, [...parents, key]);
       assert(valid(c.start ?? 1, scene.symbols[c.symbol].frames), "Bad start");
+      if (c.sync)
+        assert(
+          ["single", "loop", "once"].includes(c.sync) &&
+            !scene.symbols[c.symbol].field &&
+            !scene.symbols[c.symbol].button,
+          "Invalid Graphic placement",
+        );
       if (c.show)
         assert(
           valid(c.show[0], c.show[1]) && valid(c.show[1], s.frames),

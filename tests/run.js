@@ -10,7 +10,7 @@ await import("./collect.js");
 (await import("./movieclip.js")).movieclip();
 const { exercise } = await import("./browser/station.js");
 const { validateScene } = await import("../packages/scene/validate.js");
-const { pose } = await import("../packages/runtime/index.js");
+const { pose, graphicFrame } = await import("../packages/runtime/index.js");
 assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
 assert.equal(
   pose(
@@ -20,11 +20,13 @@ assert.equal(
   12,
 );
 assert.equal(pose({ keys: { 1: { x: 12, tween: true } } }, 7).x, 12);
+assert.equal(graphicFrame({ sync: "single", start: 7 }, 500, 12), 7);
 const scene = JSON.parse(fs.readFileSync("examples/station/project.json"));
 for (const change of [
   (c) => (c.symbol = "station"),
   (c) => (c.name = "train"),
   (c) => (c.start = 0),
+  (c) => (c.sync = "bogus"),
   (c) => (c.track = ["x", 1, 500, 0, 5, "linear"]),
 ]) {
   const bad = structuredClone(scene);
@@ -59,6 +61,9 @@ const hash = () =>
 const map = coverageLib.createCoverageMap({});
 fs.cpSync("examples/station", "coverage/nested", { recursive: true });
 const nestedScene = structuredClone(scene);
+nestedScene.symbols.station.children[1].sync = "loop";
+validateScene(nestedScene);
+delete nestedScene.symbols.station.children[1].sync;
 nestedScene.symbols.clock.labels = { hold: 1 };
 nestedScene.symbols.clock.actions = {
   1: "stop(); hand.x = 36; hand.gotoAndStop(3);",

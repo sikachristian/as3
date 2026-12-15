@@ -32,7 +32,7 @@ Object.defineProperties(MovieClip.prototype, {
   },
   isPlaying: {
     get() {
-      return this.playing && this.totalFrames > 1;
+      return !this.placement.sync && this.playing && this.totalFrames > 1;
     },
   },
   currentLabels: {
@@ -260,11 +260,19 @@ export function pose(p, f) {
   }
   return value;
 }
+export function graphicFrame(p, frame, total) {
+  const first = p.start ?? 1;
+  if (p.sync === "single") return first;
+  const index = first - 1 + Math.max(0, frame - (p.show?.[0] ?? 1));
+  return p.sync === "once" ? Math.min(total, index + 1) : 1 + (index % total);
+}
 function applyFrame(clip) {
   for (const child of clip.children) {
     const p = child.placement;
     const v = pose(p, clip.currentFrame);
     child._shown = v.visible;
+    if (p.sync)
+      child.enter(graphicFrame(p, clip.currentFrame, child.totalFrames));
     if (p.keys) {
       child.x = v.x;
       child.y = v.y;
@@ -342,8 +350,9 @@ export async function createPlayer({ container, project, autoplay = false }) {
       if (depth >= 64) throw Error("Recursive frame jump");
       clip._frame = frame;
       applyFrame(clip);
-      if (sound && running && def.cues?.[frame]) chime(def.cues[frame]);
-      if (def.scripts?.[frame]) {
+      if (!p.sync && sound && running && def.cues?.[frame])
+        chime(def.cues[frame]);
+      if (!p.sync && def.scripts?.[frame]) {
         depth++;
         try {
           clip["frame" + frame]();

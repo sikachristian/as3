@@ -119,6 +119,12 @@ export async function editor(origin, map) {
     assert.equal(await page.evaluate(() => window.tones), 0);
     await frame(1);
     await page.click('[title="east · 1"]');
+    await page.getByLabel("Playback", { exact: true }).selectOption("loop");
+    await prop("First frame", 7);
+    await frame(10);
+    await page.getByLabel("Playback", { exact: true }).selectOption("single");
+    await page.getByLabel("Playback", { exact: true }).selectOption("");
+    await frame(1);
     await click("extend");
     assert.equal(
       await page.locator(".track:first-child button").nth(26).innerText(),
