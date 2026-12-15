@@ -85,6 +85,38 @@ function archive() {
 }
 
 export async function checkXflMore(page) {
+  const run = (kind, width = 120) =>
+    `<DOM${kind}Text width="${width}" height="48" name="${kind}" lineType="multiline" isSelectable="false">
+      ${matrix}<color><Color alphaMultiplier="0.5"/></color>
+      <textRuns><DOMTextRun><characters>One&#13;Two</characters>
+        <textAttrs><DOMTextAttrs alpha="0.4" face="_serif" alignment="right" bold="true" letterSpacing="1.5"/></textAttrs>
+      </DOMTextRun></textRuns>
+    </DOM${kind}Text>`;
+  const fields = await page.evaluate(async (xml) => {
+    const { readFolder } = await import("/xfl.js");
+    const doc = await readFolder([Object.assign(new Blob([xml]), {
+      webkitRelativePath: "Fields/DOMDocument.xml",
+    })], "");
+    const defs = doc.scene.symbols;
+    const rows = defs.scene.children.flatMap(p => defs[p.symbol].children ?? [p]);
+    return {
+      warnings: doc.legacy.warnings,
+      styles: rows.map(p => {
+        const d = defs[p.symbol];
+        return [d.field, d.text, p.x, p.alpha, d.font, d.weight, d.spacing, d.align, d.mode, d.canvasText];
+      }),
+    };
+  }, `<DOMDocument ${ns}><timelines><DOMTimeline><layers>${layer(key(
+    run("Static") + run("Input") + `<DOMGroup>${matrix}<members>${run("Dynamic")}</members></DOMGroup>` + run("Static", 0)
+  ))}</layers></DOMTimeline></timelines></DOMDocument>`);
+  const expected = ["One\nTwo", 22, 0.2, "serif", 700, 1.5, "right", "multiline"];
+  assert.deepEqual(fields.styles.slice(0, 3), [
+    ["output", ...expected, true],
+    ["input", ...expected, false],
+    ["output", ...expected, true],
+  ]);
+  assert.equal(fields.styles[3][1], "One\rTwo");
+  assert.ok(fields.warnings.includes("Using basic text styling: Static"));
   const result = await page.evaluate(async (data) => {
     const { readXfl, readFolder } = await import("/xfl.js");
     const { stageClipLayers } = await import("/import-names.js");

@@ -1,3 +1,4 @@
+import { readText } from "./xfl-text.js";
 import { frameMark, readLayer, readMatrix } from "./xfl.js";
 import { argb, jpegSize } from "./binary-bitmap.js";
 import { readEffects } from "./effects.js";
@@ -792,10 +793,11 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     }
     return Object.assign(def, bounds.finish());
   }
+  const textAlpha = new WeakMap();
   function transform(el) {
     const m = el.querySelector(":scope > matrix > Matrix") ?? el;
     const ink = el.querySelector(":scope > color > Color") ?? el;
-    const result = { ...readMatrix(m), alpha: num(ink, "alphaMultiplier", 1) };
+    const result = { ...readMatrix(m), alpha: num(ink, "alphaMultiplier", 1) * (textAlpha.get(el) ?? 1) };
     if (ink !== el) {
       const factor = num(ink, "tintMultiplier");
       const rgb = ink.getAttribute("tintColor") ?? "#000000";
@@ -835,7 +837,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         // CS5 can repeat the parent transform on a grouped shape.
         const matrix = child.querySelector(":scope > matrix > Matrix");
         const duplicate =
-          matrix &&
+          matrix && !textAlpha.has(child) &&
           matrix.isEqualNode(el.querySelector(":scope > matrix > Matrix"));
         if (symbol) {
           children.push({
@@ -851,7 +853,23 @@ export async function timelineProject(docs, project, num, check, videoSound) {
       symbols[id] = { title, frames: 1, children, art: [] };
     } else if (type === "DOMShape" || type === "DOMRectangleObject")
       symbols[id] = shape(el, title);
-    else if (type === "DOMStaticText" || type === "DOMDynamicText") {
+    else if (["DOMStaticText", "DOMDynamicText", "DOMInputText"].includes(type)) {
+      // Use the same first-run typography as simple XFL projects. Malformed
+      // dimensions should not cost a recovered timeline its remaining artwork.
+      if (el.querySelector("textRuns > DOMTextRun")) {
+        try {
+          const { definition, placement } = readText(el);
+          if (type === "DOMInputText") {
+            definition.field = "input";
+            definition.canvasText = false;
+          }
+          symbols[id] = { title, ...definition };
+          textAlpha.set(el, placement.alpha);
+          return id;
+        } catch {
+          warnings.add("Using basic text styling: " + title);
+        }
+      }
       const attrs = el.querySelector("DOMTextAttrs") ?? el;
       symbols[id] = {
         title,

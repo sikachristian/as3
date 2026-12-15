@@ -633,6 +633,8 @@ Brush and Eraser retain pressure and tilt when supplied by the browser. The tool
 
 The timeline importer preserves skew and reflection, gradient stop positions and opacity, tint and channel adjustments, guide and lock state, and the first frame of Graphic instances. Color and skew can change during a motion span. Check recovered projects against a reference render before relying on them for production.
 
+The timeline importer reads classic static, dynamic and input text. Each field uses the first text run’s font, weight, size, spacing, alignment, ink and opacity. Later runs keep their characters but share that style. Fonts resolve locally. Review line breaks when the original font is unavailable.
+
 ### XFL masks and filters
 
 A vector mask layer becomes an editable Graphic with its own exposures. The artwork underneath keeps its timing, including across blank mask frames. Bitmap and text silhouettes and intersections of nested masks still need manual work.
