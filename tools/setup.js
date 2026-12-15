@@ -96,3 +96,22 @@ writeFileSync(
   "java-home",
   process.env.JAVA_HOME || ".tools/jdk-17.0.21.1+2-jre/Contents/Home",
 );
+
+// The ActionScript formatter shares the compiler's runtime dependencies.
+const formatter = "formatter-0.9.12.jar";
+if (!existsSync(formatter))
+  run("curl", [
+    "-fsSL",
+    "--retry",
+    "3",
+    "-o",
+    formatter,
+    "https://repo.maven.apache.org/maven2/org/apache/royale/compiler/formatter/0.9.12/" +
+      formatter,
+  ]);
+verify(
+  formatter,
+  "sha256",
+  "hex",
+  "86c6ae82035645fcf3c96f8e5c678b7e786a1b7ac0a1f54a619563e8d792002f",
+);

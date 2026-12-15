@@ -17,3 +17,6 @@ coverage/
 /docs/Adobe-checklist.md
 /docs/CS6-baseline.md
 /docs/features.md
+
+# Machine-local design inspection sessions
+/.impeccable/hook.cache.json

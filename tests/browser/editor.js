@@ -1,4 +1,4 @@
-import { compressedXfl, nestedXfl } from "../xfl.js";
+import { compressedXfl, nestedXfl, timelineXfl } from "../xfl.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
@@ -82,7 +82,10 @@ export async function editor(origin, map) {
   };
   const download = async (id) => {
     const event = page.waitForEvent("download", { timeout: 20000 });
-    await click(id);
+    if (id === "save") {
+      await click("saveOptions");
+      await click("downloadProject");
+    } else await click(id);
     return await event;
   };
   const upload = async (data) => {
@@ -119,12 +122,7 @@ export async function editor(origin, map) {
         ),
       }),
     );
-    for (const name of [
-      "xfl-text.js",
-      "xfl-shape.js",
-      "binary-bitmap.js",
-      "archive-store.js",
-    ])
+    for (const name of ["xfl-text.js", "xfl-shape.js", "binary-bitmap.js","archive-store.js"])
       await page.route("**/" + name, (r) =>
         r.fulfill({
           contentType: "text/javascript",
@@ -579,10 +577,19 @@ export async function editor(origin, map) {
       const { width, height } = await keyCell("rangeBox", 1).boundingBox();
       return [width, height];
     };
-    for (const width of [10, 15, 30, 44, 20]) {
+    for (const width of [10, 15, 30, 44, 2, 6, 4]) {
       await page.selectOption("#frameWidth", String(width));
       assert.deepEqual(await sizeOfRow(), [width, 26]);
     }
+    await click("fitTimeline");
+    assert.equal(await page.inputValue("#frameWidth"), "fit");
+    assert.ok(await page.locator("#rows").evaluate(
+      (rows) => rows.scrollWidth <= rows.clientWidth + 1,
+    ));
+    await click("fitTimeline");
+    assert.equal(await page.inputValue("#frameWidth"), "4");
+    await page.selectOption("#frameWidth", "20");
+    assert.deepEqual(await sizeOfRow(), [20, 26]);
     await click("shortRows");
     await (await reveal(page.getByLabel("Layer height"))).selectOption("3");
     assert.deepEqual(await sizeOfRow(), [20, 54]);
@@ -1313,6 +1320,24 @@ export async function editor(origin, map) {
     assert.equal(paintDef.art[0][7].stops.length, 2);
     assert.equal(await page.locator("#library button").count(), 20);
     assert.equal(defs[defs.scene.children.at(-1).symbol].text, "Title");
+    await click("projects");
+    await chooseLegacy("Timeline.fla", timelineXfl());
+    await page.waitForSelector("#work:visible");
+    const importedGame = JSON.parse(
+      await readFile(await (await download("save")).path(), "utf8"),
+    );
+    const gameDefs = importedGame.scene.symbols;
+    assert.equal(gameDefs.scene.frames, 3);
+    assert.equal(gameDefs.scene.labels.menu, 2);
+    const group = gameDefs.scene.children[0];
+    assert.deepEqual(group.show, [2, 3]);
+    const member = gameDefs[group.symbol].children[0];
+    assert.equal(group.x + member.x, 12);
+    assert.equal(group.y + member.y, 18);
+    assert.equal(gameDefs[member.symbol].kind, "paint");
+    assert.equal(importedGame.legacy.scripts[0].source, "stop();");
+    assert.deepEqual(importedGame.actions, {});
+    assert.deepEqual(gameDefs.scene.scripts, {});
     await click("projects");
     await chooseLegacy("Square.fla", compressedXfl());
     await page.getByTitle("actor · 4", { exact: true }).click();

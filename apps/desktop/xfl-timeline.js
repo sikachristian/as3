@@ -1,0 +1,443 @@
+// Timeline-oriented XFL import. XML is only used as data. Embedded scripts
+// are kept outside the compiler inputs, along with their original locations.
+const round = (n) => Math.round(n * 100) / 100;
+function twips(token) {
+  if (token[0] !== "#") return Number(token) / 20;
+  const [whole, fraction = ""] = token.slice(1).split(".");
+  // CS5 uses signed 24.8 hexadecimal coordinates.
+  return (
+    (((parseInt(whole, 16) << 8) >> 8) +
+      parseInt(fraction.padEnd(2, "0"), 16) / 256) /
+    20
+  );
+}
+function paths(source, limit, check) {
+  const result = [];
+  let points;
+  for (const [, op, args] of source
+    .replace(/S\d+/g, "")
+    .matchAll(/([!|\[])([^!|\[]+)/g)) {
+    const v = args.trim().split(/\s+/).map(twips);
+    check(
+      v.length === (op === "[" ? 4 : 2) &&
+        v.every(Number.isFinite) &&
+        --limit.segments >= 0,
+    );
+    if (op === "!") {
+      if (!points || points.at(-1)[0] !== v[0] || points.at(-1)[1] !== v[1]) {
+        points = [v];
+        result.push(points);
+      }
+    } else if (op === "|") {
+      check(points);
+      points.push(v);
+    } else {
+      check(points);
+      const [x, y] = points.at(-1),
+        [cx, cy, u, w] = v;
+      const count = Math.min(
+        12,
+        Math.max(
+          1,
+          Math.ceil(Math.sqrt(Math.hypot(x + u - 2 * cx, y + w - 2 * cy))),
+        ),
+      );
+      for (let j = 1; j < count; j++) {
+        const t = j / count,
+          s = 1 - t;
+        points.push([
+          s * s * x + 2 * s * t * cx + t * t * u,
+          s * s * y + 2 * s * t * cy + t * t * w,
+        ]);
+      }
+      points.push([u, w]);
+    }
+  }
+  return result;
+}
+// Adobe stores oriented boundaries in pieces, often one segment per Edge.
+// Follow endpoints so holes retain their opposite winding.
+function join(paths) {
+  const starts = new Map(),
+    result = [];
+  for (const line of paths) {
+    const key = line[0].join();
+    if (!starts.has(key)) starts.set(key, []);
+    starts.get(key).push(line);
+  }
+  for (const group of starts.values())
+    while (group.length) {
+      const poly = group.pop().slice(),
+        start = poly[0].join();
+      while (poly.at(-1).join() !== start) {
+        const next = starts.get(poly.at(-1).join())?.pop();
+        if (!next) break;
+        for (let i = 1; i < next.length; i++) poly.push(next[i]);
+      }
+      if (poly.length > 2)
+        result.push(poly.map(([x, y]) => [round(x), round(y)]));
+    }
+  return result;
+}
+function box() {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  return {
+    add(x, y) {
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x);
+      bottom = Math.max(bottom, y);
+    },
+    finish() {
+      return left === Infinity
+        ? { w: 1, h: 1 }
+        : {
+            left,
+            top,
+            w: Math.max(1, right - left),
+            h: Math.max(1, bottom - top),
+          };
+    },
+  };
+}
+export function timelineProject(docs, project, num, check) {
+  const { scene } = project,
+    { symbols } = scene,
+    doc = docs.get("DOMDocument.xml");
+  const ids = new Map(),
+    timelines = new Map(),
+    warnings = new Set(),
+    limit = { segments: 160000 };
+  const legacy = (project.legacy = { scripts: [], media: [], warnings: [] });
+  let serial = 0,
+    placements = 0;
+  const root = (symbols.scene = {
+    frames: 1,
+    labels: {},
+    scripts: {},
+    children: [],
+    art: [
+      [
+        "rect",
+        0,
+        0,
+        scene.width,
+        scene.height,
+        doc.documentElement.getAttribute("backgroundColor") ?? "#ffffff",
+      ],
+    ],
+  });
+  timelines.set("scene", doc);
+  for (const inc of doc.querySelectorAll("symbols > Include")) {
+    const xml = check(docs.get("LIBRARY/" + inc.getAttribute("href"))),
+      title = xml.documentElement.getAttribute("name"),
+      id = "clip" + ++serial;
+    check(title && !ids.has(title));
+    ids.set(title, id);
+    symbols[id] = { title, frames: 1, labels: {}, children: [], art: [] };
+    timelines.set(id, xml);
+  }
+  let pixels = 0;
+  for (const media of doc.querySelectorAll("media > *")) {
+    const title = media.getAttribute("name");
+    legacy.media.push({ name: title, type: media.localName });
+    const bytes = docs.png?.get("LIBRARY/" + media.getAttribute("href"));
+    if (media.localName !== "DOMBitmapItem" || !bytes) {
+      warnings.add(media.localName + " retained as a library reference only");
+      continue;
+    }
+    const data = new DataView(bytes.buffer);
+    const w = data.getUint32(16),
+      h = data.getUint32(20);
+    check(
+      data.getUint32(0) === 0x89504e47 &&
+        w > 0 &&
+        h > 0 &&
+        w <= 8192 &&
+        h <= 8192 &&
+        (pixels += w * h) <= 32000000,
+    );
+    let raw = "";
+    for (let i = 0; i < bytes.length; i += 8192)
+      raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    const id = "bitmap" + ++serial;
+    ids.set(title, id);
+    symbols[id] = {
+      kind: "bitmap",
+      title,
+      frames: 1,
+      w,
+      h,
+      bitmap: btoa(raw),
+    };
+  }
+  function color(node) {
+    const c = node?.getAttribute("color") ?? "#000000",
+      a = node ? num(node, "alpha", 1) : 1;
+    check(/^#[a-f\d]{6}$/i.test(c) && a >= 0 && a <= 1);
+    return a === 1
+      ? c
+      : c +
+          Math.round(255 * a)
+            .toString(16)
+            .padStart(2, "0");
+  }
+  function shape(el, title) {
+    const bounds = box(),
+      art = [],
+      def = { title, frames: 1, art };
+    const fills = new Map(),
+      strokes = new Map();
+    for (const item of el.querySelectorAll("FillStyle"))
+      fills.set(item.getAttribute("index"), { item, lines: [] });
+    for (const item of el.querySelectorAll("StrokeStyle"))
+      strokes.set(item.getAttribute("index"), { item, lines: [] });
+    for (const edge of el.querySelectorAll("Edge")) {
+      const segments = paths(edge.getAttribute("edges") ?? "", limit, check);
+      for (const line of segments) {
+        if (line.length < 2) continue;
+        fills.get(edge.getAttribute("fillStyle1"))?.lines.push(line);
+        fills
+          .get(edge.getAttribute("fillStyle0"))
+          ?.lines.push([...line].reverse());
+        strokes.get(edge.getAttribute("strokeStyle"))?.lines.push(line);
+        for (const [x, y] of line) bounds.add(x, y);
+      }
+    }
+    for (const { item, lines } of fills.values()) {
+      const stops = item.querySelectorAll("GradientEntry"),
+        ink = color(stops[0] ?? item.querySelector("SolidColor"));
+      if (stops.length && fills.size === 1) {
+        const m = item.querySelector("Matrix") ?? item;
+        def.gradient = item.querySelector("RadialGradient")
+          ? "radial"
+          : "linear";
+        def.angle = (Math.atan2(num(m, "b"), num(m, "a", 1)) * 180) / Math.PI;
+        def.fill = ink;
+        def.endColor = color(stops[stops.length - 1]);
+      }
+      if (el.localName === "DOMRectangleObject") {
+        const x = num(el, "x"),
+          y = num(el, "y"),
+          w = num(el, "objectWidth"),
+          h = num(el, "objectHeight");
+        bounds.add(x, y);
+        bounds.add(x + w, y + h);
+        art.push(["rect", x, y, w, h, ink, num(el, "topLeftRadius")]);
+      } else {
+        const polys = join(lines);
+        if (polys.length) art.push(["paint", 0, 0, polys, 0, ink]);
+      }
+    }
+    for (const { item, lines } of strokes.values()) {
+      const width = num(item.querySelector("SolidStroke") ?? item, "weight", 1),
+        ink = color(item.querySelector("SolidColor"));
+      for (const line of lines) art.push(["stroke", 0, 0, line, width, ink]);
+    }
+    return Object.assign(def, bounds.finish());
+  }
+  function transform(el) {
+    const m = el.querySelector(":scope > matrix > Matrix") ?? el;
+    const a = num(m, "a", 1),
+      b = num(m, "b"),
+      c = num(m, "c"),
+      d = num(m, "d", 1),
+      scaleX = Math.hypot(a, b);
+    if (Math.abs(a * c + b * d) > 1e-4)
+      warnings.add("Skew approximated with rotation and scale");
+    return {
+      x: num(m, "tx"),
+      y: num(m, "ty"),
+      rotation: (Math.atan2(b, a) * 180) / Math.PI,
+      scaleX,
+      scaleY: scaleX ? (a * d - b * c) / scaleX : d,
+      alpha: num(el.querySelector("Color") ?? el, "alphaMultiplier", 1),
+    };
+  }
+  function instance(el, title, depth = 0) {
+    check(depth < 24 && ++placements < 6000);
+    const type = el.localName;
+    if (type === "DOMSymbolInstance" || type === "DOMBitmapInstance")
+      return ids.get(el.getAttribute("libraryItemName"));
+    const id = "part" + ++serial;
+    if (type === "DOMGroup") {
+      const children = [];
+      for (const child of el.querySelector("members")?.children ?? []) {
+        const symbol = instance(child, title, depth + 1);
+        // CS5 can repeat the parent transform on a grouped shape.
+        const matrix = child.querySelector(":scope > matrix > Matrix");
+        const duplicate =
+          matrix &&
+          matrix.isEqualNode(el.querySelector(":scope > matrix > Matrix"));
+        if (symbol)
+          children.push({
+            name: "member" + children.length,
+            symbol,
+            ...(duplicate
+              ? { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, alpha: 1 }
+              : transform(child)),
+          });
+      }
+      symbols[id] = { title, frames: 1, children, art: [] };
+    } else if (type === "DOMShape" || type === "DOMRectangleObject")
+      symbols[id] = shape(el, title);
+    else if (type === "DOMStaticText" || type === "DOMDynamicText") {
+      const attrs = el.querySelector("DOMTextAttrs") ?? el;
+      symbols[id] = {
+        title,
+        frames: 1,
+        field: "output",
+        text: [...el.querySelectorAll("characters")]
+          .map((n) => n.textContent)
+          .join(""),
+        size: num(attrs, "size", 12),
+        ink: attrs.getAttribute("fillColor") ?? "#000000",
+        w: Math.max(1, num(el, "width")),
+        h: Math.max(1, num(el, "height")),
+      };
+    } else {
+      warnings.add(type + " skipped");
+      return;
+    }
+    return id;
+  }
+  for (const [id, xml] of timelines) {
+    const timeline = xml.querySelectorAll("DOMTimeline");
+    check(timeline.length === 1);
+    const def = symbols[id],
+      used = new Set();
+    if (xml.querySelector("filters > *")) warnings.add("Filters omitted");
+    for (const layer of [
+      ...timeline[0].querySelectorAll("layers > DOMLayer"),
+    ].reverse()) {
+      const label = layer.getAttribute("name") ?? "Layer";
+      const frames = [...layer.querySelectorAll("frames > DOMFrame")];
+      for (const [i, frame] of frames.entries()) {
+        const start = num(frame, "index") + 1,
+          end = start + num(frame, "duration", 1) - 1;
+        check(
+          Number.isInteger(start) &&
+            Number.isInteger(end) &&
+            start >= 1 &&
+            end >= start &&
+            end <= 2000,
+        );
+        def.frames = Math.max(def.frames, end);
+        const key = frame.getAttribute("name");
+        if (key && !(key in def.labels)) def.labels[key] = start;
+        for (const script of frame.querySelectorAll("Actionscript > script"))
+          legacy.scripts.push({
+            symbol: def.title ?? "Scene 1",
+            layer: label,
+            frame: start,
+            source: script.textContent,
+          });
+        if (frame.getAttribute("tweenType") === "shape")
+          warnings.add("Shape tweens kept as keyframes");
+        for (const [j, el] of [
+          ...(frame.querySelector("elements")?.children ?? []),
+        ].entries()) {
+          const title = el.getAttribute("name") || label + " " + start;
+          const symbol = instance(el, title);
+          if (!symbol) continue;
+          let name = title.replace(/\W/g, "_");
+          if (!/^[A-Za-z_]/.test(name) || name in Object.prototype)
+            name = "asset_" + name;
+          if (used.has(name)) name += "_" + placements;
+          while (used.has(name)) name += "_";
+          used.add(name);
+          const pos = transform(el),
+            p = { symbol, name, show: [start, end], ...pos };
+          if (
+            layer.getAttribute("layerType") === "guide" ||
+            layer.getAttribute("visible") === "false"
+          )
+            p.hidden = true;
+          if (el.getAttribute("symbolType") === "graphic")
+            p.sync =
+              el.getAttribute("loop") === "single frame" ? "single" : "loop";
+          if (frame.getAttribute("tweenType") === "motion") {
+            const next = frames[i + 1]?.querySelector("elements")?.children[j];
+            if (
+              next &&
+              next.getAttribute("libraryItemName") ===
+                el.getAttribute("libraryItemName")
+            ) {
+              p.keys = { [start]: { ...pos, visible: true, tween: true } };
+              if (end > start) {
+                const to = transform(next),
+                  last = { visible: true };
+                for (const k of Object.keys(pos))
+                  last[k] =
+                    pos[k] +
+                    ((to[k] - pos[k]) * (end - start)) / (end - start + 1);
+                p.keys[end] = last;
+              }
+              p.keys[end + 1] = { visible: false };
+            }
+          }
+          def.children.push(p);
+        }
+      }
+    }
+  }
+  // A single-color vector can be fully edited as Studio paint. Rebase
+  // to its top left while preserving the original stage position.
+  for (const parent of Object.values(symbols))
+    for (const p of parent.children ?? []) {
+      const v = symbols[p.symbol];
+      if (v.art?.length !== 1 || v.art[0][0] !== "paint" || p.keys) continue;
+      const [, , , paths, , fill] = v.art[0];
+      const angle = (p.rotation * Math.PI) / 180,
+        dx = v.left * p.scaleX,
+        dy = v.top * p.scaleY;
+      p.x += dx * Math.cos(angle) - dy * Math.sin(angle);
+      p.y += dx * Math.sin(angle) + dy * Math.cos(angle);
+      for (const path of paths)
+        for (const point of path) {
+          point[0] = round(point[0] - v.left);
+          point[1] = round(point[1] - v.top);
+        }
+      v.kind = "paint";
+      v.fill = fill;
+      v.polygons = paths.map((path) =>
+        path.map(([x, y]) => [
+          Math.round((100000 * x) / v.w) / 100000,
+          Math.round((100000 * y) / v.h) / 100000,
+        ]),
+      );
+      delete v.left;
+      delete v.top;
+    }
+  let budget = 60000;
+  function bounds(id, depth) {
+    check(depth < 40 && --budget > 0);
+    const def = symbols[id];
+    if (!def.children) return;
+    const b = box();
+    for (const p of def.children) {
+      bounds(p.symbol, depth + 1);
+      const child = symbols[p.symbol],
+        angle = (p.rotation * Math.PI) / 180;
+      if (p.show?.[0] === 1 && p.show[1] === def.frames) delete p.show;
+      for (const x of [0, child.w])
+        for (const y of [0, child.h]) {
+          const u = ((child.left ?? 0) + x) * p.scaleX,
+            v = ((child.top ?? 0) + y) * p.scaleY;
+          b.add(
+            p.x + u * Math.cos(angle) - v * Math.sin(angle),
+            p.y + u * Math.sin(angle) + v * Math.cos(angle),
+          );
+        }
+    }
+    if (def !== root) Object.assign(def, b.finish());
+  }
+  for (const id of Object.keys(symbols)) bounds(id, 0);
+  if (legacy.scripts.length)
+    warnings.add("ActionScript preserved as inactive source");
+  legacy.warnings = [...warnings];
+  return project;
+}

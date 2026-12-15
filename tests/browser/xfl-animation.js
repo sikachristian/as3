@@ -62,7 +62,6 @@ export async function checkAnimatedXfl(page) {
       );
     const errors = [];
     for (const [doc, seq] of [
-      [stage.replace("<fonts>", "<media/><fonts>"), frames],
       [stage, frames.replace('name="red"', 'tweenType="shape"')],
     ]) {
       try {
@@ -126,6 +125,6 @@ export async function checkAnimatedXfl(page) {
     "ActionScript omitted",
     "Embedded fonts replaced with local fonts",
   ]);
-  assert.match(result.errors[0], /media/);
-  assert.match(result.errors[1], /tween/);
+
+  assert.match(result.errors[0], /tween/);
 }

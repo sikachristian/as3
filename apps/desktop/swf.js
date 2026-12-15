@@ -102,7 +102,25 @@ export async function swfImages(file) {
   }
   check(pos === size);
   const data = new DataView(body.buffer);
-  pos = Math.ceil((5 + 4 * (body[0] >>> 3)) / 8);
+  // Signed, bit-packed RECT coordinates describe the movie, independently
+  // of the native dimensions of the bitmaps in its library.
+  const n = body[0] >>> 3;
+  pos = Math.ceil((5 + 4 * n) / 8);
+  check(n > 0 && pos + 4 <= size);
+  let bit = 5;
+  function coordinate() {
+    let value = 0;
+    for (let i = 0; i < n; i++, bit++)
+      value = value * 2 + ((body[bit >> 3] >> (7 - (bit % 8))) & 1);
+    return value >= 2 ** (n - 1) ? value - 2 ** n : value;
+  }
+  const left = coordinate(),
+    right = coordinate(),
+    top = coordinate(),
+    bottom = coordinate();
+  const width = Math.ceil((right - left) / 20),
+    height = Math.ceil((bottom - top) / 20);
+  check(width > 0 && height > 0 && Math.max(width, height) <= 8192);
   const fps = Math.max(
     1,
     Math.min(120, Math.round(data.getUint16(pos, true) / 256)),
@@ -134,5 +152,5 @@ export async function swfImages(file) {
     pos += len;
   }
   check(images.length);
-  return { fps, images };
+  return { fps, images, width, height };
 }

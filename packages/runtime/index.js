@@ -1104,9 +1104,8 @@ function maskPath(mask, wire = false) {
       }
     }
   // A graphic mask may contain a synchronized timeline of nested shapes.
-  for (const child of mask.children) {
-    if (child._shown !== false && child.visible)
-      path.addPath(maskPath(child, wire));
+  for (const child of mask.children ?? []) {
+    if (child._shown !== false && child.visible) path.addPath(maskPath(child, wire));
   }
   if (wire && (mask.bitmap || mask.button))
     path.rect(0, 0, mask.def.w, mask.def.h);
@@ -2612,8 +2611,15 @@ export function paintPath(polys) {
 }
 // SWF gradients span ±16384 twips. Draw in gradient space so affine
 // transformations preserve the focal point, elliptical axes and skew.
-function drawVector(ctx, svg, gradient, pen) {
-  const path = new Path2D(svg);
+const vectorPaths = new WeakMap();
+function drawVector(ctx, op) {
+  const [, , , , , , svg, gradient, pen] = op;
+  let cached = vectorPaths.get(op);
+  if (!cached || cached.svg !== svg) {
+    cached = { svg, path: new Path2D(svg) };
+    vectorPaths.set(op, cached);
+  }
+  const { path } = cached;
   if (pen) {
     ctx.save();
     ctx.lineWidth = pen.weight;
@@ -2641,13 +2647,10 @@ function drawVector(ctx, svg, gradient, pen) {
   ctx.fill(local);
   ctx.restore();
 }
-export function draw(
-  ctx,
-  [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic],
-  paint,
-) {
+export function draw(ctx, op, paint) {
+  const [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic] = op;
   ctx.fillStyle = paint ?? color;
-  if (kind === "vector") return drawVector(ctx, radius, profile, samples);
+  if (kind === "vector") return drawVector(ctx, op);
   if (kind === "stroke" && profile)
     return inkStroke(ctx, a, b, profile, samples);
   if (kind === "stroke") {
@@ -3890,7 +3893,8 @@ export async function createPlayer({
   function render(clip, ancestorShown = true, output = ctx) {
     let target = output;
     const fx = clip.placement.effect;
-    if (clip.blendMode !== BlendMode.NORMAL || (fx && !clip.button)) {
+    if (ancestorShown && clip.visible && clip._shown !== false &&
+        (clip.blendMode !== BlendMode.NORMAL || (fx && !clip.button))) {
       if (!surfaces.has(clip))
         surfaces.set(
           clip,

@@ -1,4 +1,6 @@
+import { proxyArchive } from "./archive.js";
 import { generate } from "./agent.js";
+import { formatAS3 } from "./format.js";
 import { createServer } from "node:http";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -81,15 +83,27 @@ export function studio(config) {
       res.setHeader("X-Frame-Options", "DENY");
       if (req.method === "POST") {
         assert.equal(req.headers.origin, "http://" + host);
-        assert(["/compile", "/assistant"].includes(req.url));
+        assert(["/compile", "/assistant", "/format", "/archive"].includes(req.url));
         assert.equal(req.headers["content-type"], "application/json");
+        // Binary FLA imports include embedded bitmaps and expanded vector paths.
+        const limit = req.url === "/archive" ? 128 : req.url === "/compile" ? 96 : 4;
         assert(
-          +req.headers["content-length"] <=
-            (req.url === "/compile" ? 96 : 4) * 1024 * 1024,
-          "Request exceeds local size limit",
+          +req.headers["content-length"] <= limit * 1024 * 1024,
+          "Project exceeds " + limit + " MiB",
         );
         let body = "";
         for await (const chunk of req.setEncoding("utf8")) body += chunk;
+        if (req.url === "/archive") {
+          await proxyArchive(body, config?.archive, res);
+          return;
+        }
+        if (req.url === "/format") {
+          const formatted = await formatAS3(JSON.parse(body).source);
+          res
+            .writeHead(200, { "Content-Type": "text/plain; charset=utf-8" })
+            .end(formatted);
+          return;
+        }
         if (req.url === "/assistant") {
           const result = await generate(JSON.parse(body), compile, config);
           res
@@ -117,19 +131,22 @@ export function studio(config) {
         "/workspace.js": "apps/desktop/workspace.js",
         "/inter.woff2": "apps/desktop/inter.woff2",
         "/studio.css": "apps/desktop/studio.css",
+        "/help.js": "apps/desktop/help.js",
+        "/gallery.js": "apps/desktop/gallery.js",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
         "/xfl-text.js": "apps/desktop/xfl-text.js",
         "/xfl-shape.js": "apps/desktop/xfl-shape.js",
+        "/import-names.js": "apps/desktop/import-names.js",
         "/preview-frames.js": "apps/desktop/preview-frames.js",
         "/archive-store.js": "apps/desktop/archive-store.js",
-        "/binary-fla.js": "apps/desktop/binary-fla.js",
         "/binary-actions.js": "apps/desktop/binary-actions.js",
         "/binary-video.js": "apps/desktop/binary-video.js",
         "/binary-text.js": "apps/desktop/binary-text.js",
         "/binary-bitmap.js": "apps/desktop/binary-bitmap.js",
-        "/import-names.js": "apps/desktop/import-names.js",
+        "/binary-fla.js": "apps/desktop/binary-fla.js",
         "/xfl.js": "apps/desktop/xfl.js",
+        "/xfl-timeline.js": "apps/desktop/xfl-timeline.js",
         "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
         "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",
         "/swf.js": "apps/desktop/swf.js",

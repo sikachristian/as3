@@ -10,7 +10,7 @@ Draw a scene, animate it on a timeline, and write ActionScript 3 to make it resp
 
 ## Run locally
 
-Use Node.js 24, npm 11, Google Chrome and Java 17. Set `JAVA_HOME` to your Java installation. On Apple Silicon Macs, setup can download a checksum-verified Temurin 17 runtime if `JAVA_HOME` is unset. Setup also uses npm and tar to fetch and verify Apache Royale 0.9.12. Allow network access for installation.
+Use Node.js 24, npm 11, Google Chrome and Java 17. Set `JAVA_HOME` to your Java installation. On Apple Silicon Macs, setup can download a checksum-verified Temurin 17 runtime if `JAVA_HOME` is unset. Setup fetches and verifies Apache Royale 0.9.12 and its matching ActionScript formatter. Existing installations can run `npm run setup` to add the formatter. Allow network access for installation.
 
 ```sh
 git clone https://github.com/sikachristian/as3.git
@@ -27,7 +27,7 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 1. Open **Northbound**. Choose **Test Movie**, click **Depart** and watch the train stop at frame 288. Use **Replay** to go back to the beginning.
 2. Close Test Movie. Select the first frame and open **Actions** to see how a mouse listener starts the train. The source also lives in [start.as](examples/station/frames/start.as).
 3. Change a keyframe and scrub the timeline. **Play** previews authored motion. **Test Movie** compiles and executes your scripts.
-4. **Save** downloads an editable `.as3studio` project. **Publish** creates the HTML app you can share.
+4. **Save** updates your [project archive](docs/project-archive.md). Use the arrow beside Save to make a copy or download an editable `.as3studio` file. **Publish** creates the HTML app you can share.
 
 | Open this example | Try this |
 | --- | --- |
@@ -108,7 +108,6 @@ The player supports nested timelines, named children, library class instances, t
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
-| [Legacy FLA recovery](docs/binary-recovery.md) | Recover nested timelines, vector artwork, text, bitmaps, original PCM samples and VP6 footage. Extract media and inspect inactive scripts and unresolved placements. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
 
 **Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
@@ -153,7 +152,7 @@ Start with a small reproducible project and the expected result. For compatibili
 
 Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
 
-See the [98 Flash Professional CC 2015 authoring checks](docs/flash-authoring.md) for drawing, animation, video, audio and publishing comparisons.
+[Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Flash Professional CC 2015 authoring checks](docs/flash-authoring.md)
 
 ## License
 

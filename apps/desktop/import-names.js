@@ -150,3 +150,34 @@ export function nameImport(project) {
   for (const id of Object.keys(defs)) visit(id);
   return project;
 }
+
+// Binary FLAs wrap an entire source layer in a synchronized symbol. Promote
+// stage placements only. Nested clips retain their own local playback clocks.
+export function stageClipLayers(project) {
+  if (!project.legacy?.importReport || !project.legacy.recovery) return project;
+  const { symbols, root } = project.scene;
+  const stage = symbols[root];
+  const masks = new Set(stage.children.map((p) => p.mask).filter(Boolean));
+  const names = new Set(stage.children.map((p) => p.name.toLowerCase()));
+  const labels = new Set();
+  stage.children = stage.children.flatMap((track) => {
+    const layer = symbols[track.symbol];
+    // A mask must remain one composite silhouette for all its targets.
+    if (!/^layer\d+$/.test(track.symbol) || masks.has(track.name) ||
+        !layer.children.some((p) => /^clip\d+$/.test(p.symbol))) return [track];
+    delete symbols[track.symbol];
+    return layer.children.map((p) => {
+      const title = symbols[p.symbol].title || p.name;
+      const name = unique(p.name, names, "");
+      const layerName = unique(title, labels);
+      return {
+        ...p, name, layerName,
+        ...(track.hidden && { hidden: true }),
+        ...(track.locked && { locked: true }),
+        ...(track.mask && { mask: track.mask }),
+      };
+    });
+  });
+  project.legacy.importReport.stageLayers = stage.children.length;
+  return project;
+}

@@ -36,6 +36,7 @@
             multiple
             hidden
           />
+          <button id="archiveToggle">Saved projects</button>
           <button id="restore" hidden>↺　Resume autosave</button>
           <div class="overline" style="margin-top: 24px">ANIMATION LABS</div>
           <button id="timing">◷　Timing Lab</button>
@@ -44,7 +45,16 @@
           <button id="workshop">◉　Symbol workshop</button>
           <small>LOCAL EDITION　 /　 0.1</small>
         </article>
-        <section class="templates">
+        <section id="archivePane" hidden>
+          <div class="archiveHeading">
+            <b>Saved projects</b>
+            <button id="examplesToggle">Examples</button>
+          </div>
+          <div id="archiveStatus" role="status"></div>
+          <div id="archiveGrid"></div>
+          <button id="moreProjects" hidden>Show more</button>
+        </section>
+        <section class="templates" id="examplesPane">
           <div class="overline">START FROM AN EXAMPLE</div>
           <button id="station">
             <b>Northbound</b><span>Timeline animation · 24 fps</span>
@@ -102,25 +112,32 @@
     />
     <div id="work" hidden>
       <header>
-        <button id="projects" title="Projects">
+        <button id="projects" aria-label="Projects">
           <svg><use href="#mark" /></svg></button
         ><input id="name" aria-label="Project name" /><button id="save">
           Save</button
-        ><button
-          id="recoverAssets"
-          title="Download recovered media and import report"
-          hidden
-        >
-          Extract media</button
-        ><button id="undo">Undo</button><button id="redo">Redo</button
-        ><button id="kit">Import Figma</button>
+        ><button id="saveOptions" popovertarget="saveMenu" aria-label="More save options"></button>
+        <div id="saveMenu" popover>
+          <button id="saveAs">Save As…</button>
+          <button id="downloadProject">Download .as3studio</button>
+        </div>
+        <button id="undo">Undo</button><button id="redo">Redo</button
+        ><button id="recoverAssets" title="Download recovered media and import report" hidden>Extract media</button>
+        <button id="kit">Import Figma</button>
         <div class="space"></div>
+        <button id="shortcuts" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+/" aria-haspopup="dialog">
+          <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="3"/>
+            <path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/>
+          </svg>
+        </button>
+        <button id="tourStart" aria-haspopup="dialog" aria-label="Start editor walkthrough">Tour</button>
         <button id="ask">✦ AS3 Assistant</button
         ><button id="actions">ƒx　Actions</button
         ><button id="test">▷　Test Movie</button
         ><button id="publish" class="primary">Publish ↗</button>
       </header>
-      <nav>
+      <nav aria-label="Stage tools">
         <button data-tool="select" title="Select (V)">
           <svg viewBox="0 0 24 24">
             <path d="M5 3 19 14 12 14 8 20Z" fill="currentColor" />
@@ -294,7 +311,12 @@
           ></button
           ><b>Timeline</b
           ><button id="centerFrame" title="Center frame">Center</button
-          ><select id="frameWidth" aria-label="Frame view">
+          ><button id="fitTimeline" title="Fit all frames" aria-label="Fit timeline" aria-pressed="false">Fit</button
+          ><select id="frameWidth" aria-label="Frame view" title="Timeline zoom">
+            <option value="fit">Fit all</option>
+            <option value="2">2 px</option>
+            <option value="4">4 px</option>
+            <option value="6">6 px</option>
             <option value="10">Tiny</option>
             <option value="15">Small</option>
             <option selected value="20">Normal</option>
@@ -314,7 +336,12 @@
           ></span
           ><button id="extend">Frame F5</button
           ><button id="cutFrame" title="Remove frame (Shift-F5)">− Frame</button
-          ><button id="key">Key F6</button><button id="empty">Blank F7</button
+          ><button id="key" title="Insert keyframe (F6)" aria-label="Insert keyframe" aria-keyshortcuts="F6">
+            <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 10a6 6 0 1 1 4 4l-2 2H9v3H6v3H2v-4z"/>
+              <circle cx="16" cy="8" r="1"/>
+            </svg>
+          </button><button id="empty">Blank F7</button
           ><button id="tween">Tween</button>
           <select id="frameOps" aria-label="Frame operations">
             <option value="" disabled selected>Frames…</option>
@@ -340,6 +367,52 @@
         <div id="rows"></div>
       </section>
     </div>
+    <dialog id="shortcutWindow" aria-labelledby="shortcutTitle">
+      <div class="bar">
+        <b id="shortcutTitle">Keyboard shortcuts</b>
+        <button type="button" class="closeWindow" data-close aria-label="Close shortcuts">×</button>
+      </div>
+      <label id="keySearch">
+        <input id="shortcutSearch" type="search" aria-label="Search shortcuts" autocomplete="off" placeholder="Search by action or key" autofocus />
+      </label>
+      <div id="shortcutGroups"></div>
+      <p id="noShortcuts" role="status" hidden>No matching shortcuts. Try “frame” or “save”.</p>
+      <div class="helpFoot">
+        <span>On some keyboards, hold Fn to use the F keys.</span>
+        <button id="tourFromKeys">Start walkthrough</button>
+      </div>
+    </dialog>
+    <dialog id="tour" aria-labelledby="tourTitle" aria-describedby="tourText">
+      <div id="tourLight" aria-hidden="true"></div>
+      <section id="tourCard">
+        <div class="tourBar">
+          <span id="tourCount"></span>
+          <button id="tourMotion" aria-label="Pause animation">Pause</button>
+          <button class="closeWindow" data-close aria-label="Exit walkthrough">×</button>
+        </div>
+        <canvas id="tourArt" width="720" height="256" aria-hidden="true"></canvas>
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="tourTitle"></h2>
+          <p id="tourText"></p>
+        </div>
+        <div class="tourBar">
+          <button id="tourBack">Back</button>
+          <div id="tourProgress" aria-hidden="true"></div>
+          <button id="tourNext" class="primary" autofocus>Next</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="copyDialog" class="taskWindow" aria-label="Save As">
+      <form method="dialog" id="copyForm">
+        <div class="bar"><b>Save As</b><button type="button" data-close aria-label="Close">×</button></div>
+        <label for="copyName">Name the new copy</label>
+        <input id="copyName" maxlength="90" required />
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button>
+          <button class="primary" id="confirmCopy">Save copy</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="newDialog" class="taskWindow" aria-label="New project">
       <form method="dialog" id="newForm">
         <div class="bar">
@@ -747,6 +820,7 @@
       ></textarea>
       <div class="dialogActions">
         <span id="sourceHelp" role="status"></span>
+        <button id="formatSource" title="Format this ActionScript file">Format</button>
         <button data-close>Cancel</button>
         <button id="saveSources" class="primary">Apply files</button>
       </div>
@@ -760,6 +834,7 @@
         <button id="frameSource" aria-pressed="true">Current frame</button
         ><button id="mainSource" aria-pressed="false">Main.as</button>
         <button id="manageSources">Classes &amp; interfaces</button>
+        <button id="formatScript" title="Format the active ActionScript source">Format</button>
       </div>
       <div class="codeBody">
         <pre id="lineNumbers" aria-hidden="true"></pre>

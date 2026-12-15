@@ -1,0 +1,76 @@
+# Opening an FLA in AS3 Studio
+
+## Open and check a source file
+
+1. Keep the original FLA and its neighboring assets together. Save any edits in Studio before refreshing the browser after an importer update.
+2. On the welcome screen choose **Open project…** and select the original `.fla`. For an unpacked XFL project, choose **Open XFL folder…** and select the folder containing `DOMDocument.xml`. Resume autosave restores an earlier conversion and skips the importer.
+3. Read the import warning. Check the stage dimensions, FPS, frame count and layer names against the source. Use the **Frame** field to inspect the start, middle, end and transitions. Studio may open on a populated frame so artwork is immediately visible.
+4. Inspect the Library for missing symbols. For a long binary timeline, each main row controls a synchronized symbol. Open that symbol to edit the individual placements. Blank exposures, audio cues and script-only rows can have keys without visible art.
+5. Choose **Save** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. Open the original SWF separately in a compatible player to compare interaction and sound. Studio’s SWF image import cannot recover the authoring timeline.
+
+## Troubleshooting map
+
+| Symptom | What Studio now does | How to check |
+| --- | --- | --- |
+| A solid silhouette obscures artwork | Reads binary mask relationships and clips nested vectors using the synchronized mask | Check what appears at the edge of the character as it moves |
+| Holes in eyes, hands or wrappers | Joins contour endpoints within one Flash twip and tracks strokes separately from fills | Zoom in on closed curves and outlines |
+| Flat or missing sky and title | Reads gradient matrices, color stops and alpha | Compare the title and background with the SWF |
+| Missing rows or drifting timing | Reads Flash 8 frame durations independently of geometry, including blank and sound frames | Compare row counts and scrub across cuts |
+| Poses jump or stay frozen | Reads graphic start frames and loop modes and interpolates supported single-symbol tweens | Compare consecutive frames inside a motion span |
+| Sound row appears empty | Imports recognized embedded Flash 8 PCM WAV cues within the preview budget | Check the music markers and test playback from just before a cue |
+| Names are generic or repeated | Assigns distinct names and updates mask links while retaining original layer labels | Compare Library names with instance names before reconnecting external code |
+
+## Stage size and large timelines
+
+Studio reads the document rectangle from a legacy FLA in twips, with 20 twips per pixel. XFL uses the stage dimensions in DOMDocument.xml. SWF image recovery uses the movie rectangle. Zoom to fit changes only the view. Adding a new video at the document root resizes the stage to the video pixels. Nested video imports and replacements leave the document dimensions alone.
+
+| Symptom | Importer change | Verification |
+| --- | --- | --- |
+| A 16∶9 clip opens at 550 × 400 | Read native document bounds before HTML publishing preferences | Weekend 1 cutscene opens at 1920 × 1080 |
+| Rough drawings appear but finished art is gray | Decode lossless bitmap streams, retain original JPEG bytes and reuse library assets | Ending P1 includes 14 bitmaps and 150 source symbols |
+| Main and back layers drift or collapse | Read frame trailers independently of shape tables | Ending P1 has 313 frames with 86 keys on the main animation row and 74 on back |
+| A large document drops later drawings | Separate the vector budget from browser autosave capacity and limit nested preview work to active exposures | Check the import report and save an editable local copy |
+| Placements refer to a missing library stream | Keep their transform and timing linked to a named empty symbol | In chase.fla, 14 placements reference absent symbol 281 |
+
+### Ending P1 checks
+
+Open the original Ending P1.fla. Check 1920 × 1080, 24 fps, 17 rows and 623 layer keyframes. Inspect frames 1, 150 and 313. Save to disk because this project exceeds local browser autosave capacity. The large-project compiler accepts up to 96 MiB. An import report of zero omissions covers recognized records only. Compare visually against the original before publishing.
+
+Run the integration test with a local copy of the source.
+
+```sh
+node tests/ending-import.js "/path/to/Ending P1.fla"
+```
+
+## CandyBar Adventure verification
+
+The [original FLA and SWF](https://bfdi.tv/assets/) are separate files. Open the FLA for editing and use the SWF for the original game. The source is unfinished.
+
+- Stage size is 550 × 400 at 18 fps. The document has 26 layers, 1,040 frames and 1,396 layer keyframes including blank exposures.
+- Frame 1 shows the sky. Check the title at 41, the character holding the wrapper at 135, and the ending at 1,040.
+- Groozy masks Foozy, Roozy and Kabloozy. The two Poozy rows are distinct source layers.
+- Sound markers fall on frames 78, 149, 213, 393 and 456. The imported previews are mono at 11,025 Hz. The source retains full-quality audio.
+
+Run the regression check from the repository root with Node and a local copy of the source.
+
+```sh
+node tests/candybar-import.js "/path/to/CandyBarAdventure.fla"
+```
+
+## Recovery limits
+
+Binary FLA recovery is approximate. Original scripts do not run automatically. The Frame Actions row preserves timing only. Text, effects, complex tweens, other media formats and additional scenes may be missing. The binary reader limits timeline recovery to the first page and 2,000 frames, with additional limits on artwork complexity and sound size. Keep the source if the import warning reports omissions. A converted Studio project cannot restore discarded records. Reopen the original after any importer fix.
+
+## Checking nested artwork
+
+When poses look stretched or doubled, open the symbol and inspect its layer switches. Studio now keeps hidden rows inside nested timelines and preserves the shear component of each placement matrix. Hidden artwork stays editable. A single main layer can contain many animated symbols.
+
+For Pico Christmas assetss.fla, expect a 1920 × 1080 stage, 330 frames at 24 fps, 27 main keys, 160 library symbols and 556 symbol placements across the document. Check the opening pose, the transition at frames 50–55 and the final pose at 330. The regression test checks the original transform coefficients and 29 hidden layers.
+
+```sh
+node tests/pico-import.js "/path/to/Pico Christmas assetss.fla"
+```
+
+### Checking a suspected dropped frame
+
+Watch the frame number while playing. A source hold repeats a pose while the frame number advances. A missing exposure has no visible drawing. If a solid tint obscures the underlying artwork, check the instance blend mode. The importer reads supported blend modes on unfiltered binary placements. Pico Christmas uses Hard Light at frame 81. The regression check walks all 330 exposures and verifies that each contains visible artwork.

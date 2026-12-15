@@ -180,11 +180,6 @@ function parseMember(bytes) {
   const text = new TextDecoder().decode(bytes);
   supported(!/<!DOCTYPE/i.test(text));
   const doc = new DOMParser().parseFromString(text, "application/xml");
-  const excluded = doc.querySelector("media,filters > *");
-  if (excluded)
-    throw Error(
-      "Unsupported XFL. Cannot import " + excluded.localName + " elements.",
-    );
   supported(
     !doc.querySelector("parsererror") &&
       doc.documentElement.namespaceURI === ns,
@@ -204,7 +199,7 @@ export async function readFolder(files, main) {
   return project(docs, files[0].webkitRelativePath.split("/")[0], main);
 }
 async function unpack(file) {
-  supported(file.size <= 16000000);
+  supported(file.size <= 96000000);
   const buf = await file.arrayBuffer(),
     view = new DataView(buf);
   const word = (i) => view.getUint16(i, true),
@@ -225,6 +220,9 @@ async function unpack(file) {
       buf.slice(offset + 46, offset + 46 + word(offset + 28)),
     );
     offset += 46 + word(offset + 28) + word(offset + 30) + word(offset + 32);
+    const png = /^LIBRARY\/.*\.png$/i.test(name);
+    if (!png && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
+      continue;
     supported(
       long(local) === 0x04034b50 &&
         [0, 8].includes(method) &&
@@ -245,8 +243,10 @@ async function unpack(file) {
     supported(i === size && checksum(bytes) === expected);
     // FLA ZIPs can contain directory entries, publish settings and fonts.
     // Only project XML is input to the artwork importer.
-    if (name === "DOMDocument.xml" || /^LIBRARY\/.*\.xml$/i.test(name))
-      docs.set(name, parseMember(bytes));
+    if (png) {
+      docs.png ??= new Map();
+      docs.png.set(name, bytes);
+    } else docs.set(name, parseMember(bytes));
   }
   return docs;
 }
@@ -258,8 +258,7 @@ function num(el, name, fallback = 0) {
 export async function readXfl(file, main) {
   if (new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] === 0xd0) {
     const { readBinaryFla } = await import("./binary-fla.js");
-    const { nameImport } = await import("./import-names.js");
-    return nameImport(await readBinaryFla(file, main));
+    return readBinaryFla(file, main);
   }
   return project(await unpack(file), file.name.slice(0, -4), main);
 }
@@ -276,6 +275,25 @@ function project(docs, name, main) {
       fps <= 120 &&
       doc.querySelectorAll("timelines > DOMTimeline").length > 0,
   );
+  if (
+    [...docs.values()].some((xml) =>
+      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *"),
+    )
+  ) {
+    return import("./xfl-timeline.js").then(({ timelineProject }) =>
+      timelineProject(
+        docs,
+        {
+          name,
+          main,
+          actions: {},
+          scene: { version: 1, width, height, fps, root: "scene", symbols: {} },
+        },
+        num,
+        supported,
+      ),
+    );
+  }
   const warnings = new Set();
   for (const xml of docs.values()) {
     if (xml.querySelector("Actionscript,script"))

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
+await (await import("./format.js")).checkFormat();
 await (await import("./recover-video.js")).checkRecoverVideo();
 await import("./collect.js");
 (await import("./binary-text.js")).checkBinaryText();
@@ -507,6 +508,7 @@ for (const root of ["dist", "build", ".tools/royale"]) {
       );
   }
 }
+await import("./browser/archive.js");
 await (await import("./browser/studio.js")).checkStudio(map);
 await (
   await import("./swf.js")

@@ -84,6 +84,7 @@ for (const [id, name] of Object.entries({
   folderOpen: "folder-open",
   open: "folder-open",
   restore: "rotate-cw",
+  archiveToggle: "library",
   timing: "clock",
   posing: "bone",
   reach: "crosshair",
@@ -100,7 +101,8 @@ for (const [id, name] of Object.entries({
     .replace(/^([＋↗↺◷◇◉✦▷]|ƒx)\s*/, "")
     .replace(/ ↗$/, "")
     .trim();
-  el.title ||= el.textContent;
+  if (!["blank", "open", "folderOpen", "archiveToggle", "restore", "save"].includes(id))
+    el.title ||= el.textContent;
   el.setAttribute("aria-label", el.textContent);
   el.replaceChildren(
     icon(name),
@@ -123,6 +125,70 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
   b.setAttribute("aria-label", b.title + " tool");
   b.replaceChildren(icon(key));
 }
+function stageTooltips() {
+  const descriptions = {
+    select: "Click an object to select it. Drag to move it.",
+    pencil: "Drag to draw a freehand stroke.",
+    line: "Drag from the start of a straight line to its end.",
+    rect: "Drag between opposite corners to draw a filled rectangle.",
+    circle: "Drag horizontally to set the diameter of a filled circle.",
+    output: "Click for text that grows as you type, or drag to set a fixed text box.",
+    input: "Draw a field where viewers can type when the movie runs.",
+    button: "Drag to create a button. Use Actions to define what a click does.",
+    mergeDrawing: "On frame 1, overlapping rectangles and circles join if their colors match. Other colors cut into the earlier shape.",
+    paint: "Choose the color for new shapes, strokes and buttons.",
+  };
+  const bar = document.querySelector("#work > nav");
+  let timer, active;
+  function dismiss() {
+    clearTimeout(timer);
+    active?.hidePopover();
+    active = null;
+  }
+  for (const control of bar.querySelectorAll("button, input")) {
+    const key = control.dataset.tool || control.id;
+    const tip = document.createElement("div");
+    tip.id = "stageTip-" + key;
+    tip.className = "stageTip";
+    tip.popover = "manual";
+    tip.setAttribute("role", "tooltip");
+    const heading = document.createElement("strong");
+    heading.textContent = key === "mergeDrawing" ? "Merge Drawing (J)" :
+      key === "paint" ? "Drawing color" : control.title;
+    tip.append(heading, descriptions[key]);
+    document.body.append(tip);
+    control.removeAttribute("title");
+    if (key === "paint") control.setAttribute("aria-label", heading.textContent);
+    control.setAttribute("aria-describedby", tip.id);
+
+    function show(delay) {
+      dismiss();
+      timer = setTimeout(() => {
+        const rect = control.getBoundingClientRect();
+        if (!rect.width) return;
+        active = tip;
+        tip.showPopover();
+        tip.style.left = bar.getBoundingClientRect().right + 8 + "px";
+        const top = rect.top + (rect.height - tip.offsetHeight) / 2;
+        tip.style.top = Math.max(8, Math.min(top, innerHeight - tip.offsetHeight - 8)) + "px";
+      }, delay);
+    }
+    control.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "touch" && !event.buttons) show(350);
+    });
+    control.addEventListener("focus", () => {
+      if (control.matches(":focus-visible")) show(120);
+    });
+    control.addEventListener("pointerleave", dismiss);
+    control.addEventListener("blur", dismiss);
+  }
+  bar.addEventListener("scroll", dismiss);
+  document.addEventListener("keydown", dismiss, true);
+  document.addEventListener("pointerdown", dismiss, true);
+  window.addEventListener("resize", dismiss);
+  window.addEventListener("blur", dismiss);
+}
+stageTooltips();
 for (const [id, shape] of [
   ["bones", "bone"],
   ["snap", "magnet"],

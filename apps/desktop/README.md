@@ -2,6 +2,12 @@
 
 Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. On this configured Mac, double-click Open AS3 Studio.command to start the local service and open a Chrome app window. Keep its Terminal window open. This is a local application with a browser shell. A standalone signed installer is pending.
 
+## Editor help
+
+Press **?** outside a text field or click the keyboard icon in the editor header. Search by action or shortcut, such as “keyframe” or “Shift F6”. Hover over a stage tool or focus it with Tab for a description.
+
+Choose **Tour** to see eight animated examples alongside the editor. Use the left and right arrow keys to change steps and Escape to close. The walkthrough stops timeline playback and leaves your artwork unchanged. Examples start paused when your system requests reduced motion.
+
 ## Editor layout
 
 Open **Properties** for the current selection or **Library** for symbols, images and imported kits. The inspector opens one section at a time. Select an empty area of the stage for document settings and exports.
@@ -16,11 +22,13 @@ The editor follows the system’s reduced motion preference. The [Figma kit](htt
 
 1. Choose **New project**, enter a name, choose a stage preset and click **Create**. Edit the dimensions, background, frame count and fps in Properties.
 2. Choose the square, drag on stage and give the layer a unique AS3 name. Use the arrow to drag existing objects. A faint eight-unit grid and snapping can be switched separately.
-3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip, Graphic or Button and set the registration point. Clicking a library entry places another linked copy.
+3. Choose the first cell and press Tween. Choose frame 24 on the same row, click the key icon or press F6, and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip, Graphic or Button and set the registration point. Clicking a library entry places another linked copy on a new layer.
 4. For code, choose Actions, enter stop(); on frame 24 and Apply. Timeline playback deliberately ignores code. Test Movie compiles and executes AS3. Close the preview to return.
-5. Save downloads an editable .as3studio JSON document. Open project reads it back. A single autosave is shared by projects in the same browser profile and origin. Save to disk before switching. Publish downloads a standalone HTML file with the same player and compiled code.
+5. **Save** (⌘S or Ctrl+S) adds the project to **Saved projects** or updates its existing entry. Click the Studio logo to return home. Choose a preview to reopen at the saved frame. The arrow beside Save offers **Save As** for an independent copy and **Download .as3studio** for a portable file. **Open project** reads that file as a new document. Save before switching projects because the browser has one shared recovery draft. See [archive setup](../../docs/project-archive.md). Publish downloads a standalone HTML file with the same player and compiled code.
 
 ## Build an app
+
+In **Actions**, choose **Format** to indent the current frame or Main.as with the local Apache Royale formatter. **Classes & interfaces** has its own **Format** button for the selected file. Review changes before choosing **Apply** or **Apply files**. Use Cmd+Z or Ctrl+Z in the editor to undo formatting. Syntax errors leave the draft intact.
 
 Welcome form uses frame labels as screens. On frame 1 the continueButton click handler reads firstName.text, writes greeting.text and navigates to complete. On frame 2 backButton returns to start. Edit names and text in Properties and the source in Actions. Update script references when renaming instances. New objects drawn on a later frame start hidden. Use blank keyframes on subsequent screens to hide earlier elements. Use the native button, input and text tools or [import a Figma selection](../figma/README.md).
 
@@ -314,3 +322,5 @@ Use **Sprite sheet options** to choose Basic or MaxRects packing, set padding an
 Resolve an embedded library sound by ID or exact filename with `new Sound(new URLRequest("bell.wav"))`. After user interaction, call `sound.play(900, 1, new SoundTransform(0.5, 0))` to start 900 milliseconds in with one repeat, half volume and centered pan. The returned SoundChannel supports stop and completion events. Remote sound streaming is unavailable.
 
 Choose **CreateJS stage sprite** to download an offline EaselJS preview and sprite library. Read the [translation and reuse guide](../../docs/compatibility.md#export-a-createjs-stage-sprite) before migrating frame actions.
+
+See [Recover an older FLA](../../docs/binary-recovery.md) for media extraction, script preservation and optional local video conversion.

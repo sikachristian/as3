@@ -51,6 +51,23 @@ export function nestedXfl() {
   ]);
 }
 
+// Typical CS5 game sources include a sound, inert frame code, groups
+// with repeated matrices, and a repeated move before each edge.
+export function timelineXfl() {
+  const matrix = '<matrix><Matrix tx="12" ty="18"/></matrix>';
+  const shape = `<DOMShape>${matrix}<fills><FillStyle index="1"><SolidColor color="#cc33ee"/></FillStyle></fills><edges><Edge fillStyle1="1" edges="!0 0S2|200 0!200 0[200 200 0 200!0 200|0 0"/></edges></DOMShape>`;
+  return pack([
+    [
+      "DOMDocument.xml",
+      `<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/" width="800" height="650" frameRate="60"><media><DOMSoundItem name="coin.wav"/></media><timelines><DOMTimeline><layers><DOMLayer name="Level art"><frames>
+      <DOMFrame index="0"><Actionscript><script><![CDATA[stop();]]></script></Actionscript><elements/></DOMFrame>
+      <DOMFrame index="1" name="menu" duration="2"><elements><DOMGroup>${matrix}<members>${shape}</members></DOMGroup></elements></DOMFrame>
+      </frames></DOMLayer></layers></DOMTimeline></timelines></DOMDocument>`,
+    ],
+    ["LIBRARY/coin.wav", "unused data"],
+  ]);
+}
+
 function pack(records) {
   const locals = [],
     directory = [];
