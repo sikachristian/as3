@@ -4579,6 +4579,12 @@ export async function createPlayer({
     ramp.fillStyle = paint;
     ramp.fillRect(0, 0, 511, 1);
     const colors = ramp.getImageData(0, 0, 511, 1).data;
+    // Canvas gradients can dither even the endpoint samples. Bevels use
+    // those two samples for entire faces, so preserve the exact stop RGBA.
+    for (const [index, stop] of [[0, fx.gradientStops[0]], [510, fx.gradientStops.at(-1)]]) {
+      const rgb = parseInt(stop.color.slice(1), 16);
+      colors.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, Math.round(stop.alpha * 255)], index * 4);
+    }
     const glow = fx.type === "gradientGlow";
     const intensity = fx.strength / 100;
     for (let y = 0; y < h; y++)
@@ -4632,8 +4638,9 @@ export async function createPlayer({
   function shadeShadow(context, fx, w, h, radius) {
     const image = context.getImageData(0, 0, w, h), d = image.data;
     const mask = blurMask(fx, d, w, h, radius);
-    const scale = fx.type === "glow" ? 0 : devicePixelRatio;
-    const dx = Math.round(scale * fx.x), dy = Math.round(scale * fx.y);
+    // Glow has no offset. Compact projects may omit both shadow fields.
+    const dx = fx.type === "glow" ? 0 : Math.round(devicePixelRatio * fx.x);
+    const dy = fx.type === "glow" ? 0 : Math.round(devicePixelRatio * fx.y);
     const rgb = [1,3,5].map(i => parseInt(fx.color.slice(i,i+2),16));
     const intensity = (fx.opacity ?? 100) * (fx.strength ?? 100) / 10000;
     const inner = fx.region === "inner";

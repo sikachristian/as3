@@ -75,6 +75,7 @@ export async function checkEffects(page, upload, click, download) {
           contrast: 100,
           hue: 180,
         }),
+        await read({ type: "glow", color: "#0000ff", radius: 3, opacity: 60 }),
       ];
     } finally {
       if (descriptor) Object.defineProperty(proto, "filter", descriptor);
@@ -86,6 +87,9 @@ export async function checkEffects(page, upload, click, download) {
   assert.ok(sampled[1][1][2] > 0);
   assert.deepEqual(sampled[1][2], [0, 255, 0, 255]);
   assert.deepEqual(sampled[2][0], [0, 109, 109, 255]);
+  assert.deepEqual(sampled[3][0], [255, 0, 0, 255]);
+  assert.equal(sampled[3][1][2], 255);
+  assert.ok(sampled[3][1][3] > 0 && sampled[3][1][3] < 153);
   await upload({ name: "Filters", scene, main, actions: {} });
   const layer = (name) =>
     page.getByTitle(name + " · 1", { exact: true }).click();
