@@ -638,3 +638,9 @@ The timeline importer preserves skew and reflection, gradient stop positions and
 A vector mask layer becomes an editable Graphic with its own exposures. The artwork underneath keeps its timing, including across blank mask frames. Bitmap and text silhouettes and intersections of nested masks still need manual work.
 
 Instance effects import in stack order. Studio reads blur, glow, drop shadow, bevel, gradient glow, gradient bevel and Adjust Color. It converts shadow angles to X and Y offsets and averages unequal blur axes. Glow and shadow intensity, color adjustments and filter rendering can differ from Flash. Review the import warnings for skipped effects and unsupported blend modes.
+
+### Recover XFL motion and sound
+
+ZIP-based FLA and unpacked XFL projects can carry local WAV and MP3 Library members. Studio imports up to 8 MB of those files in total. The main timeline and symbol timelines recover Event, Start, Stop and Stream cues, repeat counts up to 99, continuous loops, trims and stereo envelopes. Missing, oversized or undecodable assets remain references. Studio does not follow file paths or URLs outside the project. Saving a Studio project retains its recovered sounds. The XFL writer does not export them.
+
+Classic motion spans recover fractional project frame rates, acceleration and directed turns. The last drawn pose in an exposure is interpolated up to the next key. Custom easing and Motion XML still require review.

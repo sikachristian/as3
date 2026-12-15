@@ -166,7 +166,12 @@ export function writeXfl(doc, pose, matrix, scenes) {
   ]);
   return files;
 }
-// Read only XML members, in memory. Bound both compressed and inflated sizes.
+// Read project XML and supported local media in memory. Bound both
+// compressed and inflated sizes.
+// Keep optional audio separate from the XML and PNG budget. A long
+// recording should leave a usable project with an unresolved Library item.
+const audioLimit = 8000000;
+const audioMember = /^LIBRARY\/.*\.(wav|mp3)$/i;
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
   for (let bit = 0; bit < 8; bit++)
     value = (value >>> 1) ^ ((value & 1) * 0xedb88320);
@@ -189,13 +194,20 @@ function parseMember(bytes) {
 }
 export async function readFolder(files, main) {
   const docs = new Map();
-  let total = 0;
+  let total = 0, audioBytes = 0;
   for (const file of files) {
     const path = file.webkitRelativePath.split("/").slice(1).join("/");
-    if (path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
+    const sound = audioMember.test(path);
+    if (!sound && path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
       continue;
-    supported((total += file.size) <= 8000000 && docs.size < 512);
-    docs.set(path, parseMember(new Uint8Array(await file.arrayBuffer())));
+    if (sound) {
+      if (audioBytes + file.size > audioLimit) continue;
+      audioBytes += file.size;
+    } else total += file.size;
+    supported(total <= 8000000 && docs.size + (docs.audio?.size ?? 0) < 512);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (sound) (docs.audio ??= new Map()).set(path, bytes);
+    else docs.set(path, parseMember(bytes));
   }
   return project(docs, files[0].webkitRelativePath.split("/")[0], main);
 }
@@ -209,6 +221,7 @@ async function unpack(file) {
   supported(end >= 0 && long(end) === 0x06054b50 && word(end + 10) <= 512);
   const docs = new Map();
   let offset = long(end + 16),
+    audioBytes = 0,
     total = 0;
   for (let n = 0; n < word(end + 10); n++) {
     supported(long(offset) === 0x02014b50);
@@ -222,12 +235,17 @@ async function unpack(file) {
     );
     offset += 46 + word(offset + 28) + word(offset + 30) + word(offset + 32);
     const png = /^LIBRARY\/.*\.png$/i.test(name);
-    if (!png && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
+    const sound = audioMember.test(name);
+    if (!png && !sound && name !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(name))
       continue;
+    if (sound) {
+      if (audioBytes + size > audioLimit) continue;
+      audioBytes += size;
+    } else total += size;
     supported(
       long(local) === 0x04034b50 &&
         [0, 8].includes(method) &&
-        (total += size) <= 8000000 &&
+        total <= 8000000 &&
         !docs.has(name),
     );
     const start = local + 30 + word(local + 26) + word(local + 28);
@@ -244,7 +262,8 @@ async function unpack(file) {
     supported(i === size && checksum(bytes) === expected);
     // FLA ZIPs can contain directory entries, publish settings and fonts.
     // Only project XML is input to the artwork importer.
-    if (png) {
+    if (sound) (docs.audio ??= new Map()).set(name, bytes);
+    else if (png) {
       docs.png ??= new Map();
       docs.png.set(name, bytes);
     } else docs.set(name, parseMember(bytes));
@@ -271,15 +290,15 @@ function project(docs, name, main) {
     height = num(stage, "height", 400),
     fps = num(stage, "frameRate");
   supported(
-    [width, height, fps].every(
+    [width, height].every(
       (v) => Number.isInteger(v) && v > 0 && v <= 8192,
     ) &&
-      fps <= 120 &&
+      fps >= 1 && fps <= 120 &&
       doc.querySelectorAll("timelines > DOMTimeline").length > 0,
   );
   if (
     [...docs.values()].some((xml) =>
-      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *,DOMLayer[layerType=mask]"),
+      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
     )
   ) {
     return import("./xfl-timeline.js").then(({ timelineProject }) =>

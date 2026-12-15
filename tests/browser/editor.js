@@ -159,6 +159,8 @@ export async function editor(origin, map) {
       (await import("./guide-style.js")).checkGuideStyle,
       (await import("./xfl-paint.js")).checkXflPaint,
       (await import("./xfl-mask.js")).checkXflMask,
+      (await import("./xfl-turns.js")).checkXflTurns,
+      (await import("./xfl-audio.js")).checkXflAudio,
       (await import("./publish-audio.js")).checkPublishAudio,
       (await import("./motion-plus.js")).checkMotionPlus,
       (await import("./tween-spin.js")).checkTweenSpin,
