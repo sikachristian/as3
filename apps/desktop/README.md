@@ -83,6 +83,10 @@ Hold Shift to constrain a line to 45° increments or draw a square or circle. Al
 
 ## Edit paths and keys
 
+Press **Enter** with the stage focused to play once or pause. **Home** rewinds, **End** jumps to the last frame, and comma and period step backward and forward. Right-click **Play** for these controls or to mute just the editor. A normal click plays continuously.
+
+Choose **Pencil → Ink** for the sampled line, **Smooth** to soften jitter or **Straighten** to fit connected straight segments. Set strength before drawing. Select an existing stroke and use **Smooth**, **Straighten** or **Optimize** to refine its path. Undo restores its previous geometry.
+
 Use **Pencil** (Y) for a freehand vector stroke, **Line** for a straight stroke and **Select** (V) to move a layer. Set stroke width, fill color and dimensions in Properties. **Copy pose** and **Paste pose** transfer the current transform and key properties between instances. **Shift-F6** clears the selected key. The blend selector composites a vector subtree with the layers behind it.
 
 Select a uniform Line and open **Geometry → Edit path**. Drag the gold midpoint to bend the stroke into a quadratic Bézier. Drag green points to move endpoints or adjust the control point. A Pencil path exposes its original points. The **Snap 8** setting works in stage coordinates at any zoom. Use **Finish path** to hide handles, or Undo to revert a drag. A linked motion guide follows the new curve, and Test Movie renders the same stroke. These operations change the shared drawing. Choose **Make unique** before editing only one placement.
@@ -91,9 +95,11 @@ Select a uniform Line and open **Geometry → Edit path**. Drag the gold midpoin
 
 Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range in seconds. The waveform shows the first channel. Gain ranges from zero to one. Plays includes the first pass. Event allows overlap, Start ignores an already playing instance of that asset and Stop ends matching voices. Assign the cue. Choose the same sound from the dialog library to reuse it on another frame. Select **No cue** to remove the assignment.
 
+Drag the trim markers on the waveform to set the in and out points. Click an envelope to add a point, drag it to adjust its time and channel level, or drag an interior point outside the waveform to remove it.
+
 Use **Play** in the sound editor to audition changes before assigning the cue. Switch between frames and seconds for trim values. Zoom magnifies the saved waveform up to 8×. Scroll horizontally to inspect a shorter interval. Set pan between −100 and 100 or select a channel, fade or custom envelope. Each custom point sets time and both channel levels as percentages. Use two to eight points in ascending order, starting at 0% and ending at 100%.
 
-Editor playback mixes the active timeline. Scrubbing stays silent. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
+Editor playback mixes the active timeline and its independent MovieClip instances. Scrubbing stays silent. Click inside the published movie to enable sound. MP4 and QuickTime export mix the main timeline and independent MovieClips, including the chosen gain, pan, trims, repeats and envelope. Audio imports allow up to 64 MiB for the combined project. Keep a downloaded project copy for large sessions.
 
 ## Import a bitmap
 
@@ -147,7 +153,7 @@ Open **Reach** from Animation Labs and choose Test Movie. Drag the gold wrist to
 
 ### Motion curves
 
-Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. The graph shows progress over time. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
+Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. Drag either tangent handle on the graph to adjust the curve. Copy, paste or reverse the curve, or choose **Apply curve to all** to replace individual overrides. Each curve has one cubic segment. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
 
 In AS3, listen for MouseEvent.MOUSE_DOWN on a Sprite or MovieClip and call startDrag(). Pass true to align its registration point with the pointer, or false to retain the grab offset. An optional flash.geom.Rectangle constrains position in parent coordinates. Listen for MouseEvent.MOUSE_UP on the stage and call stopDrag(). Pointer tracking is limited to the player.
 
@@ -161,13 +167,15 @@ Choose **Export MP4** next to Test Movie, or deselect everything on the main sta
 
 Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
 
-Place audio on the **main timeline**. The mixer handles Event, Start, Stop and Stream cues, gain, trim and repeats. It creates 44.1 kHz stereo AAC when cues are present. A project without cues produces a video-only MP4. Nested and scripted sounds are omitted. Use Import soundtrack to create an editable Stream cue when importing video.
+For rotoscoping, choose **Library → Video import options → Tracing guide** and optionally **Import soundtrack**. Studio locks the video guide so you can draw over it. Its sound cue carries a guide mark (⌖♪). Save the editable project to retain both. Test Movie, Publish and movie exports exclude guide placements and guide cues. Reusing the same footage or sound on an ordinary layer or cue keeps that use in the movie. Unlock the video layer and remove its guide flag to publish it. In the sound dialog, clear **Guide sound** and apply the cue to include its audio independently.
+
+Place audio on the **main timeline** or in a nested **MovieClip**. The mixer handles Event, Start, Stop and Stream cues, gain, trim and repeats. It creates 44.1 kHz stereo AAC when cues are present. A project without cues produces a video-only MP4. Graphic symbols and scripted playback do not trigger their own cues in a rendered video. Use Import soundtrack to create an editable Stream cue when importing video.
 
 Each export is limited to 2,000 frames, 10 minutes, 1–120 fps, 8,192 pixels per side, 16,777,216 pixels per frame and two billion pixels in total. The assembled PNG frames and PCM audio must fit in 256 MiB. FFmpeg runs one job at a time for up to two minutes. Relink missing video before exporting. For large projects, save a copy and shorten the timeline or reduce the stage size.
 
 ### QuickTime, frame ranges and duration
 
-Right-click **Export MP4** or choose **Video export options…** in the document inspector. Choose the first frame and the number of frames to render. The dialog shows duration at the project frame rate. An active loop on the main timeline supplies the initial range. A count extending past the end repeats the timeline, including its audio mix. Deselect Include timeline sound for a silent file.
+Right-click **Export MP4** or choose **Video export options…** in the document inspector. Choose the first frame and the number of frames to render. The dialog shows duration at the project frame rate. An active loop on the main timeline supplies the initial range. A count extending past the end repeats the main timeline. Independent MovieClips and their sound keep advancing across that boundary. Deselect Include timeline sound for a silent file.
 
 QuickTime MOV stores lossless PNG frames with transparency and optional uncompressed stereo PCM. The exporter removes the stage background. Other opaque artwork remains visible. MP4 keeps the stage background. Both formats use the same local render limits.
 
@@ -294,6 +302,8 @@ The first text run supplies the field style. Embedded fonts use local substitute
 Choose an Effect in Properties, then Add effect. Select a numbered filter to edit it. Choose None to remove it. Earlier and Later change the rendering order. Alt or Option toggles the other filters and Control toggles the entire stack. Copy effect or Copy all effects, then select a destination and use Paste effects to append independent copies.
 
 Expand Filter presets to save the complete stack. Applying a preset replaces the destination stack and supports Undo. Save, rename, import and delete operate on the browser's local library across projects. Export XML produces a StudioPreset file for sharing with another Studio installation.
+
+Open **Built-in motion** to preview Slide right, Arc jump, Full turn, Pulse or Drop and settle. Applying one creates editable keys.
 
 Motion presets capture a layer's keyed transform animation, including easing, property curves and path bends. Select an instance and open Motion presets. Apply starts the motion at the current frame and position. Shift-apply anchors the end position instead. Later keys outside the pasted span stay intact. Use Undo for document changes. XML exchange uses StudioPreset.
 

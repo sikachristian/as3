@@ -132,7 +132,7 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
 function stageTooltips() {
   const descriptions = {
     select: "Click an object to select it. Drag to move it.",
-    pencil: "Drag to draw a freehand stroke.",
+    pencil: "Draw freehand with Ink, Smooth or Straighten in Properties. Shift locks the stroke horizontally or vertically.",
     line: "Drag to draw a line. Shift constrains the angle to 45° increments.",
     rect: "Drag to draw a rectangle. Shift makes a square. Alt draws from the center.",
     polystar: "Choose Polygon or Star in Properties. Drag from the center to a point to set size and angle.",
@@ -264,6 +264,7 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
   work.classList.remove("sizing"),
 );
 const groups = [
+  ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],
   ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
   ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %)$/],
   ["Document", /^(Go to scene|Scene start|Frames|FPS|Background|Symbol name)$/],
@@ -279,7 +280,7 @@ const groups = [
   ],
   [
     "Geometry",
-    /^(Width|Height|Corner radius|Top left|Top right|Bottom left|Bottom right|Lock corners|Unlock corners|Start angle|End angle|Inner radius %|Open path|Close path|Reset primitive|Convert to path|Stroke width|Width profile|Edit path|Finish path)$/,
+    /^(Width|Height|Corner radius|Top left|Top right|Bottom left|Bottom right|Lock corners|Unlock corners|Start angle|End angle|Inner radius %|Open path|Close path|Reset primitive|Convert to path|Stroke width|Width profile|Edit path|Finish path|Path strength|Smooth|Straighten|Optimize)$/,
   ],
   [
     "Appearance",

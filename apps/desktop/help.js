@@ -24,6 +24,11 @@ export function setupHelp(icon, stop) {
     ],
     [
       "Timeline",
+      ["Play once or pause", "Enter"],
+      ["Rewind", "Home"],
+      ["Go to end", "End"],
+      ["Previous frame", ","],
+      ["Next frame", "."],
       ["Insert frame", "F5"],
       ["Remove frame", "Shift", "F5"],
       ["Insert keyframe", "F6"],

@@ -457,6 +457,18 @@ for (const video of [null, [], [null], [""]]) {
   Object.assign(bad.symbols.tiled, { kind: "video", frames: 1, video });
   assert.throws(() => validateScene(bad), /Invalid embedded video/);
 }
+// A tracing cue must not leak into the output, even as a library asset.
+// An independent use of the same source must still work.
+const bytes = (await import("./audio.js")).wave().toString("base64");
+nestedScene.sounds = {
+  shared: { name: "shared.wav", bytes },
+  guideOnly: { name: "guide.wav", bytes },
+};
+Object.assign(nestedScene.symbols.station.cues, {
+  280: { id: "guideOnly", mode: "stream", guide: true },
+  281: { id: "shared", mode: "stream", guide: true },
+  282: { id: "shared", mode: "stop" },
+});
 fs.writeFileSync("coverage/nested/project.json", JSON.stringify(nestedScene));
 fs.writeFileSync(
   "coverage/nested/debug.json",
@@ -465,6 +477,9 @@ fs.writeFileSync(
 build(["coverage/nested"]);
 const exportedScene = (await import("../dist/project.js")).default.scene;
 assert.equal(exportedScene.symbols.draftArt, undefined);
+assert.equal(exportedScene.sounds.guideOnly, undefined);
+assert.equal(exportedScene.sounds.shared.bytes, bytes);
+assert.deepEqual(Object.keys(exportedScene.symbols.station.cues), ["25", "282"]);
 assert.equal(
   exportedScene.symbols.stripes.bitmap,
   nestedScene.symbols.stripes.bitmap,

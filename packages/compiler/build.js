@@ -15,10 +15,21 @@ validateScene(scene);
 // Publish the document tree plus AS3-linked definitions. A guide's art
 // can still be needed in another placement or as a deformation texture.
 const needed = new Set([scene.root]);
+const guideSounds = new Set();
+const audible = new Set();
+for (const data of Object.values(scene.symbols)) {
+  for (const [time, cue] of Object.entries(data.cues ?? {})) {
+    if (cue.guide) {
+      guideSounds.add(cue.id);
+      delete data.cues[time];
+    }
+  }
+}
 for (const [id, def] of Object.entries(scene.symbols))
   if (def.linkage) needed.add(id);
 for (const id of needed) {
   const def = scene.symbols[id];
+  for (const cue of Object.values(def.cues ?? {})) audible.add(cue.id);
   if (def.bitmapFill) needed.add(def.bitmapFill.source);
   if (!def.children) continue;
   def.children = def.children.filter(
@@ -32,6 +43,9 @@ for (const id of needed) {
 }
 for (const id of Object.keys(scene.symbols))
   if (!needed.has(id)) delete scene.symbols[id];
+// A sound can also be used by an ordinary cue in another timeline.
+for (const id of guideSounds)
+  if (!audible.has(id)) delete scene.sounds[id];
 fs.rmSync("build", { recursive: true, force: true });
 fs.mkdirSync("build/src", { recursive: true });
 fs.cpSync("packages/compiler/api", "build/src", { recursive: true });

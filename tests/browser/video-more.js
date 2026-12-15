@@ -119,4 +119,53 @@ export async function checkVideoMore(page, upload, click, download) {
   await status("silent video frames");
   assert.equal((await save()).scene.symbols.app.frames, 4);
   await click("projects");
+  doc.scene.symbols.app.art = [["rect", 0, 0, 80, 40, "#113355"], ["rect", 0, 0, 24, 24, "#00ff00"]];
+  doc.scene.width = 80;
+  doc.scene.height = 40;
+  await upload(doc);
+  await opts();
+  await page.check("#videoTrace");
+  await page.check("#videoAudio");
+  await choose("trace-footage.flv");
+  await status("stereo sound");
+  const traced = await save();
+  const main = traced.scene.symbols.app;
+  assert(main.children[0].guide && main.children[0].locked);
+  assert(main.cues[1].guide);
+  await click("projects");
+  await upload(traced);
+  const published = async () => {
+    const html = await readFile(await (await download("publish")).path(), "utf8");
+    return Buffer.from(html.split("data:text/javascript;base64,")[1].split('"')[0], "base64").toString();
+  };
+  const html = await published();
+  assert(!html.includes("trace-footage.flv"));
+  assert(!html.includes(main.cues[1].id));
+  assert(!html.includes(main.children[0].symbol));
+  const mp4 = await (await download("exportMp4")).path();
+  assert.equal(execFileSync("ffprobe", [
+    "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", mp4,
+  ]).toString().trim(), "video");
+  const rgb = execFileSync("ffmpeg", [
+    "-v", "error", "-i", mp4, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+  ]);
+  assert(rgb[3 * (80 * 10 + 10) + 1] > 230);
+  assert(rgb[3 * (80 * 10 + 50)] < 35);
+  await click("audio");
+  assert(await page.isChecked("#sound-guide"));
+  await click("assignSound");
+  assert((await save()).scene.symbols.app.cues[1].guide);
+  await click("audio");
+  await page.uncheck("#sound-guide");
+  await click("assignSound");
+  const reused = await save();
+  const cues = reused.scene.symbols.app.cues;
+  assert(!cues[1].guide);
+  cues[2] = { ...cues[1], guide: true };
+  await click("projects");
+  await upload(reused);
+  const shared = await published();
+  assert(shared.includes(cues[1].id));
+  assert(!shared.includes(main.children[0].symbol));
+  await click("projects");
 }

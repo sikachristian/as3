@@ -2652,7 +2652,7 @@ function drawVector(ctx, op) {
   ctx.restore();
 }
 export function draw(ctx, op, paint) {
-  const [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic] = op;
+  const [kind, x, y, a, b, color, radius = 0, profile, samples, quadratic, linear] = op;
   ctx.fillStyle = paint ?? color;
   if (kind === "vector") return drawVector(ctx, op);
   if (kind === "stroke" && profile)
@@ -2663,12 +2663,15 @@ export function draw(ctx, op, paint) {
     ctx.lineJoin = ctx.lineCap = "round";
     ctx.strokeStyle = paint ?? color;
     ctx.moveTo(...a[0]);
-    for (let i = 1; i < a.length - 1; i++)
-      ctx.quadraticCurveTo(
-        ...a[i],
-        quadratic ? a[i + 1][0] : (a[i][0] + a[i + 1][0]) / 2,
-        quadratic ? a[i + 1][1] : (a[i][1] + a[i + 1][1]) / 2,
-      );
+    for (let i = 1; i < a.length - 1; i++) {
+      if (linear) ctx.lineTo(...a[i]);
+      else
+        ctx.quadraticCurveTo(
+          ...a[i],
+          quadratic ? a[i + 1][0] : (a[i][0] + a[i + 1][0]) / 2,
+          quadratic ? a[i + 1][1] : (a[i][1] + a[i + 1][1]) / 2,
+        );
+    }
     ctx.lineTo(...a.at(-1));
     ctx.stroke();
   } else if (kind === "paint") {

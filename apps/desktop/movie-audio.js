@@ -1,44 +1,127 @@
 import { connectCue } from "./player.js";
 
-// Render one linear pass of the document timeline. Offline rendering keeps
-// sample timing independent of the time spent drawing and encoding each frame.
-export async function mixTimeline(scene) {
-  const { frames, cues } = scene.symbols[scene.root];
-  const times = Object.keys(cues).map(Number);
-  const rate = 44100;
-  const length = Math.round((frames * rate) / scene.fps);
-  if (length * 4 > 128 * 1024 * 1024)
-    throw Error("MP4 audio exceeds the 128 MiB PCM limit.");
-  const context = new OfflineAudioContext(2, length, rate);
-  const buffers = new Map();
+const rate = 44100;
+
+// Each independently placed MovieClip advances on every global tick, even
+// when its parent wraps. A synchronized Graphic can contain such a clip,
+// but does not itself dispatch sound. Guide placements omit the whole tree.
+function scheduledCues(scene, ticks, exporting) {
+  const events = [];
+  const stack = new Set();
+  function visit(id, start, sync) {
+    if (stack.has(id)) throw Error("Recursive audio timeline");
+    stack.add(id);
+    const def = scene.symbols[id];
+    if (!sync && def.cues) {
+      const keys = Object.keys(def.cues)
+        .map(Number)
+        .filter((n) => !exporting || !def.cues[n].guide);
+      const moving = def.frames > 1 && !def.stateButton;
+      for (const [i, key] of keys.entries()) {
+        const cue = def.cues[key];
+        const stream = cue.mode === "stream";
+        if (!moving && (stream || key !== start)) continue;
+        const span = (keys[i + 1] ?? def.frames + 1) - key;
+        for (
+          let tick = key - start;
+          tick < ticks;
+          tick += moving ? def.frames : ticks
+        ) {
+          // An instance may start inside a stream. Keep the original start
+          // time so its loop offset and envelope continue in phase.
+          if (tick < 0 && (!stream || tick + span <= 0)) continue;
+          if (events.length >= 50000)
+            throw Error("Too many timeline sound cues");
+          events.push({ tick, cue, stream, span });
+        }
+      }
+    }
+    for (const child of def.children ?? []) {
+      if (child.guide || (child.hidden && scene.includeHidden === false))
+        continue;
+      visit(child.symbol, child.start ?? 1, child.sync);
+    }
+    stack.delete(id);
+  }
+  visit(scene.root, 1, false);
+  // Initial frame entry runs children first. Later ticks run in display-list
+  // order. Stream playback is scheduled after the frame's ordinary cues.
+  const initial = events.filter((e) => e.tick === 0 && !e.stream).reverse();
+  const rest = events.filter((e) => e.tick !== 0 || e.stream);
+  return initial
+    .concat(rest)
+    .sort(
+      (a, b) =>
+        Math.max(0, a.tick) - Math.max(0, b.tick) ||
+        Number(a.stream) - Number(b.stream),
+    );
+}
+
+// Apply Start/Stop across the shared sound library in chronological order.
+// Work out cutoffs before scheduling the audio graph so starting a partial
+// export mid-voice needs no full-length prerender of all skipped frames.
+function voices(scene, ticks, exporting) {
+  const all = [];
   let active = [];
-  for (const [i, frame] of times.entries()) {
-    const cue = cues[frame];
-    const when = (frame - 1) / scene.fps;
+  for (const event of scheduledCues(scene, ticks, exporting)) {
+    const { cue, tick, span, stream } = event;
+    event.start = tick / scene.fps;
     if (typeof cue === "number") {
-      const tone = context.createOscillator();
-      const gain = context.createGain();
-      tone.frequency.value = cue;
-      gain.gain.setValueAtTime(0.0001, when);
-      gain.gain.exponentialRampToValueAtTime(0.12, when + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.55);
-      tone.connect(gain).connect(context.destination);
-      tone.start(when);
-      tone.stop(when + 0.56);
+      all.push(event);
       continue;
     }
+    const when = Math.max(0, event.start);
     active = active.filter(
-      (voice) => Math.round(voice.until * rate) > Math.round(when * rate),
+      (v) => Math.round(v.until * rate) > Math.round(when * rate),
     );
-    const matching = active.filter((voice) => voice.id === cue.id);
+    const matching = active.filter((v) => v.cue.id === cue.id);
     if (cue.mode === "stop") {
-      for (const voice of matching) {
-        voice.source.stop(when);
-        voice.until = when;
-      }
+      for (const v of matching) v.until = when;
       continue;
     }
     if (cue.mode === "start" && matching.length) continue;
+    event.until = event.start + (cue.end - cue.start) * cue.plays;
+    if (stream) event.until = Math.min(event.until, (tick + span) / scene.fps);
+    active.push(event);
+    all.push(event);
+  }
+  return all;
+}
+
+export async function mixTimeline(
+  scene,
+  skip = 0,
+  count = scene.symbols[scene.root].frames,
+  exporting = false,
+) {
+  const length = Math.round((count * rate) / scene.fps);
+  if (length * 4 > 128 * 1024 * 1024)
+    throw Error("MP4 audio exceeds the 128 MiB PCM limit.");
+  const list = voices(scene, skip + count, exporting);
+  if (!list.length) return null;
+  // Retain at most one second of lead-in for the short oscillator cues,
+  // including the original phase and release at the start of a cut.
+  const lead = Math.min(rate, Math.round((skip * rate) / scene.fps));
+  const origin = Math.max(0, (skip - scene.fps) / scene.fps);
+  const context = new OfflineAudioContext(2, length + lead, rate);
+  const buffers = new Map();
+  for (const { cue, start, until } of list) {
+    const when = Math.max(0, start, origin);
+    const t = when - origin;
+    if (typeof cue === "number") {
+      if (start < origin) continue;
+      const tone = context.createOscillator();
+      const gain = context.createGain();
+      tone.frequency.value = cue;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      tone.connect(gain).connect(context.destination);
+      tone.start(t);
+      tone.stop(t + 0.56);
+      continue;
+    }
+    if (until <= when) continue;
     if (!buffers.has(cue.id)) {
       const raw = atob(scene.sounds[cue.id].bytes);
       const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
@@ -49,27 +132,27 @@ export async function mixTimeline(scene) {
     source.loop = cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;
-    connectCue(source, context.destination, cue, when, 0);
-    // A stream ends at the next key with a sound, even one for another asset.
-    let until = when + (cue.end - cue.start) * cue.plays;
-    if (cue.mode === "stream")
-      until = Math.min(until, ((times[i + 1] ?? frames + 1) - 1) / scene.fps);
-    source.start(when, cue.start);
-    source.stop(until);
-    active.push({ source, until, id: cue.id });
+    const offset = when - start;
+    connectCue(source, context.destination, cue, t, offset);
+    source.start(t, cue.start + (offset % (cue.end - cue.start)));
+    source.stop(until - origin);
   }
   return context.startRendering();
 }
 
-export async function movieAudio(scene) {
-  if (!Object.keys(scene.symbols[scene.root].cues ?? {}).length) return new Uint8Array();
-  const mix = await mixTimeline(scene);
-  const length = mix.length;
+export async function movieAudio(
+  scene,
+  first = 1,
+  count = scene.symbols[scene.root].frames,
+) {
+  const mix = await mixTimeline(scene, first - 1, count, true);
+  if (!mix) return new Uint8Array();
+  const length = Math.round((count * rate) / scene.fps);
   const pcm = new Uint8Array(length * 4);
   const view = new DataView(pcm.buffer);
   let audible = false;
   for (let channel = 0; channel < 2; channel++) {
-    const samples = mix.getChannelData(channel);
+    const samples = mix.getChannelData(channel).subarray(mix.length - length);
     for (let i = 0; i < length; i++) {
       const value = Math.max(
         -32768,

@@ -97,6 +97,7 @@ try {
     sessionStorage.setItem("platformCheck", "1");
   });
   await page.goto(origin);
+  await page.locator("#shortcutGroups section").first().waitFor({ state: "attached" });
   assert.match(await page.locator("#shortcutGroups").textContent(), /Ctrl/);
   assert.equal(
     await page

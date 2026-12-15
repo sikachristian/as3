@@ -157,6 +157,12 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     for (const check of [
+      (await import("./presets.js")).checkPresets,
+      (await import("./transport.js")).checkTransport,
+      (await import("./nested-audio.js")).checkNestedAudio,
+      (await import("./pencil.js")).checkPencil,
+      (await import("./animation-more.js")).checkAnimationMore,
+      (await import("./envelope.js")).checkEnvelope,
       (await import("./video-more.js")).checkVideoMore,
       (await import("./movie-range.js")).checkMovieRange,
       (await import("./sound-more.js")).checkSoundMore,

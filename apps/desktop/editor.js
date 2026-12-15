@@ -76,11 +76,12 @@ function history(from, to) {
 }
 $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
+const toolPanels = { polystar: "PolyStar", pencil: "Pencil" };
 function choose(t) {
-  const wasPolyStar = tool === "polystar";
+  const hadPanel = toolPanels[tool];
   tool = t;
-  if (tool === "polystar") $("propertiesTab").click();
-  if (wasPolyStar || tool === "polystar") showInspector();
+  if (toolPanels[tool]) $("propertiesTab").click();
+  if (hadPanel || toolPanels[tool]) showInspector();
   if (t !== "select") {
     editingStroke = null;
     $("pathHandles").replaceChildren();
@@ -441,6 +442,9 @@ function canvasScene(exporting = false, preview = false) {
     : clone(source);
   for (const data of Object.values(copy.symbols)) {
     delete data.scripts;
+    if (exporting && data.cues)
+      for (const [time, cue] of Object.entries(data.cues))
+        if (cue.guide) delete data.cues[time];
     if (data.videoSource && !data.video.length)
       data.art = [["rect", 0, 0, data.w, data.h, "#983f46"]];
     if (data.children)
@@ -551,18 +555,6 @@ $("movieForm").onsubmit = (event) => {
     $("movieFormat").value === "mov",
   );
 };
-function sliceAudio(pcm, first, count, fps) {
-  if (!pcm.length) return pcm;
-  const output = new Uint8Array(Math.round((count * 44100) / fps) * 4);
-  let from = (Math.round(((first - 1) * 44100) / fps) * 4) % pcm.length;
-  for (let to = 0; to < output.length;) {
-    const part = pcm.subarray(from, from + output.length - to);
-    output.set(part, to);
-    to += part.length;
-    from = 0;
-  }
-  return output;
-}
 async function exportMovie(first, count, sound, alpha) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
@@ -600,7 +592,7 @@ async function exportMovie(first, count, sound, alpha) {
           " needs canvas layers. Use Publish for native text and buttons.",
       );
     const audio = sound
-      ? sliceAudio(await movieAudio(soundScene), first, count, fps)
+      ? await movieAudio(soundScene, first, count)
       : new Uint8Array();
     for (let n = 1; n < first; n++) player.step();
     const header = new DataView(new ArrayBuffer(24));
@@ -2517,6 +2509,7 @@ function updateArt(d) {
         d.profile,
         d.samples,
         d.quadratic,
+        !!d.pencilMode && !d.quadratic,
       ],
     ];
   if (d.kind === "circle")
@@ -2605,47 +2598,12 @@ async function framePicker(grid, p, start) {
     player.destroy();
   }
 }
-let property = "x";
-function curveEditor(box, key) {
-  options(
-    "Motion channel",
-    property,
-    {
-      x: "X",
-      y: "Y",
-      rotation: "Rotation",
-      alpha: "Opacity",
-      scaleX: "Scale X",
-      scaleY: "Scale Y",
-    },
-    (v) => (property = v),
-  );
-  const mode = key.curves?.[property] ?? "";
-  const custom = Array.isArray(mode);
-  options(
-    "Channel curve",
-    custom ? "custom" : mode,
-    {
-      "": "Use tween easing",
-      linear: "Linear",
-      in: "Ease in",
-      out: "Ease out",
-      smooth: "Ease in and out",
-      custom: "Custom Bézier",
-    },
-    (v) => {
-      key.curves = {
-        ...key.curves,
-        [property]: v === "custom" ? [0.25, 0.1, 0.25, 1] : v,
-      };
-    },
-  );
-  const graph = document.createElement("canvas");
-  graph.className = "wide curve";
-  graph.width = 360;
-  graph.height = 180;
-  graph.setAttribute("aria-label", property + " over time");
+let property = "x", copiedCurve;
+const customEase = () => [0.25, 0.1, 0.25, 1];
+const curveLimit = (n) => Math.min(1, Math.max(0, n));
+function drawCurve(graph, mode) {
   const ctx = graph.getContext("2d");
+  ctx.clearRect(0, 0, graph.width, graph.height);
   ctx.strokeStyle = "#414956";
   ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) {
@@ -2658,28 +2616,136 @@ function curveEditor(box, key) {
   }
   ctx.beginPath();
   for (let i = 0; i <= 170; i++)
-    ctx.lineTo(10 + 2 * i, 170 - 160 * easeAt(mode || key.ease, i / 170));
+    ctx.lineTo(10 + 2 * i, 170 - 160 * easeAt(mode, i / 170));
   ctx.strokeStyle = "#81e3ce";
   ctx.lineWidth = 3;
   ctx.stroke();
+  if (!Array.isArray(mode)) return;
+  ctx.lineWidth = 2;
+  ctx.fillStyle = ctx.strokeStyle = "#ffc567";
+  for (const i of [0, 2]) {
+    const x = 10 + 340 * mode[i], y = 170 - 160 * mode[i + 1];
+    ctx.beginPath();
+    ctx.moveTo(i ? 350 : 10, i ? 10 : 170);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 7, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+}
+// A drag previews a single outgoing Bézier. Commit exactly once on release,
+// leaving its endpoints and the duration of the tween unchanged.
+function curveHandles(graph, mode, write) {
+  graph.style.touchAction = "none";
+  graph.style.cursor = "crosshair";
+  graph.title = "Drag a gold handle to adjust timing, or enter values below.";
+  graph.onpointerdown = (event) => {
+    const rect = graph.getBoundingClientRect();
+    const x = (e) => (e.clientX - rect.left) * graph.width / rect.width;
+    const y = (e) => (e.clientY - rect.top) * graph.height / rect.height;
+    const distance = (i) => Math.hypot(
+      x(event) - 10 - 340 * mode[i], y(event) - 170 + 160 * mode[i + 1],
+    );
+    const i = distance(0) <= distance(2) ? 0 : 2;
+    if (distance(i) > 18) return;
+    graph.setPointerCapture(event.pointerId);
+    const next = [...mode];
+    graph.onpointermove = (e) => {
+      next[i] = curveLimit(mode[i] + (x(e) - x(event)) / 340);
+      next[i + 1] = curveLimit(mode[i + 1] - (y(e) - y(event)) / 160);
+      drawCurve(graph, next);
+    };
+    graph.onpointercancel = graph.onpointerup = (e) => {
+      graph.onpointermove = graph.onpointercancel = graph.onpointerup = null;
+      if (e.type === "pointercancel") return drawCurve(graph, mode);
+      if (next[i] !== mode[i] || next[i + 1] !== mode[i + 1])
+        editInspector(write, next);
+    };
+  };
+}
+function curveEditor(box, key) {
+  options(
+    "Motion channel",
+    property,
+    {
+      all: "Tween default",
+      x: "X",
+      y: "Y",
+      rotation: "Rotation",
+      alpha: "Opacity",
+      scaleX: "Scale X",
+      scaleY: "Scale Y",
+    },
+    (v) => (property = v),
+  );
+  const all = property === "all";
+  const override = all ? "" : key.curves?.[property] ?? "";
+  const mode = override || key.ease || "linear";
+  const write = (value) => {
+    if (all) key.ease = value;
+    else key.curves = { ...key.curves, [property]: value };
+  };
+  if (!all)
+    options(
+      "Channel curve",
+      Array.isArray(override) ? "custom" : override,
+      {
+        "": "Use tween easing",
+        linear: "Linear",
+        in: "Ease in",
+        out: "Ease out",
+        smooth: "Ease in and out",
+        custom: "Custom Bézier",
+      },
+      (v) => write(v === "custom" ? customEase() : v),
+    );
+  const graph = document.createElement("canvas");
+  graph.className = "wide curve";
+  graph.width = 360;
+  graph.height = 180;
+  graph.setAttribute("aria-label", property + " curve over time");
+  drawCurve(graph, mode);
   box.append(graph);
-  if (custom) {
+  button(box, "Copy curve", () => {
+    copiedCurve = clone(mode);
+    paste.disabled = false;
+    note("Copied the easing curve.");
+  });
+  const paste = button(box, "Paste curve", () =>
+    editInspector(write, clone(copiedCurve)),
+  );
+  paste.disabled = !copiedCurve;
+  button(box, "Reverse curve", () => editInspector(write, reverseEase(mode)));
+  const apply = button(box, "Apply curve to all", () => {
+    checkpoint();
+    key.ease = clone(mode);
+    delete key.curves;
+    property = "all";
+    refresh();
+  });
+  apply.title = "Replace all channel overrides with this easing curve";
+  if (Array.isArray(mode)) {
+    curveHandles(graph, mode, write);
     for (const [i, label] of [
       "Time 1",
       "Value 1",
       "Time 2",
       "Value 2",
     ].entries()) {
-      field(
+      const input = field(
         label,
         mode[i],
         (n) => {
           const next = [...mode];
-          next[i] = Math.min(1, Math.max(0, n));
-          key.curves = { ...key.curves, [property]: next };
+          next[i] = curveLimit(n);
+          write(next);
         },
         "number",
       );
+      input.min = 0;
+      input.max = 1;
+      input.step = "any";
     }
   }
 }
@@ -2743,7 +2809,7 @@ function presetLibrary(box, kind, source, validate, apply) {
   };
   const actions = [
     button(panel, "Apply preset", (event) => {
-      checkpoint();
+      if (kind !== "Motion") checkpoint();
       apply(clone(library.get(select.value)), event);
       refresh();
     }),
@@ -2791,22 +2857,134 @@ function motionSource(p) {
     };
   });
 }
+// Built-in examples use the same editable motion keys as custom presets.
+// The miniature is independent of playback, history and the document canvas.
+const motionTemplates = {
+  "Slide right": {
+    1: { visible: true, tween: true, ease: "smooth" },
+    24: { visible: true, x: 120 },
+  },
+  "Arc jump": {
+    1: { visible: true, tween: true, bendY: -48 },
+    18: { visible: true, x: 96 },
+  },
+  "Full turn": {
+    1: { visible: true, tween: true, ease: "smooth" },
+    24: { visible: true, rotation: 360 },
+  },
+  Pulse: {
+    1: { visible: true, tween: true, ease: "out" },
+    9: { visible: true, tween: true, scaleX: 1.5, scaleY: 1.5, ease: "in" },
+    17: { visible: true },
+  },
+  "Drop and settle": {
+    1: { visible: true, tween: true, ease: "in" },
+    12: { visible: true, y: 56, tween: true, ease: "out" },
+    17: { visible: true, y: 40, tween: true, ease: "in" },
+    22: { visible: true, y: 56 },
+  },
+};
+function builtInMotion(box, p) {
+  const panel = document.createElement("details");
+  panel.className = "wide presets";
+  panel.setAttribute("aria-label", "Built-in motion");
+  const summary = document.createElement("summary");
+  summary.textContent = "Built-in motion";
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", "Built-in preset");
+  for (const name of Object.keys(motionTemplates))
+    select.add(new Option(name, name));
+  const preview = document.createElement("div");
+  preview.style.cssText =
+    "display:grid;place-items:center;height:112px;overflow:hidden;background:#191d25;border-radius:8px";
+  const marker = document.createElement("span");
+  marker.style.cssText =
+    "width:24px;height:24px;border-radius:4px 12px 12px 4px;background:#81e3ce;border-left:6px solid #ffc567";
+  const description = document.createElement("small");
+  preview.append(marker);
+  panel.append(summary, select, preview, description);
+  box.append(panel);
+  let animation;
+  const source = () => ({ keys: motionTemplates[select.value] });
+  function play() {
+    animation?.cancel();
+    const clip = source();
+    const length = Number(Object.keys(clip.keys).at(-1));
+    const samples = Array.from({ length }, (_, i) => pose(clip, i + 1));
+    const center = (axis) => {
+      const values = samples.map((v) => v[axis]);
+      return (Math.max(...values) + Math.min(...values)) / 2;
+    };
+    const x = center("x"),
+      y = center("y");
+    description.textContent =
+      length + " frames · Shift-click Apply to end at the current position.";
+    const frames = samples.map((v) => ({
+      transform:
+        "translate(" +
+        (v.x - x) +
+        "px," +
+        (v.y - y) +
+        "px) rotate(" +
+        v.rotation +
+        "deg) scale(" +
+        v.scaleX +
+        "," +
+        v.scaleY +
+        ")",
+    }));
+    animation = marker.animate(frames, {
+      duration: (1000 * length) / scene.fps,
+      iterations: Infinity,
+    });
+  }
+  function autoPlay() {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) play();
+    else {
+      animation?.cancel();
+      description.textContent = Object.keys(source().keys).at(-1) + " frames";
+    }
+  }
+  select.onchange = autoPlay;
+  panel.ontoggle = () => {
+    if (panel.open) autoPlay();
+    else animation?.cancel();
+  };
+  panel.addEventListener("focusout", (event) => {
+    if (!panel.contains(event.relatedTarget)) animation?.pause();
+  });
+  button(panel, "Preview motion", play);
+  button(panel, "Apply motion", (event) => {
+    applyMotion(p, motionSource(source()), event);
+    refresh();
+  });
+}
 function validEase(value) {
   return (
     ["linear", "smooth", "in", "out"].includes(value) ||
-    (Array.isArray(value) && value.length === 4 && value.every(Number.isFinite))
+    (Array.isArray(value) &&
+      value.length === 4 &&
+      value.every(Number.isFinite) &&
+      value[0] >= 0 &&
+      value[0] <= 1 &&
+      value[2] >= 0 &&
+      value[2] <= 1)
   );
 }
 function validMotion(data) {
   return (
     Array.isArray(data) &&
     data.length >= 2 &&
-    data[0].at === 0 &&
+    data[0]?.at === 0 &&
+    data.some((key, i) => i < data.length - 1 && key?.tween) &&
     data.every(
       (key, i) =>
-        Number.isInteger(key.at) &&
+        Number.isInteger(key?.at) &&
         key.at < 2000 &&
         (!i || key.at > data[i - 1].at) &&
+        typeof key.tween === "boolean" &&
+        (key.split === undefined || typeof key.split === "boolean") &&
+        Array.isArray(key.values) &&
         key.values.length === channels.length &&
         key.values.every(Number.isFinite) &&
         Number.isFinite(key.bendX) &&
@@ -2815,13 +2993,31 @@ function validMotion(data) {
           (Array.isArray(key.channels) &&
             key.channels.every((k) => channels.includes(k)))) &&
         validEase(key.ease) &&
-        Object.values(key.curves).every(validEase),
+        key.curves &&
+        typeof key.curves === "object" &&
+        !Array.isArray(key.curves) &&
+        Object.entries(key.curves).every(
+          ([k, v]) => channels.includes(k) && (v === "" || validEase(v)),
+        ),
     )
   );
 }
 function applyMotion(p, data, event) {
+  if (!validMotion(data)) return note("Invalid Motion preset.");
   const last = frame + data.at(-1).at;
+  if (root.stateButton) return note("Button timelines have four states.");
   if (last > 2000) return note("Motion exceeds the 2,000 frame limit.");
+  const selected = selectedRows.length
+    ? selectedRows.map((i) => items[i])
+    : Array.from(selectedLayers);
+  const targets = (selected.includes(p) ? selected : [p]).filter(
+    (layer) => !layer.locked && !layer.hidden,
+  );
+  if (!targets.length) return note("Select a visible, unlocked layer.");
+  checkpoint();
+  for (const target of targets) placeMotion(target, clone(data), event, last);
+}
+function placeMotion(p, data, event, last) {
   const origin = pose(p, frame),
     reference = event.shiftKey ? data.at(-1) : data[0];
   const keys = {};
@@ -3083,14 +3279,15 @@ function bitmapTools(box, p, d) {
 function showInspector() {
   inspect();
   organizeInspector(
-    tool === "polystar" ? "PolyStar" : current()?.name,
+    toolPanels[tool] ?? current()?.name,
     path.length,
     current() && symbol(current()),
   );
 }
 function editInspector(change, value) {
-  if (tool === "polystar") {
+  if (toolPanels[tool]) {
     change(value);
+    if (tool === "pencil") autosave();
     showInspector();
     return;
   }
@@ -3101,6 +3298,36 @@ function editInspector(change, value) {
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
+  if (tool === "pencil") {
+    const settings = pencilSettings();
+    const set = (key, value) => {
+      settings[key] = value;
+      doc.pencil = settings;
+    };
+    options(
+      "Pencil mode",
+      settings.mode,
+      { ink: "Ink", smooth: "Smooth", straighten: "Straighten" },
+      (mode) => set("mode", mode),
+    );
+    if (settings.mode !== "ink") {
+      const strength = field(
+        settings.mode === "smooth" ? "Smoothing" : "Straightening",
+        settings.strength,
+        (v) => set("strength", Math.max(0, Math.min(100, v))),
+        "number",
+      );
+      Object.assign(strength, { min: 0, max: 100 });
+    }
+    field("Stroke color", $("paint").value, (v) => ($("paint").value = v), "color");
+    field(
+      "Stroke width",
+      settings.width,
+      (n) => set("width", Math.max(0.1, Math.min(200, n))),
+      "number",
+    );
+    return;
+  }
   if (tool === "polystar") {
     polyControls(polyTool);
     field("Fill", $("paint").value, (v) => ($("paint").value = v), "color");
@@ -3687,6 +3914,7 @@ function inspect() {
     delete p.pivotY;
     refresh();
   });
+  builtInMotion(box, p);
   presetLibrary(box, "Motion", motionSource(p), validMotion, (data, event) =>
     applyMotion(p, data, event),
   );
@@ -3707,14 +3935,18 @@ function inspect() {
     const key = p.keys[frame];
     options(
       "Easing",
-      key.ease ?? "linear",
+      Array.isArray(key.ease) ? "custom" : key.ease ?? "linear",
       {
         linear: "Linear",
         in: "Ease in",
         out: "Ease out",
         smooth: "Ease in and out",
+        custom: "Custom Bézier",
       },
-      (mode) => (key.ease = mode),
+      (mode) => {
+        if (mode === "custom") property = "all";
+        key.ease = mode === "custom" ? customEase() : mode;
+      },
     );
     curveEditor(box, key);
     field("Bend X", key.bendX ?? 0, (n) => (key.bendX = n), "number");
@@ -3755,6 +3987,8 @@ function inspect() {
       editingStroke = editingStroke === p ? null : p;
       refresh();
     }).className = "wide";
+    if (editingStroke === p && d.kind === "pencil" && !d.quadratic)
+      pathCommands(box, d);
     const choices = { "": "Uniform", taper: "Taper", brush: "Thin ends" };
     if (d.samples)
       Object.assign(choices, {
@@ -4064,10 +4298,11 @@ $("surface").ondblclick = () => {
     editInPlace();
   else if (!p && contexts[path.length - 1]) navigate(path.slice(0, -1));
 };
-function place(id, save = true, x = 32, y = 32, start = 1) {
+function place(id, save = true, x = 32, y = 32, start = 1, guide = false) {
   if (save) checkpoint();
   const name = instanceName(scene.symbols[id].title || "Artwork", items);
   items.push({ name, symbol: id, x, y, ...scene.symbols[id].registration,
+    ...(guide ? { guide: true, locked: true } : {}),
     ...(start > 1 ? { show: [start, root.frames] } : {}),
   });
   selected = items.length - 1;
@@ -4369,7 +4604,7 @@ function motionCommand(command) {
   )
     return note("Choose a frame inside a visible motion tween.");
   if (command === "property") {
-    $("keyChannel").value = property;
+    $("keyChannel").value = property === "all" ? "x" : property;
     return $("propertyDialog").showModal();
   }
   checkpoint();
@@ -5191,7 +5426,7 @@ function timeline() {
         if (i < 0 && root.stateButton)
           cell.textContent = ["", "Up", "Over", "Down", "Hit"][f];
         if (root.stateButton) cell.style.width = "58px";
-        if (i < 0 && root.cues?.[f]) cell.textContent += "♪";
+        if (i < 0 && root.cues?.[f]) cell.textContent += root.cues[f].guide ? "⌖♪" : "♪";
         cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
         if (p) {
           const v = pose(p, f);
@@ -5282,6 +5517,10 @@ function guideTable(guide, def) {
     const [px, py, d] = path.at(-1),
       length = Math.hypot(x - px, y - py);
     if (length) path.push([x, y, d + length]);
+  }
+  if (def.pencilMode && !def.quadratic) {
+    points.forEach(append);
+    return path;
   }
   let start = points[0];
   append(start);
@@ -5506,32 +5745,169 @@ function paintEnvelope() {
       return mark;
     }),
   );
-  $("wave").width = 512 * soundZoom;
+  const width = 512 * soundZoom;
+  $("wave").width = width;
   const ctx = $("wave").getContext("2d");
-  ctx.scale(soundZoom, 1);
-  ctx.fillStyle = "#7fe7da";
+  ctx.fillStyle = "#7fe7da70";
+  const step = width / asset.peaks.length;
   asset.peaks.forEach((v, i) =>
-    ctx.fillRect(i * 4, 50 - 49 * v, 3, Math.max(1, 98 * v)),
+    ctx.fillRect(i * step, 50 - 49 * v, step - 1, Math.max(1, 98 * v)),
   );
-  const start = trimSeconds("start"),
-    end = trimSeconds("end");
-  ctx.fillStyle = "#0007";
-  ctx.fillRect(0, 0, (512 * start) / asset.duration, 100);
-  ctx.fillRect((512 * end) / asset.duration, 0, 512, 100);
-  ctx.lineWidth = 3;
+  const left = (width * trimSeconds("start")) / asset.duration;
+  const right = (width * trimSeconds("end")) / asset.duration;
+  ctx.fillStyle = "#0009";
+  ctx.fillRect(0, 0, left, 100);
+  ctx.fillRect(right, 0, width, 100);
+  ctx.fillRect(0, 42, width, 16);
+  ctx.fillStyle = "#eef3f8";
+  for (const edge of [left, right]) {
+    ctx.fillRect(edge - 1, 0, 2, 100);
+    ctx.fillRect(Math.max(0, Math.min(width - 10, edge - 5)), 44, 10, 12);
+  }
   const pan = +$("sound-pan").value / 100;
   for (const index of [1, 2]) {
-    ctx.beginPath();
-    ctx.strokeStyle = index === 1 ? "#ffb863" : "#c3a6ff";
+    const color = index === 1 ? "#ffb863" : "#c3a6ff";
     const level = Math.min(1, 1 + (index === 1 ? -pan : pan));
-    for (const point of soundPoints)
-      ctx.lineTo(
-        (512 * (start + (end - start) * point[0])) / asset.duration,
-        index === 1 ? 48 - 45 * point[1] * level : 52 + 45 * point[2] * level,
-      );
+    const x = (p) => left + (right - left) * p[0];
+    // The handles always represent the editable gain. The dotted trace
+    // shows attenuation from the pan control even for a fully muted side.
+    const y = (p, gain) =>
+      index === 1 ? 38 - 31 * p[index] * gain : 62 + 31 * p[index] * gain;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    if (level < 1) {
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      for (const p of soundPoints) ctx.lineTo(x(p), y(p, level));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.beginPath();
+    for (const p of soundPoints) ctx.lineTo(x(p), y(p, 1));
     ctx.stroke();
+    for (const p of soundPoints) {
+      const px = Math.max(5, Math.min(width - 5, x(p))),
+        py = y(p, 1);
+      ctx.fillStyle = "#111820";
+      ctx.fillRect(px - 5, py - 5, 10, 10);
+      ctx.fillStyle = color;
+      ctx.fillRect(px - 3, py - 3, 6, 6);
+    }
   }
 }
+
+// Capture the pointer on the canvas so a handle can be pulled outside to
+// remove it. Keep the dialog layout stable until the gesture is committed.
+$("wave").onpointerdown = (event) => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  const wave = $("wave");
+  const asset = pendingSound ?? scene.sounds[$("sounds").value];
+  const duration = asset.duration;
+  const start = trimSeconds("start"),
+    end = trimSeconds("end");
+  if (!(start < end)) return;
+  const seconds = (e) => {
+    const r = wave.getBoundingClientRect();
+    return ((e.clientX - r.left) * duration) / r.width;
+  };
+  const height = (e) => {
+    const r = wave.getBoundingClientRect();
+    return ((e.clientY - r.top) * 100) / r.height;
+  };
+  const pos = seconds(event),
+    y = height(event);
+  const tolerance = (9 * duration) / wave.getBoundingClientRect().width;
+  const original = clone(soundPoints);
+  const trim = y >= 42 && y <= 58;
+  const edge = Math.abs(pos - start) < Math.abs(pos - end) ? "start" : "end";
+  const channel = y < 50 ? 1 : 2;
+  const level = (e) =>
+    Math.max(
+      0,
+      Math.min(
+        1,
+        Math.round(
+          (100 * (channel === 1 ? 38 - height(e) : height(e) - 62)) / 31,
+        ) / 100,
+      ),
+    );
+  const local = (e) => (seconds(e) - start) / (end - start);
+  let index;
+  if (trim) {
+    if (Math.abs(pos - trimSeconds(edge)) > tolerance) return;
+  } else {
+    const time = local(event);
+    index = -1;
+    let nearest = tolerance;
+    for (const [i, p] of soundPoints.entries()) {
+      const distance = Math.abs(p[0] - time) * (end - start);
+      if (distance <= nearest) {
+        index = i;
+        nearest = distance;
+      }
+    }
+    if (index < 0) {
+      if (time <= 0 || time >= 1 || soundPoints.length >= 8) return;
+      index = soundPoints.findIndex((p) => p[0] > time);
+      const a = soundPoints[index - 1],
+        b = soundPoints[index];
+      // Interpolate the untouched channel so adding a handle is neutral.
+      const point = a.map(
+        (v, k) => v + ((b[k] - v) * (time - a[0])) / (b[0] - a[0]),
+      );
+      point[channel] = level(event);
+      soundPoints.splice(index, 0, point);
+      paintEnvelope();
+    }
+  }
+  const interior = index > 0 && index < soundPoints.length - 1;
+  wave.setPointerCapture(event.pointerId);
+  wave.onpointermove = (move) => {
+    if (trim) {
+      const increment = 1 / 44100;
+      const t = seconds(move);
+      const v =
+        edge === "start"
+          ? Math.min(end - increment, Math.max(0, t))
+          : Math.max(start + increment, Math.min(duration, t));
+      $("sound-" + edge).value = +(v * soundUnit).toFixed(6);
+    } else {
+      if (interior) {
+        const before = soundPoints[index - 1][0],
+          after = soundPoints[index + 1][0];
+        const gap = Math.min(0.001, (after - before) / 3);
+        soundPoints[index][0] = Math.max(
+          before + gap,
+          Math.min(after - gap, local(move)),
+        );
+      }
+      soundPoints[index][channel] = level(move);
+    }
+    paintEnvelope();
+  };
+  wave.onpointerup = wave.onpointercancel = (up) => {
+    wave.onpointermove = wave.onpointerup = wave.onpointercancel = null;
+    if (up.type === "pointercancel") {
+      soundPoints = original;
+      $("sound-start").value = start * soundUnit;
+      $("sound-end").value = end * soundUnit;
+    } else if (!trim) {
+      const r = wave.getBoundingClientRect();
+      const view = $("soundView").getBoundingClientRect();
+      if (
+        interior &&
+        (up.clientY < r.top ||
+          up.clientY > r.bottom ||
+          up.clientX < view.left ||
+          up.clientX > view.right)
+      )
+        soundPoints.splice(index, 1);
+      $("sound-effect").value = "custom";
+    }
+    editEnvelope();
+  };
+};
+
 function editEnvelope() {
   const rows = $("soundPoints");
   rows.replaceChildren();
@@ -5599,6 +5975,7 @@ function showAudio(id) {
     $("sound-" + key).value = config[key];
   soundUnit = 1;
   soundTime(false);
+  $("sound-guide").checked = !!config.guide;
   $("sound-pan").value = (config.pan ?? 0) * 100;
   soundPoints = clone(config.envelope ?? soundEffects.none);
   $("sound-effect").value =
@@ -5745,6 +6122,7 @@ $("assignSound").onclick = () => {
   scene.sounds ??= {};
   scene.sounds[id] = asset;
   root.cues ??= {};
+  if ($("sound-guide").checked) cue.guide = true;
   root.cues[frame] = { id, ...cue };
   $("soundDialog").close();
   refresh();
@@ -6103,6 +6481,15 @@ document.onkeydown = (e) => {
     e.target.matches("input,textarea")
   )
     return;
+  if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+      !e.target.matches("select,[contenteditable=true]")) {
+    const transport = { Home: "rewind", End: "last", ",": "back", ".": "forward", Enter: "once" }[e.key];
+    if (transport && !(e.key === "Enter" && e.target.closest("button,a"))) {
+      e.preventDefault();
+      if (!e.repeat || transport !== "once") controlPlayback(transport);
+      return;
+    }
+  }
   if (e.key === "j" && !e.ctrlKey && !e.metaKey && !e.altKey)
     mergeDrawing.click();
   if (e.key === "y") choose("pencil");
@@ -6116,7 +6503,41 @@ document.onkeydown = (e) => {
     else insert(mode);
   }
 };
-let previewAudio;
+let previewAudio, previewMuted = false;
+function controlPlayback(command) {
+  if (command === "once") return playTimeline(true);
+  if (command === "mute") {
+    previewMuted = !previewMuted;
+    if (previewMuted) {
+      previewAudio?.context.close();
+      previewAudio = null;
+    } else if (timer) startPreviewAudio();
+    return;
+  }
+  stop();
+  frame = Math.max(1, Math.min(root.frames, {
+    rewind: 1, last: root.frames, back: frame - 1, forward: frame + 1,
+  }[command]));
+  refreshPlayhead();
+}
+const transportMenu = document.createElement("dialog");
+transportMenu.setAttribute("aria-label", "Playback controls");
+document.body.append(transportMenu);
+$("play").oncontextmenu = (event) => {
+  transportMenu.replaceChildren();
+  for (const [id, label] of Object.entries({
+    once: timer ? "Pause" : "Play once · Enter",
+    rewind: "Rewind · Home",
+    back: "Step backward · ,",
+    forward: "Step forward · .",
+    last: "Go to end · End",
+    mute: previewMuted ? "Unmute preview" : "Mute preview",
+  })) button(transportMenu, label, () => {
+    transportMenu.close();
+    controlPlayback(id);
+  });
+  showContext(transportMenu, event);
+};
 function syncPreviewAudio() {
   if (!previewAudio?.mix) return;
   const { context, mix, voice, epoch } = previewAudio;
@@ -6138,7 +6559,7 @@ function syncPreviewAudio() {
   previewAudio.epoch = context.currentTime - position;
 }
 async function startPreviewAudio() {
-  if (!Object.keys(root.cues ?? {}).length) return;
+  if (previewMuted || !Object.values(scene.symbols).some((def) => Object.keys(def.cues ?? {}).length)) return;
   const current = (previewAudio = { context: new AudioContext() });
   try {
     await current.context.resume();
@@ -6178,15 +6599,26 @@ function stop() {
   timer = null;
   $("play").textContent = "▶ Play";
 }
-$("play").onclick = () => {
+$("play").onclick = () => playTimeline(false);
+function playTimeline(once) {
   if (timer) {
     stop();
     refresh();
     return;
   }
+  const [first, last] = playbackRange ?? [1, root.frames];
+  if (once && (frame >= last || frame < first)) {
+    frame = first;
+    refreshPlayhead();
+  }
   $("play").textContent = "Ⅱ Pause";
   startPreviewAudio();
   timer = setInterval(() => {
+    if (once && frame >= last) {
+      stop();
+      refreshPlayhead();
+      return;
+    }
     frame = nextPlaybackFrame();
     syncPreviewAudio();
     $("frame").value = frame;
@@ -6196,7 +6628,7 @@ $("play").onclick = () => {
       row.children[frame]?.classList.add("active");
     });
   }, 1000 / scene.fps);
-};
+}
 function point(e, snap = true) {
   const rect = $("surface").getBoundingClientRect(),
     unit = snap && $("snap").checked ? 8 : 1;
@@ -6227,6 +6659,7 @@ for (const id of ["mat", "rows"])
   );
 for (const menu of [
   stageMenu,
+  transportMenu,
   $("frameMenu"),
   $("layerMenu"),
   $("folderMenu"),
@@ -6362,6 +6795,13 @@ function stageIndex(x,y, at = frame) {
           probe.isPointInPath(paintPath(polygons), local.x, local.y)
         );
       }
+      if (d.pencilMode && !d.quadratic) {
+        const path = new Path2D();
+        for (const pt of d.art[0][3]) path.lineTo(...pt);
+        const probe = document.createElement("canvas").getContext("2d");
+        probe.lineWidth = d.stroke + 8;
+        return b.visible && probe.isPointInStroke(path, local.x, local.y);
+      }
       if (d.quadratic) {
         const path = new Path2D(),
           [a, c, z] = d.art[0][3];
@@ -6415,8 +6855,10 @@ $("surface").onpointerdown = (e) => {
   drag = { x, y, group };
   if (tool === "pencil" || tool === "line") {
     drag.points = [[x, y]];
-    if (tool === "pencil" && e.pointerType === "pen")
-      drag.samples = [penSample(e)];
+    if (tool === "pencil") {
+      drag.pencil = pencilSettings();
+      if (e.pointerType === "pen") drag.samples = [penSample(e)];
+    }
   }
   if (drag.points || tool === "polystar") {
     $("sketch").setAttribute(
@@ -6426,6 +6868,7 @@ $("surface").onpointerdown = (e) => {
       ),
     );
     $("sketch").firstElementChild.setAttribute("stroke", $("paint").value);
+    $("sketch").firstElementChild.setAttribute("stroke-width", drag.pencil?.width ?? 4);
     $("sketch").firstElementChild.setAttribute("points", drag.points ? x + "," + y : "");
     const preview = $("polyPreview");
     preview.setAttribute("points", "");
@@ -6438,6 +6881,131 @@ $("surface").onpointerdown = (e) => {
 };
 function penSample(e) {
   return [e.pressure, Math.min(1, Math.hypot(e.tiltX, e.tiltY) / 90)];
+}
+function pathCommands(box, d) {
+  const strength = d.pathStrength ?? 50;
+  const input = field(
+    "Path strength",
+    strength,
+    (n) => (d.pathStrength = Math.max(1, Math.min(100, n))),
+    "number",
+  );
+  Object.assign(input, { min: 1, max: 100 });
+  for (const command of ["Smooth", "Straighten", "Optimize"])
+    button(box, command, () => {
+      // Legacy strokes store quadratic controls. Sample the visible curve
+      // before simplifying it rather than using its off-curve handles.
+      const points =
+        d.pencilMode || d.profile || d.samples
+          ? d.points.map(([x, y]) => [x * d.w, y * d.h])
+          : guideTable({}, d);
+      const before = d.points.length - 1;
+      const path = pencilTrace({
+        pencil: { mode: command.toLowerCase(), strength, width: d.stroke },
+        points,
+        samples: d.samples,
+        editing: true,
+      });
+      checkpoint();
+      d.points = path.map(([x, y]) => [x / d.w, y / d.h]);
+      if (d.samples) d.samples = path.map((pt) => pt.slice(2));
+      d.pencilMode ??= "ink";
+      updateArt(d);
+      refresh();
+      note(command + " · " + before + " → " + (path.length - 1) + " segments");
+    });
+}
+function pencilSettings() {
+  return { mode: "smooth", strength: 50, width: 4, ...doc.pencil };
+}
+// Use the same processed centerline for the live sketch and committed art.
+// A sample carries pressure and tilt alongside its position, so simplification
+// and smoothing cannot desynchronize the pen data from the vertices.
+function pencilTrace({ points, samples, pencil, editing }) {
+  let path = points.map(([x, y], i) => [x, y, ...(samples?.[i] ?? [])]);
+  const { mode, strength } = pencil;
+  if (mode === "ink" || path.length < 3 || !strength) return path;
+  const scale = scene.width / $("surface").getBoundingClientRect().width;
+  const tolerance = (scale * strength) / 50;
+  const first = path[0],
+    last = path.at(-1);
+  const closed =
+    path.length > 3 &&
+    Math.hypot(last[0] - first[0], last[1] - first[1]) <=
+      (editing ? 0 : 8 * tolerance);
+  if (closed) {
+    last[0] = first[0];
+    last[1] = first[1];
+  }
+  const original = path;
+  if (mode === "smooth") {
+    // Corner cutting keeps endpoints fixed and rounds abrupt changes.
+    const amount = strength / 200;
+    for (let pass = 0; pass < 2; pass++) {
+      const out = [first];
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1],
+          b = path[i];
+        for (const t of [amount, 1 - amount])
+          out.push(a.map((v, k) => v + (b[k] - v) * t));
+      }
+      out.push(path.at(-1));
+      path = out;
+    }
+  }
+  // Iterative Douglas-Peucker retains bends without recursive stack growth.
+  const limit = mode === "smooth" ? tolerance * 0.6 : tolerance * 5;
+  const keep = new Set([0, path.length - 1]);
+  const stack = [[0, path.length - 1]];
+  while (stack.length) {
+    const [left, right] = stack.pop();
+    const [x, y] = path[left],
+      [u, v] = path[right],
+      dx = u - x,
+      dy = v - y;
+    let max = limit,
+      split;
+    for (let i = left + 1; i < right; i++) {
+      const a = path[i][0] - x,
+        b = path[i][1] - y;
+      const t = Math.min(
+        1,
+        Math.max(0, (a * dx + b * dy) / (dx * dx + dy * dy || 1)),
+      );
+      let distance = Math.hypot(a - dx * t, b - dy * t);
+      // Keep pressure and tilt peaks even on a geometrically straight line.
+      for (let k = 2; k < path[i].length; k++) {
+        const expected = path[left][k] * (1 - t) + path[right][k] * t;
+        distance = Math.max(
+          distance,
+          Math.abs(path[i][k] - expected) * Math.max(pencil.width, limit * 6),
+        );
+      }
+      if (distance > max) {
+        max = distance;
+        split = i;
+      }
+    }
+    if (split) {
+      keep.add(split);
+      stack.push([left, split], [split, right]);
+    }
+  }
+  const result = path.filter((_, i) => keep.has(i));
+  if (closed && result.length < 4) return original;
+  if (mode === "straighten") {
+    for (let i = 1; i < result.length; i++) {
+      const a = result[i - 1],
+        b = result[i];
+      if (Math.abs(a[1] - b[1]) < limit) b[1] = a[1];
+      else if (Math.abs(a[0] - b[0]) < limit) b[0] = a[0];
+    }
+  }
+  if (closed) {
+    last[0] = first[0];
+    last[1] = first[1];
+  }
+  return result;
 }
 function extendStroke(e) {
   let { x, y } = point(e);
@@ -6452,6 +7020,14 @@ function extendStroke(e) {
       y = drag.y + Math.round(length * Math.sin(angle));
     }
   }
+  if (drag.pencil) {
+    if (e.shiftKey) {
+      if (Math.abs(x - drag.x) > Math.abs(y - drag.y)) y = drag.y;
+      else x = drag.x;
+    }
+    const last = drag.points.at(-1);
+    if (drag.points.length > 1 && x === last[0] && y === last[1]) return;
+  }
   drag.points.push([x, y]);
   if (drag.samples) drag.samples.push(penSample(e));
 }
@@ -6462,6 +7038,11 @@ function boxAt(e) {
   }
   if (drag.points) {
     extendStroke(e);
+    if (drag.pencil) {
+      const path = pencilTrace(drag);
+      drag.points = path;
+      if (drag.samples) drag.samples = path.map((pt) => pt.slice(2));
+    }
     $("sketch").setAttribute("hidden", "");
     let x = Infinity,
       y = Infinity,
@@ -6506,7 +7087,11 @@ $("surface").onpointermove = (e) => {
   }
   if (drag.points) {
     extendStroke(e);
-    $("sketch").firstElementChild.setAttribute("points", drag.points.join(" "));
+    const preview = drag.pencil ? pencilTrace(drag) : drag.points;
+    $("sketch").firstElementChild.setAttribute(
+      "points",
+      preview.map(([x, y]) => [x, y]).join(" "),
+    );
     return;
   }
   if (tool === "select") {
@@ -6542,7 +7127,8 @@ $("surface").onpointerup = (e) => {
       id = tool + crypto.randomUUID().slice(0, 6);
     const d = { kind: tool, w, h, frames: 1, fill: $("paint").value };
     if (drag.points) {
-      d.stroke = 4;
+      d.stroke = drag.pencil?.width ?? 4;
+      if (drag.pencil) d.pencilMode = drag.pencil.mode;
       if (drag.samples) {
         d.profile = "pressure";
         d.samples = drag.samples;
@@ -7130,6 +7716,7 @@ $("videoFile").onchange = async (e) => {
   const linked = previous ? !!previous.videoSource : $("linkVideo").checked;
   try {
     const libraryOnly = !previous && !$("videoPlace").checked;
+    const guide = !libraryOnly && $("videoTrace").checked;
     const mode = $("videoMode").value;
     const start = $("videoAtFrame").checked ? frame : 1;
     const extend = $("videoExtend").checked;
@@ -7218,6 +7805,7 @@ $("videoFile").onchange = async (e) => {
       if (!libraryOnly)
         (root.cues ??= {})[start] = {
           id: key,
+          ...(guide ? { guide: true } : {}),
           mode: "stream",
           start: 0,
           end: sound.duration,
@@ -7255,7 +7843,7 @@ $("videoFile").onchange = async (e) => {
           zoom = null;
         }
         if (extend) root.frames = Math.max(root.frames, start + frames - 1);
-        place(id, false, 0, 0, start);
+        place(id, false, 0, 0, start, guide);
       }
     }
     const message = linked
