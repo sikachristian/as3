@@ -60,7 +60,57 @@ export async function checkBevel(page, upload, click, download) {
     base = [128, 128, 128],
     black = [0, 0, 0];
   await select("tile");
+  // With zero vertical radius only the left/right edges may soften.
+  const axes = () => page.locator("#art canvas").last().evaluate(canvas => {
+    const ctx = canvas.getContext("2d");
+    return [[17,40],[40,17]].map(([x,y]) => ctx.getImageData(x,y,1,1).data[0]);
+  });
+  await pick("Effect", "blur");
+  await action("Separate blur axes");
+  await set("Softness X", 5);
+  await set("Softness Y", 0);
+  const horizontal = await axes();
+  assert(horizontal[0] < 255 && horizontal[1] === 255);
+  await set("Softness X", 0);
+  await set("Softness Y", 5);
+  assert.deepEqual(await axes(), horizontal.reverse());
+  const separate = JSON.parse(await readFile(await (await download("save")).path(), "utf8"));
+  const [unlinked] = separate.scene.symbols.app.children[0].effect;
+  assert.deepEqual([unlinked.radius,unlinked.radiusY],[0,5]);
+  await action("Link blur axes");
+  for (const type of ["shadow","glow"]) {
+    await pick("Effect", type);
+    if (type === "shadow") {
+      await set("Offset X", 0);
+      await set("Offset Y", 0);
+    }
+    await set("Effect color", "#000000");
+    await action("Separate blur axes");
+    await set("Softness Y", 0);
+    const shadow = await axes();
+    assert(shadow[0] < 255 && shadow[1] === 255);
+  }
   await pick("Effect", "shadow");
+  await set("Effect color","#000000");
+  await set("Softness",0);
+  await set("Offset X",10);
+  await set("Offset Y",0);
+  await set("Effect opacity %",25);
+  await set("Effect strength %",200);
+  const gray = async () => (await pixels()).map(rgb => rgb[0]);
+  const sample = await gray();
+  assert.equal(sample[2],128);
+  assert(Math.abs(sample[4]-127) <= 1);
+  await action("Hide shadow source");
+  assert.equal((await gray())[1],255);
+  assert(Math.abs((await gray())[2]-127)<=1);
+  await action("Show shadow source");
+  await pick("Effect region","inner");
+  assert.deepEqual(await gray(), [255,64,128,128,255]);
+  await action("Knockout effect");
+  assert.equal((await gray())[2],255);
+  await action("Restore effect source");
+  await pick("Effect region","outer");
   await pick("Effect", "glow");
   await set("Effect color", "#ffff00");
   await pick("Effect", "bevel");
@@ -137,7 +187,7 @@ export async function checkBevel(page, upload, click, download) {
     });
   await preset([{ ...fx[0], gradientStops: [] }]);
   await page.getByText("Invalid Filter preset XML.").waitFor();
-  await preset(fx);
+  await preset([...fx,unlinked]);
   await panel
     .getByRole("option", { name: "Edge test" })
     .waitFor({ state: "attached" });

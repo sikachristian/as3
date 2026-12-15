@@ -12,7 +12,7 @@ export async function checkXflPaint(page) {
     const tint='<color><Color tintMultiplier="1" tintColor="#00ff00"/></color>';
     const gradient='<DOMShape><fills><FillStyle index="1"><LinearGradient><GradientEntry color="#ff0000" ratio="0"/><GradientEntry color="#00ff00" ratio="0.4" alpha="0.3"/><GradientEntry color="#0000ff" ratio="1"/></LinearGradient></FillStyle></fills><edges><Edge fillStyle1="1" edges="!0 0|400 0|400 400|0 400|0 0"/></edges></DOMShape>';
     const ramp='<GradientEntry color="#999999" ratio="1"/><GradientEntry ratio="0" alpha="0.2"/>';
-    const fx='<filters><BlurFilter blurX="4" blurY="8" enabled="false"/><GlowFilter alpha=".6"/>'+
+    const fx='<filters><BlurFilter blurX="4" blurY="8" enabled="false"/><GlowFilter alpha=".6" inner="true" knockout="true"/>'+
       '<DropShadowFilter angle="90" distance="8" strength="2" color="#ff0000"/>'+
       '<BevelFilter shadowColor="#222222" highlightAlpha=".5" type="full" strength="2" quality="3"/>'+
       '<GradientGlowFilter>'+ramp+'</GradientGlowFilter><GradientBevelFilter>'+ramp+'</GradientBevelFilter>'+
@@ -39,13 +39,14 @@ export async function checkXflPaint(page) {
   assert.equal(result.limited,4);
   assert.equal(result.blend,"multiply");
   assert.deepEqual(result.effects.map(f=>f.type),["blur","glow","shadow","bevel","gradientGlow","gradientBevel","color"]);
-  assert.deepEqual([blur.radius,blur.disabled,glow.color,shadow.y,shadow.color],[3,true,"#ffffff",8,"#ff0000"]);
+  assert.deepEqual([blur.radius,blur.radiusY,blur.disabled,glow.color,shadow.y,shadow.color],[2,4,true,"#ffffff",8,"#ff0000"]);
+  assert.deepEqual([glow.opacity,glow.region,glow.knockout,shadow.strength],[60,"inner",true,200]);
   assert(Math.abs(shadow.x)<1e-8);
   assert.deepEqual([bevel.gradientStops[0].color,bevel.gradientStops[1].alpha,bevel.region,bevel.strength,bevel.quality],["#222222",.5,"full",200,"3"]);
   assert.deepEqual(gradient.gradientStops,relief.gradientStops);
   assert.deepEqual(gradient.gradientStops[0],{offset:0,color:"#000000",alpha:.2});
   assert.deepEqual([adjust.contrast,adjust.saturation,adjust.hue],[90,125,30]);
-  assert.deepEqual(result.warnings,["Blur axes averaged","Shadow or glow intensity approximated","Unsupported filter skipped","Unsupported filter gradient skipped","Unsupported blend mode","First frame outside symbol timeline: next"]);
+  assert.deepEqual(result.warnings,["Unsupported filter skipped","Unsupported filter gradient skipped","Unsupported blend mode","First frame outside symbol timeline: next"]);
   assert.deepEqual(result.first,[2,1,3,-2]);
   assert.deepEqual(result.flat,[0,0,-2,0]);
   assert(result.locked && result.guide);

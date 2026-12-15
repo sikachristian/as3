@@ -637,7 +637,7 @@ The timeline importer preserves skew and reflection, gradient stop positions and
 
 A vector mask layer becomes an editable Graphic with its own exposures. The artwork underneath keeps its timing, including across blank mask frames. Bitmap and text silhouettes and intersections of nested masks still need manual work.
 
-Instance effects import in stack order. Studio reads blur, glow, drop shadow, bevel, gradient glow, gradient bevel and Adjust Color. It converts shadow angles to X and Y offsets and averages unequal blur axes. Glow and shadow intensity, color adjustments and filter rendering can differ from Flash. Review the import warnings for skipped effects and unsupported blend modes.
+Instance effects import in stack order. Studio reads blur, glow, drop shadow, bevel, gradient glow, gradient bevel and Adjust Color. Studio converts shadow angles to X and Y offsets and preserves unequal blur axes. Choose **Separate blur axes** to change horizontal and vertical softness independently. **Link blur axes** applies the horizontal value to both. Glow and shadow offer opacity, strength, inner and outer regions, and knockout. Hide shadow source leaves the entire shadow visible. Native form controls use a CSS approximation. Compare color adjustments and filter rendering with a reference before publishing. Review the import warnings for skipped effects and unsupported blend modes.
 
 ### Recover XFL motion and sound
 

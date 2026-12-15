@@ -4550,15 +4550,19 @@ export async function createPlayer({
   }
   // A signed difference between opposing samples of the softened alpha
   // mask gives the two bevel faces. A glow uses the one-sided silhouette.
-  function shadeRelief(fx, d, w, h, radius) {
+  function blurMask(fx, d, w, h, radius) {
     const mask = new Uint8ClampedArray(w * h);
     const temp = new Uint8ClampedArray(mask.length);
     for (let i = 0; i < mask.length; i++) mask[i] = d[4 * i + 3];
     const size = Math.round(radius);
-    for (let k = 0; k < Math.min(3, Number(fx.quality)); k++) {
+    for (let k = 0; k < Math.min(3, Number(fx.quality ?? 3)); k++) {
       pass(mask, temp, h, w, w, 1, size, 1);
-      pass(temp, mask, w, h, 1, w, size, 1);
+      pass(temp, mask, w, h, 1, w, Math.round((fx.radiusY ?? fx.radius) * devicePixelRatio), 1);
     }
+    return mask;
+  }
+  function shadeRelief(fx, d, w, h, radius) {
+    const mask = blurMask(fx, d, w, h, radius);
     const [dx, dy] = displacement(fx, devicePixelRatio);
     const sample = (x, y) =>
       x >= 0 && y >= 0 && x < w && y < h ? mask[y * w + x] : 0;
@@ -4620,12 +4624,43 @@ export async function createPlayer({
   }
   // WebKit can accept an expando named filter without filtering the canvas.
   // Compose the isolated layer before applying its blend mode to the parent.
+  function customFilter(fx) {
+    return relief(fx) || (fx.radiusY !== undefined && fx.radiusY !== fx.radius) ||
+      fx.region === "inner" || fx.knockout || fx.hideObject ||
+      (fx.opacity ?? 100) !== 100 || (fx.strength ?? 100) !== 100;
+  }
+  function shadeShadow(context, fx, w, h, radius) {
+    const image = context.getImageData(0, 0, w, h), d = image.data;
+    const mask = blurMask(fx, d, w, h, radius);
+    const scale = fx.type === "glow" ? 0 : devicePixelRatio;
+    const dx = Math.round(scale * fx.x), dy = Math.round(scale * fx.y);
+    const rgb = [1,3,5].map(i => parseInt(fx.color.slice(i,i+2),16));
+    const intensity = (fx.opacity ?? 100) * (fx.strength ?? 100) / 10000;
+    const inner = fx.region === "inner";
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const i = 4*(y*w+x), u=x-dx, v=y-dy;
+      const source = d[i+3]/255;
+      const shadow = u>=0 && v>=0 && u<w && v<h ? mask[v*w+u]/255 : 0;
+      const alpha = Math.min(1, (inner ? 1-shadow : shadow) * intensity);
+      const original = fx.hideObject || fx.knockout ? 0 : source;
+      const base = inner ? original*(1-alpha) : original;
+      const tint = alpha * (inner ? source : fx.hideObject && !fx.knockout ? 1 : 1-source);
+      const total = base+tint;
+      if (total) for (let c=0;c<3;c++) d[i+c]=(base*d[i+c]+tint*rgb[c])/total;
+      d[i+3]=255*total;
+    }
+    context.putImageData(image,0,0);
+  }
   function softwareFilters(context, stack) {
     const { width: w, height: h } = context.canvas;
     for (const fx of [stack].flat()) {
       if (fx.disabled) continue;
       const radius = fx.radius * devicePixelRatio;
       if (fx.type === "shadow" || fx.type === "glow") {
+        if (customFilter(fx)) {
+          shadeShadow(context, fx, w, h, radius);
+          continue;
+        }
         const source = new OffscreenCanvas(w, h);
         source.getContext("2d").drawImage(context.canvas, 0, 0);
         context.save();
@@ -4680,7 +4715,7 @@ export async function createPlayer({
           for (let c = 0; c < 3; c++) d[i + c] *= d[i + 3] / 255;
         for (let k = 0; k < 3; k++) {
           pass(d, temp, h, w, w * 4, 4, size, 4);
-          pass(temp, d, w, h, 4, w * 4, size, 4);
+          pass(temp, d, w, h, 4, w * 4, Math.round((fx.radiusY ?? fx.radius) * devicePixelRatio), 4);
         }
         for (let i = 0; i < d.length; i += 4)
           if (d[i + 3]) for (let c = 0; c < 3; c++) d[i + c] *= 255 / d[i + 3];
@@ -4784,7 +4819,7 @@ export async function createPlayer({
         target.putImageData(pixels,0,0);
       }
       if (fx) {
-        if ("filter" in output && ![fx].flat().some(relief))
+        if ("filter" in output && ![fx].flat().some(customFilter))
           output.filter = filterChain(fx, devicePixelRatio);
         else softwareFilters(target, fx);
       }

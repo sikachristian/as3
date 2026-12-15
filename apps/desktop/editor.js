@@ -7024,6 +7024,7 @@ function validFilters(items) {
       (item) =>
         Object.hasOwn(filterNames, item.type) &&
         (!reliefTypes.has(item.type) || validRelief(item)) &&
+        (item.radiusY === undefined || (Number.isFinite(item.radiusY) && item.radiusY >= 0 && item.radiusY <= 100)) &&
         /^#[0-9a-f]{6}$/i.test(item.color) &&
         [
           "x",
@@ -7191,10 +7192,10 @@ function filters(box, p) {
     (stack) => commit(stack, 0),
   );
   if (fx) {
-    const param = (k, label, min, max) =>
+    const param = (k, label, min, max, initial) =>
       field(
         label,
-        fx[k],
+        fx[k] ?? initial,
         (value) => (fx[k] = Math.max(min, Math.min(max, value))),
         "number",
       );
@@ -7204,7 +7205,13 @@ function filters(box, p) {
       param("saturation", "Saturation %", 0, 400);
       param("hue", "Hue", -360, 360);
     } else {
-      param("radius", "Softness", 0, 100);
+      const linked = fx.radiusY === undefined;
+      param("radius", linked ? "Softness" : "Softness X", 0, 100);
+      if (!linked) param("radiusY", "Softness Y", 0, 100);
+      command(linked ? "Separate blur axes" : "Link blur axes", () => {
+        if (linked) fx.radiusY = fx.radius;
+        else delete fx.radiusY;
+      });
       if (reliefTypes.has(fx.type)) {
         options(
           "Effect region",
@@ -7244,8 +7251,15 @@ function filters(box, p) {
             );
           }
         } else gradientControls(box, null, fx);
-      } else if (fx.type !== "blur")
+      } else if (fx.type !== "blur") {
         field("Effect color", fx.color, (c) => (fx.color = c), "color");
+        param("opacity", "Effect opacity %", 0, 100, 100);
+        param("strength", "Effect strength %", 0, 1000, 100);
+        options("Effect region", fx.region ?? "outer", {outer:"Outer", inner:"Inner"}, value => fx.region = value);
+        command(fx.knockout ? "Restore effect source" : "Knockout effect", () => fx.knockout = !fx.knockout);
+        if (fx.type === "shadow")
+          command(fx.hideObject ? "Show shadow source" : "Hide shadow source", () => fx.hideObject = !fx.hideObject);
+      }
       if (fx.type === "shadow") {
         param("x", "Offset X", -1000, 1000);
         param("y", "Offset Y", -1000, 1000);

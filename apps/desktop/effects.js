@@ -48,8 +48,8 @@ const blendModes = new Set([
   "difference", "add", "overlay", "hardlight",
 ]);
 
-// Keep the stack in document order. Studio currently has a single blur radius
-// and Cartesian shadow offsets, and uses percentages for filter strength.
+// Keep the stack in document order. Studio stores blur radii, Cartesian
+// shadow offsets and percentages for filter strength.
 export function readEffects(el, placement, num, check, warnings) {
   const mode = el.getAttribute("blendMode");
   if (blendModes.has(mode)) placement.blendMode = mode;
@@ -78,8 +78,8 @@ export function readEffects(el, placement, num, check, warnings) {
       continue;
     }
     const bx = num(node, "blurX", 4), by = num(node, "blurY", 4);
-    fx.radius = Math.min(100, Math.max(0, (bx + by) / 4));
-    if (bx !== by) warnings.add("Blur axes averaged");
+    fx.radius = Math.min(100, Math.max(0, bx / 2));
+    if (bx !== by) fx.radiusY = Math.min(100, Math.max(0, by / 2));
     fx.color = ink(node, "color", fx.color);
     const angle = num(node, "angle", 45);
     const distance = num(node, "distance", 4);
@@ -88,8 +88,13 @@ export function readEffects(el, placement, num, check, warnings) {
       fx.y = distance * Math.sin(angle * Math.PI / 180);
     }
     if (!reliefTypes.has(type)) {
-      if (num(node, "alpha", 1) !== 1 || num(node, "strength", 1) !== 1)
-        warnings.add("Shadow or glow intensity approximated");
+      if (type !== "blur") {
+        fx.opacity = unit(num(node, "alpha", 1)) * 100;
+        fx.strength = Math.max(0, Math.min(1000, 100 * num(node, "strength", 1)));
+        fx.region = node.getAttribute("inner") === "true" ? "inner" : "outer";
+        fx.knockout = node.getAttribute("knockout") === "true";
+        fx.hideObject = node.getAttribute("hideObject") === "true";
+      }
       continue;
     }
     fx.angle = angle;
