@@ -1484,14 +1484,11 @@ async function saveProject(copyName) {
       let player;
       try {
         const copy = canvasScene();
-        for (const p of copy.symbols[copy.root].children)
-          if (!p.sync)
-            p.start = (((p.start ?? 1) + at - 2) % copy.symbols[p.symbol].frames) + 1;
         player = await createPlayer({
           container, images,
           project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
         });
-        player.root.enter(at);
+        seekArtwork(player.root, at);
         player.resize();
         preview = thumbnail(container.querySelector("canvas"));
       } catch {
@@ -5073,7 +5070,26 @@ $("onionForm").onsubmit = () => {
   $("onion").classList.add("active");
   refresh();
 };
-function drawOnions(player, active, copy, source, first, last) {
+// Each independent MovieClip keeps the active timeline's elapsed ticks,
+// even under a held Graphic or a parent that has already wrapped. enter()
+// seeks synchronized children automatically using their parent's frame.
+function independentFrame(p, def, at) {
+  const start = p.start ?? 1;
+  return def.stateButton ? start : ((start + at - 2) % def.frames) + 1;
+}
+function seekArtwork(active, at) {
+  active.enter(at);
+  function visit(clip) {
+    for (const child of clip.children) {
+      const p = child.placement;
+      if (!p.sync && child.def.frames > 1)
+        child.enter(independentFrame(p, child.def, at));
+      visit(child);
+    }
+  }
+  visit(active);
+}
+function drawOnions(player, active, source, first, last) {
   const output = $("ghosts");
   output.width = source.width;
   output.height = source.height;
@@ -5089,14 +5105,7 @@ function drawOnions(player, active, copy, source, first, last) {
     const opacity = settings.alpha - (distance - 1) * settings.drop;
     if (opacity <= 0) continue;
     g.globalAlpha = opacity / 100;
-    active.enter(n);
-    for (const child of active.children) {
-      const p = child.placement;
-      if (!p.sync)
-        child.enter(
-          (((p.start ?? 1) + n - 2) % copy.symbols[p.symbol].frames) + 1,
-        );
-    }
+    seekArtwork(active, n);
     player.redraw();
     if (tint) {
       tint.globalCompositeOperation = "copy";
@@ -5131,7 +5140,7 @@ function previewExposures(copy, frame) {
     for (const p of copy.symbols[id].children ?? []) {
       if (!exposed(p, at)) continue;
       const child = copy.symbols[p.symbol];
-      visit(p.symbol, p.sync ? graphicFrame(p, at, child.frames) : p.start ?? 1);
+      visit(p.symbol, p.sync ? graphicFrame(p, at, child.frames) : independentFrame(p, child, frame));
     }
   }
   visit(copy.root, frame);
@@ -5168,16 +5177,7 @@ function paint() {
     const copy = canvasScene(false, preview);
     copy.root = path.at(-1 - levels.length);
     const container = ghost ? document.createElement("div") : $("art");
-    if (preview)
-      copy.symbols[copy.root].children = copy.symbols[copy.root].children.map(
-        (p) => ({ ...p }),
-      );
     if (ghost) delete copy.symbols[copy.root].art;
-    else
-      for (const p of copy.symbols[path.at(-1)].children)
-        if (!p.sync)
-          p.start =
-            (((p.start ?? 1) + frame - 2) % copy.symbols[p.symbol].frames) + 1;
     if (preview) previewExposures(copy, frame);
     createPlayer({
       container,
@@ -5201,12 +5201,11 @@ function paint() {
         return drawOnions(
           player,
           active,
-          copy,
           container.querySelector("canvas"),
           first,
           last,
         );
-      active.enter(frame);
+      seekArtwork(active, frame);
       player.resize();
       players.push(player);
     });

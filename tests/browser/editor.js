@@ -152,6 +152,7 @@ export async function editor(origin, map) {
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,
       (await import("./scrub-sound.js")).checkScrubSound,
+      (await import("./nested-preview.js")).checkNestedPreview,
       (await import("./armature-branches.js")).checkArmatureBranches,
       (await import("./recognition.js")).checkRecognition,
       (await import("./tint.js")).checkTint,
