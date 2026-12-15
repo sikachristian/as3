@@ -59,6 +59,7 @@ function linkDocument(link) {
         ![
           "flash.display.MovieClip",
           "flash.events.Event",
+          "flash.text.TextField",
           "flash.events.MouseEvent",
           "org.apache.royale.utils.Language",
         ].includes(name)
@@ -79,7 +80,7 @@ function linkDocument(link) {
   });
 }
 
-function draw(ctx, [kind, x, y, a, b, color]) {
+export function draw(ctx, [kind, x, y, a, b, color]) {
   ctx.fillStyle = color;
   if (kind === "rect") ctx.fillRect(x, y, a, b);
   else if (kind === "circle") {
@@ -109,7 +110,8 @@ export async function createPlayer({ container, project, autoplay = false }) {
   if (scene.version !== 1) throw Error("Unsupported project version");
   const Main = linkDocument(link);
   const host = document.createElement("div");
-  host.style.cssText = "position:relative;width:100%";
+  host.style.cssText =
+    "position:relative;width:100%;container-type:inline-size;overflow:hidden";
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%";
   host.append(canvas);
@@ -155,11 +157,30 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip[child.name] = mount(new MovieClip(), child);
       clip.children.push(clip[child.name]);
     }
+    if (def.field) {
+      const input = def.field === "input";
+      const element = document.createElement(input ? "input" : "output");
+      element.setAttribute("aria-label", def.label ?? p.name);
+      element.value = def.text;
+      element.style.cssText =
+        "position:absolute;display:flex;align-items:center;box-sizing:border-box;white-space:pre-wrap;overflow:hidden;border:0;padding:" +
+        (input ? "0 1em" : "0");
+      element.style.backgroundColor = def.fill ?? "transparent";
+      element.style.color = def.ink ?? "#fff";
+      Object.defineProperty(clip, "text", {
+        get: () => element.value,
+        set: (value) => (element.value = value),
+      });
+      clip.button = element;
+      host.append(element);
+    }
     if (def.button) {
       const button = document.createElement("button");
       button.textContent = def.button;
       button.style.cssText =
         "position:absolute;width:22%;height:15%;font:600 1rem monospace;background:#ffb947;border:0;color:#122633;cursor:pointer";
+      button.style.backgroundColor = def.fill ?? "#ffb947";
+      button.style.color = def.ink ?? "#122633";
       button.onclick = () => {
         if (!running) return;
         clip.dispatch(new MouseEvent(MouseEvent.CLICK));
@@ -177,6 +198,17 @@ export async function createPlayer({ container, project, autoplay = false }) {
     ctx.translate(clip.x, clip.y);
     ctx.rotate((clip.rotation * Math.PI) / 180);
     if (clip.button) {
+      const style = clip.button.style;
+      style.width =
+        (100 * (clip.def.w ?? scene.width * 0.22)) / scene.width + "%";
+      style.height =
+        (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
+      style.font =
+        "600 " + (100 * (clip.def.size ?? 18)) / scene.width + "cqw system-ui";
+      style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
+      style.display = clip.visible ? "flex" : "none";
+      if (clip.def.button) style.justifyContent = "center";
+      style.alignItems = "center";
       clip.button.hidden = !clip.visible;
       clip.button.disabled = !running;
       clip.button.style.left = (100 * clip.x) / scene.width + "%";

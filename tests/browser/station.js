@@ -8,7 +8,11 @@ export async function exercise(coverage) {
   const server = serve().listen(0, "127.0.0.1");
   await once(server, "listening");
   const origin = "http://127.0.0.1:" + server.address().port;
-  const browser = await chromium.launch(process.env.CHROME_BIN ? {executablePath:process.env.CHROME_BIN} : { channel: "chrome" });
+  const browser = await chromium.launch(
+    process.env.CHROME_BIN
+      ? { executablePath: process.env.CHROME_BIN }
+      : { channel: "chrome" },
+  );
   try {
     console.log("Chrome", browser.version());
     const errors = [];

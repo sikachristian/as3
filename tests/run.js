@@ -26,7 +26,8 @@ const build = (args = [], env = process.env) => {
     ["--import", "./tests/collect.js", "packages/compiler/build.js", ...args],
     { encoding: "utf8", env },
   );
-  if (!args.length) assert.equal(r.status, 0, r.stderr);
+  if (!args.length || args[0] === "examples/form")
+    assert.equal(r.status, 0, r.stderr);
   else assert.notEqual(r.status, 0);
   return r.stderr;
 };
@@ -40,6 +41,9 @@ const hash = () =>
         .join(""),
     )
     .digest("hex");
+const map = coverageLib.createCoverageMap({});
+build(["examples/form"]);
+await (await import("./browser/form.js")).form(map);
 build();
 const digest = hash();
 const fixture = "coverage/invalid";
@@ -76,7 +80,6 @@ for (const root of ["dist", "build", ".tools/royale"]) {
       );
   }
 }
-const map = coverageLib.createCoverageMap({});
 await exercise(map);
 map.merge(globalThis.__coverage__);
 for (const f of fs.readdirSync("coverage").filter((n) => n.endsWith(".json")))

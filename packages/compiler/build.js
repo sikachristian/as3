@@ -18,7 +18,7 @@ for (const name of "Object Class String Number Boolean Function int uint Array".
   " ",
 ))
   write("build/src/" + name + ".as", "package {public class " + name + " {}}");
-const imports = new Set(),
+const imports = new Set(["import flash.text.TextField;"]),
   mappings = [];
 let source = read(dir + "/src/Main.as");
 assert(
@@ -28,7 +28,10 @@ assert(
 );
 source = source.replace(/}\s*}\s*$/, "");
 for (const child of root.children)
-  source += "\npublic var " + child.name + ":MovieClip;";
+  source +=
+    "\npublic var " +
+    child.name +
+    (scene.symbols[child.symbol].field ? ":TextField;" : ":MovieClip;");
 for (const [frame, file] of Object.entries(root.scripts)) {
   assert(
     Number.isInteger(+frame) &&
@@ -106,6 +109,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
     [
       "flash.display.MovieClip",
       "flash.events.Event",
+      "flash.text.TextField",
       "flash.events.MouseEvent",
       "org.apache.royale.utils.Language",
     ].includes(name),

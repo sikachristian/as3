@@ -1,0 +1,19 @@
+{
+ "version":1,"width":800,"height":440,"fps":24,"root":"app",
+ "symbols":{
+  "app":{"frames":2,"labels":{"start":1,"complete":2},"scripts":{"1":"start.as","2":"end.as"},
+   "art":[["rect",0,0,800,440,"#121c29"],["circle",675,80,205,"#293758"],["circle",675,80,145,"#425482"],["circle",675,80,85,"#92efcc"]],
+   "children":[
+    {"name":"titleField","symbol":"heading","x":66,"y":90,"show":[1,1]},
+    {"name":"firstName","symbol":"nameInput","x":66,"y":170,"show":[1,1]},
+    {"name":"continueButton","symbol":"submitAction","x":66,"y":250,"show":[1,1]},
+    {"name":"greeting","symbol":"result","x":66,"y":140,"show":[2,2]},
+    {"name":"backButton","symbol":"editAction","x":66,"y":250,"show":[2,2]}
+   ]},
+  "heading":{"frames":1,"field":"output","text":"Your first name","w":410,"h":60,"size":36},
+  "nameInput":{"frames":1,"field":"input","text":"","label":"First name","w":330,"h":54,"ink":"#142334","fill":"#ffffff"},
+  "submitAction":{"frames":1,"button":"Continue","w":180,"h":52,"fill":"#92efcc"},
+  "result":{"frames":1,"field":"output","text":"Welcome","w":580,"h":72,"size":36},
+  "editAction":{"frames":1,"button":"Edit name","w":180,"h":52,"fill":"#92efcc"}
+ }
+}
