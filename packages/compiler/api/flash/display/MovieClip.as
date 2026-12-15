@@ -1,7 +1,6 @@
 package flash.display {
     public class MovieClip extends Sprite {
         public var enabled:Boolean;
-        public var useHandCursor:Boolean;
         public function get framesLoaded():int { throw "native"; }
         public function get currentLabel():String { throw "native"; }
         public function get currentFrameLabel():String { throw "native"; }

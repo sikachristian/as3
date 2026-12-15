@@ -1,5 +1,6 @@
 package flash.display {
-    public class DisplayObjectContainer extends DisplayObject {
+    public class DisplayObjectContainer extends InteractiveObject {
+        public var mouseChildren:Boolean;
         public function get numChildren():int { throw "native"; }
         public function addChild(child:DisplayObject):DisplayObject { throw "native"; }
         public function addChildAt(child:DisplayObject, index:int):DisplayObject { throw "native"; }

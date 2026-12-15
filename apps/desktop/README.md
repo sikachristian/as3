@@ -171,3 +171,7 @@ Choose ＋ in Library or press Command-F8 or Ctrl-F8. Name the MovieClip, Graphi
 ### Edit frame sequences
 
 Double-click a cell for its span or Shift-click another cell to select a range. Use Frames… to select the entire layer, cut, copy, paste or reverse. Reverse requires keys at both ends. Complete copied tweens retain their interpolation. Reversals and partial tweens use sampled poses to preserve the original timing. Cut blanks the interval. Paste starts at the playhead and replaces that interval, extending regular timelines when necessary. Paste with no layer selected to add a layer. For different symbols, Studio blanks the destination interval and adds the copied artwork on its own timed layer. Paste one layer at a time. Parent actions and sound cues stay in place.
+
+### Route AS3 mouse events
+
+For a canvas MovieClip named card, set `card.buttonMode = true` and `card.mouseChildren = false` to target card when the pointer is over its artwork. Set `card.useHandCursor = false` to keep the normal cursor. Set `mouseEnabled` and `mouseChildren` both to false for a pass-through container. A Sprite can use a separate Sprite as its `hitArea`. Turn off mouse input on that area. An unparented area uses the owner's coordinates. An attached area uses its own transform. Invisible hit artwork is supported.

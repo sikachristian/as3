@@ -156,6 +156,72 @@ export async function nested(map) {
       control.hitTestState = control;
       if (control.hitTestPoint(310, 110, true)) throw Error("recursive");
       player.root.removeChild(control);
+      {
+        const { Sprite, InteractiveObject } = await import("./player.js");
+        if (
+          !(badge instanceof InteractiveObject) ||
+          !badge.buttonMode ||
+          badge.mouseChildren ||
+          badge.useHandCursor
+        )
+          throw Error("compiled interaction properties");
+        const pad = new Sprite(),
+          child = new Sprite(),
+          zone = new Sprite();
+        const boxSprite = (node) => {
+          node.graphics.beginFill(0xff3300);
+          node.graphics.drawRect(0, 0, 42, 42);
+        };
+        boxSprite(child);
+        boxSprite(zone);
+        pad.x = 300;
+        pad.y = 100;
+        player.root.addChild(pad);
+        pad.addChild(child);
+        const picks = [];
+        pad.addEventListener("click", (e) => picks.push(e.target));
+        overControl("click");
+        if (picks.pop() !== child) throw Error("child click");
+        pad.mouseChildren = false;
+        pad.buttonMode = true;
+        overControl("click");
+        if (picks.pop() !== pad || canvas.style.cursor !== "pointer")
+          throw Error("button mode");
+        pad.mouseEnabled = false;
+        overControl("click");
+        pad.mouseChildren = true;
+        overControl("click");
+        if (picks.pop() !== child || picks.length)
+          throw Error("disabled container");
+        child.mouseEnabled = false;
+        overControl("click");
+        if (picks.length || !child.hitTestPoint(335, 135, true))
+          throw Error("disabled geometry");
+        pad.removeChild(child);
+        const artwork = block(0, 42);
+        pad.addChild(artwork);
+        overControl("click");
+        if (picks.length) throw Error("disabled shape");
+        pad.mouseEnabled = true;
+        pad.useHandCursor = false;
+        overControl("click");
+        if (picks.pop() !== pad || canvas.style.cursor !== "default")
+          throw Error("shape targeting");
+        pad.removeChild(artwork);
+        zone.visible = false;
+        zone.mouseEnabled = false;
+        pad.hitArea = zone;
+        overControl("click");
+        if (picks.pop() !== pad) throw Error("detached hit area");
+        player.root.addChild(zone);
+        overControl("click");
+        zone.x = 300;
+        zone.y = 100;
+        overControl("click");
+        if (picks.pop() !== pad || picks.length) throw Error("global hit area");
+        player.root.removeChild(zone);
+        player.root.removeChild(pad);
+      }
       canvas.dispatchEvent(
         new MouseEvent("click", { clientX: -10, clientY: -10 }),
       );

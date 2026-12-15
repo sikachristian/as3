@@ -154,7 +154,11 @@ export declare class DisplayObject extends EventDispatcher {
   rotation: number;
   visible: boolean;
 }
-export declare class DisplayObjectContainer extends DisplayObject {
+export declare class InteractiveObject extends DisplayObject {
+  mouseEnabled: boolean;
+}
+export declare class DisplayObjectContainer extends InteractiveObject {
+  mouseChildren: boolean;
   readonly numChildren: number;
   addChild(child: DisplayObject): DisplayObject;
   addChildAt(child: DisplayObject, index: number): DisplayObject;
@@ -169,7 +173,7 @@ export declare class DisplayObjectContainer extends DisplayObject {
   swapChildrenAt(a: number, b: number): void;
   setChildIndex(child: DisplayObject, index: number): void;
 }
-export declare class SimpleButton extends DisplayObject {
+export declare class SimpleButton extends InteractiveObject {
   constructor(
     upState?: DisplayObject | null,
     overState?: DisplayObject | null,
@@ -187,6 +191,9 @@ export declare class Shape extends DisplayObject {
   readonly graphics: Graphics;
 }
 export declare class Sprite extends DisplayObjectContainer {
+  buttonMode: boolean;
+  useHandCursor: boolean;
+  hitArea: Sprite | null;
   startDrag(lockCenter?: boolean, bounds?: Rectangle | null): void;
   stopDrag(): void;
   readonly graphics: Graphics;

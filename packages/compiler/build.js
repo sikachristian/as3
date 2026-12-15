@@ -153,6 +153,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.display.MovieClip",
       "flash.display.Scene",
       "flash.display.DisplayObject",
+      "flash.display.InteractiveObject",
       "flash.display.DisplayObjectContainer",
       "flash.display.SimpleButton",
       "flash.display.Shape",

@@ -1,5 +1,5 @@
 package flash.display {
-    public class SimpleButton extends DisplayObject {
+    public class SimpleButton extends InteractiveObject {
         public var upState:DisplayObject;
         public var overState:DisplayObject;
         public var downState:DisplayObject;

@@ -254,16 +254,23 @@ export function DisplayObject() {
 export function EventDispatcher() {
   this.listeners = new Map();
 }
-export function DisplayObjectContainer() {
+export function InteractiveObject() {
   DisplayObject.call(this);
+  this.mouseEnabled = true;
+}
+export function DisplayObjectContainer() {
+  InteractiveObject.call(this);
+  this.mouseChildren = true;
 }
 export function Sprite() {
   DisplayObjectContainer.call(this);
+  this.buttonMode = false;
+  this.hitArea = null;
 }
 export function MovieClip() {
   Sprite.call(this);
 }
-export class SimpleButton extends DisplayObject {
+export class SimpleButton extends InteractiveObject {
   constructor(
     upState = null,
     overState = null,
@@ -279,9 +286,10 @@ export function Shape() {
 }
 Object.setPrototypeOf(DisplayObject.prototype, EventDispatcher.prototype);
 Object.setPrototypeOf(Shape.prototype, DisplayObject.prototype);
+Object.setPrototypeOf(InteractiveObject.prototype, DisplayObject.prototype);
 Object.setPrototypeOf(
   DisplayObjectContainer.prototype,
-  DisplayObject.prototype,
+  InteractiveObject.prototype,
 );
 Object.setPrototypeOf(Sprite.prototype, DisplayObjectContainer.prototype);
 Object.setPrototypeOf(MovieClip.prototype, Sprite.prototype);
@@ -923,14 +931,25 @@ function maskPath(mask) {
 function isMask(clip) {
   return clip.parent?.children.some((child) => child.mask === clip);
 }
-function hit(clip, point, exact) {
+function hit(clip, point, exact, picking = false, areaRoot = false) {
   if (isMask(clip)) return null;
   if (clip.mask && clip.parent) {
     const pos = clip.parent.globalToLocal(point);
     const test = new OffscreenCanvas(1, 1).getContext("2d");
     if (!test.isPointInPath(maskPath(clip.mask), pos.x, pos.y)) return null;
   }
-  if (!clip.visible || clip._shown === false) return null;
+  if ((!areaRoot && !clip.visible) || clip._shown === false) return null;
+  const disabled = picking && clip.mouseEnabled === false;
+  if (picking && clip.hitArea) {
+    const area = clip.hitArea;
+    const probePoint = area.parent ? point : clip.globalToLocal(point);
+    return !disabled && hit(area, probePoint, true, false, true) ? clip : null;
+  }
+  if (
+    disabled &&
+    (clip instanceof SimpleButton || clip.mouseChildren === false)
+  )
+    return null;
   if (clip.def.stateButton && clip.parent) {
     // Sample only the hit frame. Do not dispatch scripts or audio while probing.
     const saved = clip._frame;
@@ -939,7 +958,7 @@ function hit(clip, point, exact) {
     const inside = clip.children.some((child) => hit(child, point, true));
     clip._frame = saved;
     applyFrame(clip);
-    return inside && clip.enabled ? clip : null;
+    return inside && clip.enabled && !disabled ? clip : null;
   }
   if (clip instanceof SimpleButton) {
     const area = clip.hitTestState;
@@ -947,9 +966,20 @@ function hit(clip, point, exact) {
     return hit(area, clip.globalToLocal(point), true) ? clip : null;
   }
   for (let i = clip.children.length - 1; i >= 0; i--) {
-    const target = hit(clip.children[i], point, exact);
-    if (target) return target;
+    const target = hit(
+      clip.children[i],
+      point,
+      exact,
+      picking && clip.mouseChildren,
+    );
+    if (!target) continue;
+    if (picking && (!clip.mouseChildren || target instanceof Shape)) {
+      if (disabled) continue;
+      return clip;
+    }
+    return target;
   }
+  if (disabled) return null;
   if (clip._covered) return null;
   if (clip._mesh) {
     const local = clip.parent.globalToLocal(point);
@@ -1089,6 +1119,7 @@ function linkDocument(link, timers, scene, libraryClass) {
           "flash.display.MovieClip",
           "flash.display.Scene",
           "flash.display.DisplayObject",
+          "flash.display.InteractiveObject",
           "flash.display.DisplayObjectContainer",
           "flash.display.SimpleButton",
           "flash.display.Shape",
@@ -1144,6 +1175,7 @@ function linkDocument(link, timers, scene, libraryClass) {
         Sprite,
         Shape,
         DisplayObject,
+        InteractiveObject,
         DisplayObjectContainer,
       },
       events: { Event, MouseEvent, KeyboardEvent, EventDispatcher, TimerEvent },
@@ -1757,7 +1789,7 @@ export async function createPlayer({
     const target =
       e.type === "mouseleave"
         ? null
-        : (controls.get(e.target) ?? hit(root, stage, true) ?? root);
+        : (controls.get(e.target) ?? hit(root, stage, true, true) ?? root);
     function emit(node, type, relatedObject = null, bubbles = true) {
       const local = node.globalToLocal(stage);
       const event = new MouseEvent(type, bubbles);
@@ -1778,7 +1810,9 @@ export async function createPlayer({
     if (e.type === "mousedown") pressed = target;
     if (!e.buttons) pressed = null;
     canvas.style.cursor =
-      (target instanceof SimpleButton || target?.def.stateButton) &&
+      (target instanceof SimpleButton ||
+        target?.def.stateButton ||
+        target?.buttonMode) &&
       target.useHandCursor
         ? "pointer"
         : "default";
