@@ -33,7 +33,8 @@ Verified here means observed for the stated operation on the Mac with Chrome 159
 | Instance effects | Blur, shadow, glow and color adjustment | One effect per placement. Filter stacks pending |
 | Export | Standalone HTML, transparent sprite sheet, JSON frame map and PNG sequence | Raster output omits scripts, audio and native controls. Silent VP8 WebM export available in browsers with a VP8 WebCodecs encoder. Audio muxing pending |
 | Other playback | Video and complete lifecycle order | Pending |
-| Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking, SWF import/export | Excluded |
+| Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking | Excluded |
+| SWF interchange | Bitmap-frame SWF 8 export and embedded image recovery from FWS and CWS | No original display list, vector, script or audio reconstruction. FLA and XFL file compatibility remains open. |
 
 The compiler accepts a constrained Main class shape and simple single-line frame imports. It rejects diagnostics, unknown linked dependencies and unsupported Language helpers. A general AS3 conformance validator is pending. Code outside the profile can still compile and behave differently, especially JS coercion and dynamic access. Block public publishing until unsupported semantics are diagnosed. The editor allows local publishing of trusted projects only.
 

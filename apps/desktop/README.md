@@ -204,3 +204,9 @@ Toggle the square in a Timeline row for a colored outline. Change its color unde
 Use Frame view in the Timeline to change cell width. Short reduces row height. Tint highlights tween sequences. Each layer also has a height multiplier in Properties. Cell width stays fixed for the named states inside a Button.
 
 Drag across the numbered header to scrub the stage. Drag the ends of an onion span to adjust the range. Center brings the current frame back into view. Drag the border above Timeline to resize it or the divider after the header switches to widen layer names.
+
+## Legacy SWF interchange
+
+In Document Properties choose SWF bitmap frames to export a silent, script-free animation including the stage background. Save the editable project separately. Text controls and native buttons require HTML publishing. The export uses the PNG sheet size limits and a maximum side of 6,553 pixels.
+
+Open project accepts .swf files. For FWS or CWS files, Studio extracts DefineBitsJPEG2 images in dictionary order. It creates one timed bitmap layer per image, uses the largest dimensions and rounds the original frame rate to an integer from 1 to 120. This reproduces the picture sequence from the bitmap exporter within the import limits. Other SWFs can use different placement, timing and scaling. The importer ignores scripts, vector shapes, audio and the original display list. It accepts up to 96 images, 2.4 MB of image records, 32 million decoded pixels and 16 MB of movie data. It cannot open ZWS.

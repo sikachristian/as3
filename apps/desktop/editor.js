@@ -121,6 +121,60 @@ $("blank").onclick = () =>
       },
     },
   });
+import { bitmapMovie, swfImages } from "./swf.js";
+async function importMovie(file) {
+  const { fps, images } = await swfImages(file);
+  const root = {
+    frames: images.length,
+    labels: {},
+    scripts: {},
+    children: [],
+    art: [],
+  };
+  const scene = {
+    version: 1,
+    width: 1,
+    height: 1,
+    fps,
+    root: "scene",
+    symbols: { scene: root },
+  };
+  let area = 0;
+  for (const [i, bitmap] of images.entries()) {
+    const image = await decodeBitmap(bitmap);
+    const { width: w, height: h } = image;
+    image.close();
+    area += w * h;
+    if (area > 32000000 || Math.max(w, h) > 8192)
+      throw Error("SWF images exceed the stage limit.");
+    const symbol = "picture" + (i + 1);
+    scene.width = Math.max(scene.width, w);
+    scene.height = Math.max(scene.height, h);
+    scene.symbols[symbol] = {
+      frames: 1,
+      kind: "bitmap",
+      title: "Image " + (i + 1),
+      bitmap,
+      w,
+      h,
+    };
+    root.children.push({
+      name: "image" + (i + 1),
+      symbol,
+      show: [i + 1, i + 1],
+    });
+  }
+  root.art.push(["rect", 0, 0, scene.width, scene.height, "#ffffff"]);
+  await openProject({
+    name: file.name.slice(0, -4),
+    main: form.main,
+    actions: {},
+    scene,
+  });
+  note(
+    "SWF images placed in definition order. Original scripts, vectors, audio and timing were not imported.",
+  );
+}
 const storage = "studio.v1";
 $("restore").hidden = !localStorage.getItem(storage);
 $("restore").onclick = () =>
@@ -134,7 +188,10 @@ $("projects").onclick = () => {
 $("open").onclick = () => $("file").click();
 $("file").onchange = async (e) => {
   try {
-    const data = JSON.parse(await e.target.files[0].text());
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (/\.swf$/i.test(file.name)) return await importMovie(file);
+    const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (
       data.scene.version !== 1 ||
@@ -335,7 +392,7 @@ async function renderMovie() {
     if (encoder && encoder.state !== "closed") encoder.close();
   }
 }
-async function rasterize() {
+async function rasterize(swf = false) {
   const copy = canvasScene(true);
   const { width: w, height: h, fps, symbols } = copy;
   const main = symbols[copy.root],
@@ -344,11 +401,15 @@ async function rasterize() {
     rows = Math.ceil(count / cols);
   const width = w * cols,
     height = h * rows;
-  if (width * height > 32000000 || Math.max(width, height) > 16384)
+  if (
+    width * height > 32000000 ||
+    Math.max(width, height) > 16384 ||
+    (Math.max(w, h) > 6553 && swf)
+  )
     return note(
       "Sprite sheet too large. Reduce the frame count or stage size.",
     );
-  main.art.shift();
+  if (!swf) main.art.shift();
   const container = document.createElement("div");
   const player = await createPlayer({
     container,
@@ -358,7 +419,7 @@ async function rasterize() {
   try {
     if (container.querySelector("input,textarea,output,button"))
       return note(
-        "Use Publish for text fields and buttons. PNG export requires canvas layers.",
+        "Use Publish for text fields and buttons. PNG export requires canvas layers. SWF also uses canvas layers.",
       );
     const sheet = document.createElement("canvas");
     sheet.width = width;
@@ -393,6 +454,10 @@ async function rasterize() {
       ]);
       note("Rendering PNG " + (i + 1) + " / " + count);
       if (i % 8 === 0) await new Promise(requestAnimationFrame);
+    }
+    if (swf) {
+      download(bitmapMovie(w, h, fps, files), ".swf");
+      return note("SWF 8 exported as bitmap frames without scripts or sound.");
     }
     files.push(
       ["sheet.png", await png(sheet)],
@@ -1070,7 +1135,8 @@ function inspect() {
       );
       numeric(scene, "width", "Width");
       numeric(scene, "height", "Height");
-      button(box, "PNG sequence + sheet", rasterize).id = "sheet";
+      button(box, "PNG sequence + sheet", () => rasterize()).id = "sheet";
+      button(box, "SWF bitmap frames", () => rasterize(true)).id = "swfExport";
       button(box, "Silent WebM", renderMovie).id = "videoExport";
       options(
         "Publish hidden layers",

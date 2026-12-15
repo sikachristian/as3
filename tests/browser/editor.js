@@ -1,4 +1,4 @@
-import { crc32 } from "node:zlib";
+import { deflateSync, crc32 } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
@@ -67,6 +67,12 @@ export async function editor(origin, map) {
           "packages/runtime/index.js",
           "packages/runtime/index.js",
         ),
+      }),
+    );
+    await page.route("**/swf.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument("apps/desktop/swf.js", "apps/desktop/swf.js"),
       }),
     );
     await page.route("**/figma.js", (r) =>
@@ -988,6 +994,75 @@ export async function editor(origin, map) {
     const videoDoc = structuredClone(sprites);
     videoDoc.scene.symbols.app.frames = 12;
     videoDoc.scene.fps = 12;
+    await upload(videoDoc);
+    await click("projects");
+    const wide = structuredClone(sprites);
+    wide.scene.width = 7000;
+    await upload(wide);
+    await click("swfExport");
+    await page.getByText(/Sprite sheet too large/).waitFor();
+    await click("projects");
+    await upload(videoDoc);
+    const swf = await download("swfExport");
+    await swf.saveAs("coverage/animation.swf");
+    const dataSWF = await readFile(await swf.path());
+    assert.equal(dataSWF.toString("ascii", 0, 3), "FWS");
+    assert.equal(dataSWF.readUInt32LE(4), dataSWF.length);
+    assert.equal(dataSWF.readUInt16LE(20), 12);
+    assert.equal(dataSWF.readUInt16LE(22) >>> 6, 69);
+    const swfFile = (buffer) =>
+      page.setInputFiles("#file", {
+        name: "Legacy.swf",
+        mimeType: "application/x-shockwave-flash",
+        buffer,
+      });
+    await click("projects");
+    const invalidSWF = async (buffer) => {
+      const event = page.waitForEvent("dialog");
+      const input = swfFile(buffer);
+      const dialog = await event;
+      assert.match(dialog.message(), /unsupported SWF|SWF images exceed/);
+      await dialog.accept();
+      await input;
+    };
+    await invalidSWF(Buffer.alloc(1));
+    await invalidSWF(Buffer.alloc(20));
+    await invalidSWF(dataSWF.subarray(0, 28));
+    const bad = Buffer.from(dataSWF);
+    bad.writeUInt32LE(0xfffffff, 30);
+    await invalidSWF(bad);
+    await page.evaluate(() => {
+      window.realDecoder = window.createImageBitmap;
+      window.createImageBitmap = async () => ({
+        width: 8200,
+        height: 1,
+        close() {},
+      });
+    });
+    await invalidSWF(dataSWF);
+    await page.evaluate(() => {
+      window.createImageBitmap = window.realDecoder;
+    });
+    const header = Buffer.from(dataSWF.subarray(0, 8));
+    header[0] = 67;
+    for (const bytes of [
+      dataSWF,
+      Buffer.concat([header, deflateSync(dataSWF.subarray(8))]),
+    ]) {
+      await swfFile(bytes);
+      await page.getByText(/SWF images placed/).waitFor();
+      assert.equal(await page.locator("#library button").count(), 12);
+      const rgb = () =>
+        page
+          .locator("#art canvas")
+          .evaluate((el) =>
+            Array.from(el.getContext("2d").getImageData(10, 10, 1, 1).data),
+          );
+      assert.deepEqual(await rgb(), [255, 0, 0, 255]);
+      await frame(2);
+      assert.deepEqual(await rgb(), [0, 0, 255, 255]);
+      await click("projects");
+    }
     await upload(videoDoc);
     const sequence = await download("sheet");
     const batch = await readFile(await sequence.path());
