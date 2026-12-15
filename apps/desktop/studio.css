@@ -888,3 +888,12 @@ pre:empty {
   vertical-align: middle;
   pointer-events: none;
 }
+#frameCommands {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  margin: 8px 0;
+}
+#frameCommands button {
+  text-align: left;
+}

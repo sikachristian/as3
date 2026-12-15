@@ -2284,6 +2284,41 @@ $("frameOps").onchange = (e) => {
   e.target.value = "";
   frameOperation(op);
 };
+const spanPreference = "as3.timeline.span";
+$("spanSelection").checked = localStorage.getItem(spanPreference) === "true";
+$("spanSelection").onchange = () =>
+  localStorage.setItem(spanPreference, $("spanSelection").checked);
+function frameMenu(event, p, i, f) {
+  event.preventDefault();
+  stop();
+  const range = selected === i && keySelection.includes(f) ? keySelection : [f];
+  selected = i;
+  frame = f;
+  refresh();
+  selectFrames(range);
+  $("frameLocation").textContent = p.name + " · " + f;
+  const commands = $("frameCommands");
+  commands.replaceChildren();
+  for (const [label, action] of [
+    ["Insert frame", $("extend").onclick],
+    ["Remove frame", removeFrame],
+    ["Insert keyframe", $("key").onclick],
+    ["Insert blank keyframe", $("empty").onclick],
+    ["Clear keyframe", clearKey],
+    ["Create tween", $("tween").onclick],
+    ...Array.from($("frameOps").options)
+      .slice(1)
+      .map((option) => [
+        option.textContent,
+        () => frameOperation(option.value),
+      ]),
+  ])
+    button(commands, label, () => {
+      $("frameMenu").close();
+      action();
+    });
+  $("frameMenu").showModal();
+}
 function keyControls(row, p, i) {
   const cells = [...row.children];
   const mark = () =>
@@ -2293,6 +2328,7 @@ function keyControls(row, p, i) {
   for (let f = 1; f < cells.length; f++) {
     const cell = cells[f];
 
+    cell.oncontextmenu = (event) => frameMenu(event, p, i, f);
     const click = cell.onclick;
     cell.onclick = (event) => {
       const group = selected === i && keySelection.length;
@@ -2307,7 +2343,7 @@ function keyControls(row, p, i) {
         mark();
       } else {
         click();
-        if (event.detail === 2) selectSpan();
+        if (event.detail === 2 || $("spanSelection").checked) selectSpan();
         else selectFrames([f]);
       }
     };
