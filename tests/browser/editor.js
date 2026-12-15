@@ -121,6 +121,20 @@ export async function editor(origin, map) {
     await page.click('[title="east · 1"]');
     await page.getByLabel("Playback", { exact: true }).selectOption("loop");
     await prop("First frame", 7);
+    await click("convert");
+    assert.equal(await page.getByLabel("First frame").inputValue(), "1");
+    await click("undo");
+    await prop("Library name", "Clock face");
+    await page.fill("#search", "FACE");
+    assert.equal(await page.locator("#library button:visible").count(), 1);
+    await page.fill("#search", "");
+    await page.getByLabel("Swap symbol").selectOption("light");
+    assert.equal(await page.getByLabel("First frame").inputValue(), "1");
+    assert.equal(
+      await page.getByLabel("Instance", { exact: true }).inputValue(),
+      "east",
+    );
+    await click("undo");
     await frame(10);
     await page.getByLabel("Playback", { exact: true }).selectOption("single");
     await page.getByLabel("Playback", { exact: true }).selectOption("");
@@ -128,6 +142,8 @@ export async function editor(origin, map) {
     await page.getByText("Edit symbol", { exact: true }).click();
     await page.click('[title="hand · 1"]');
     await prop("Rotation", -15);
+    await page.getByText("Edit symbol", { exact: true }).click();
+    assert.equal(await page.getByLabel("Symbol name").inputValue(), "needle");
     await page.locator("#crumbs button").first().click();
     await click("extend");
     assert.equal(
@@ -243,6 +259,9 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
+    await prop("Library name", "");
+    await page.getByLabel("Swap symbol").selectOption({ label: "Card" });
+    await click("undo");
     await prop("Rotation", 90);
     await draw("select", 210, 40, 0, 0);
     assert.equal(

@@ -308,6 +308,17 @@ footer {
 #properties .wide {
   grid-column: 1/-1;
 }
+#search {
+  margin: 8px 10px 0;
+  width: calc(100% - 20px);
+}
+#properties select {
+  width: 100%;
+  min-width: 0;
+}
+#properties label {
+  min-width: 0;
+}
 #library {
   padding: 6px;
 }

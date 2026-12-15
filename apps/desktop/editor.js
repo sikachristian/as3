@@ -51,6 +51,7 @@ document
   .querySelectorAll("[data-tool]")
   .forEach((el) => (el.onclick = () => choose(el.dataset.tool)));
 function openProject(data) {
+  $("search").value = "";
   doc = clone(data);
   path = [doc.scene.root];
   bind();
@@ -307,6 +308,20 @@ function inspect() {
   }
   const d = symbol(p),
     v = pose(p, frame);
+  field(
+    "Library name",
+    d.title ?? p.symbol,
+    (n) => (d.title = n.trim() || p.symbol),
+  );
+  const choices = {};
+  for (const [id, def] of Object.entries(scene.symbols)) {
+    if (!recursive(id) && def.field === d.field && !!def.button === !!d.button)
+      choices[id] = def.title ?? id;
+  }
+  options("Swap symbol", p.symbol, choices, (id) => {
+    p.symbol = id;
+    p.start = Math.min(p.start ?? 1, symbol(p).frames);
+  });
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");
@@ -404,11 +419,17 @@ function inspect() {
   button(box, "Make unique", () => {
     checkpoint();
     const id = "copy" + crypto.randomUUID().slice(0, 8);
-    scene.symbols[id] = clone(d);
+    scene.symbols[id] = { ...clone(d), title: (d.title ?? p.symbol) + " copy" };
     p.symbol = id;
     refresh();
   }).className = "wide";
-  button(box, "Duplicate", () => place(p.symbol));
+  button(box, "Duplicate", () => {
+    checkpoint();
+    const copy = clone(p);
+    copy.name = "item" + crypto.randomUUID().slice(0, 6);
+    items.splice(++selected, 0, copy);
+    refresh();
+  });
   button(box, "Delete", () => {
     checkpoint();
     items.splice(selected, 1);
@@ -493,6 +514,12 @@ function recursive(id) {
     (scene.symbols[id].children ?? []).some((child) => recursive(child.symbol))
   );
 }
+function filterLibrary() {
+  const q = $("search").value.trim().toLowerCase();
+  for (const item of $("library").children)
+    item.hidden = !item.textContent.toLowerCase().includes(q);
+}
+$("search").oninput = filterLibrary;
 function refresh() {
   const crumbs = $("crumbs");
   crumbs.replaceChildren();
@@ -524,6 +551,7 @@ function refresh() {
     }
   for (const component of doc.kit ?? [])
     button($("library"), component.title, () => placeComponent(component));
+  filterLibrary();
   inspect();
   timeline();
   paint();
@@ -580,9 +608,12 @@ function insert(mode) {
         title: p.name + " clip",
         w: d.w,
         h: d.h,
-        children: [{ name: "content", symbol: p.symbol, x: 0, y: 0 }],
+        children: [
+          { name: "content", symbol: p.symbol, x: 0, y: 0, start: p.start },
+        ],
       };
       p.symbol = id;
+      delete p.start;
     } else {
       p.keys ??= { 1: pose(p, 1) };
       delete p.track;
