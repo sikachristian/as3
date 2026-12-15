@@ -403,6 +403,56 @@ function inspect() {
         masks[layer.name] = layer.name;
     options("Mask layer", p.mask ?? "", masks, (name) => (p.mask = name));
   }
+  const fx = p.effect;
+  options(
+    "Effect",
+    fx?.type ?? "",
+    {
+      "": "None",
+      shadow: "Drop shadow",
+      glow: "Glow",
+      blur: "Blur",
+      color: "Adjust color",
+    },
+    (type) => {
+      if (!type) delete p.effect;
+      else
+        p.effect = {
+          type,
+          x: 6,
+          y: 6,
+          radius: 6,
+          color: type === "glow" ? "#ffffff" : "#000000",
+          brightness: 100,
+          contrast: 100,
+          saturation: 100,
+          hue: 0,
+        };
+    },
+  );
+  if (fx) {
+    const param = (k, label, min, max) =>
+      field(
+        label,
+        fx[k],
+        (value) => (fx[k] = Math.max(min, Math.min(max, value))),
+        "number",
+      );
+    if (fx.type === "color") {
+      param("brightness", "Brightness %", 0, 400);
+      param("contrast", "Contrast %", 0, 400);
+      param("saturation", "Saturation %", 0, 400);
+      param("hue", "Hue", -360, 360);
+    } else {
+      param("radius", "Softness", 0, 100);
+      if (fx.type !== "blur")
+        field("Effect color", fx.color, (c) => (fx.color = c), "color");
+      if (fx.type === "shadow") {
+        param("x", "Offset X", -1000, 1000);
+        param("y", "Offset Y", -1000, 1000);
+      }
+    }
+  }
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");

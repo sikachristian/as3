@@ -169,6 +169,34 @@ export async function nested(map) {
           .getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1)
           .data[0];
       if (sample(760, 320) !== 248) throw Error("add blend");
+      badge.blendMode = "normal";
+      badge.placement.effect = {
+        type: "shadow",
+        color: "#ff0000",
+        x: 30,
+        y: 0,
+        radius: 0,
+      };
+      player.resize();
+      if (sample(790, 320) !== 255 || sample(760, 320) !== 238)
+        throw Error("shadow");
+      badge.placement.effect = { type: "glow", radius: 6, color: "#ff0000" };
+      player.resize();
+      if (sample(772, 320) <= 10) throw Error("glow");
+      badge.placement.effect = { type: "blur", radius: 6 };
+      player.resize();
+      if (sample(760, 320) >= 238 || sample(772, 320) <= 10)
+        throw Error("blur");
+      badge.placement.effect = {
+        type: "color",
+        brightness: 0,
+        contrast: 100,
+        saturation: 100,
+        hue: 0,
+      };
+      player.resize();
+      if (sample(760, 320) !== 0) throw Error("color adjust");
+      delete badge.placement.effect;
       badge.blendMode = "multiply";
       const original = devicePixelRatio;
       Object.defineProperty(window, "devicePixelRatio", {

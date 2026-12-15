@@ -1042,10 +1042,22 @@ export async function createPlayer({
     hardlight: "hard-light",
     layer: "source-over",
   };
+  function effectStyle(fx, scale) {
+    if (fx.type === "color")
+      return `brightness(${fx.brightness}%) contrast(${fx.contrast}%) saturate(${fx.saturation}%) hue-rotate(${fx.hue}deg)`;
+    const radius = fx.radius * scale + "px";
+    if (fx.type === "blur") return "blur(" + radius + ")";
+    const offset =
+      fx.type === "glow"
+        ? "0px 0px"
+        : fx.x * scale + "px " + fx.y * scale + "px";
+    return `drop-shadow(${offset} ${radius} ${fx.color})`;
+  }
   const surfaces = new WeakMap();
   function render(clip, ancestorShown = true, output = ctx) {
     let target = output;
-    if (clip.blendMode !== BlendMode.NORMAL) {
+    const fx = clip.placement.effect;
+    if (clip.blendMode !== BlendMode.NORMAL || (fx && !clip.button)) {
       if (!surfaces.has(clip))
         surfaces.set(
           clip,
@@ -1068,6 +1080,7 @@ export async function createPlayer({
       output.resetTransform();
       output.globalCompositeOperation =
         blends[clip.blendMode] ?? clip.blendMode;
+      if (fx) output.filter = effectStyle(fx, devicePixelRatio);
       output.drawImage(target.canvas, 0, 0);
       output.restore();
     }
@@ -1106,6 +1119,10 @@ export async function createPlayer({
       style.transform =
         "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
       style.opacity = ctx.globalAlpha;
+      const fx = clip.placement.effect;
+      style.filter = fx
+        ? effectStyle(fx, container.clientWidth / scene.width)
+        : "none";
     }
     if (shown && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
