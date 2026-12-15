@@ -84,6 +84,15 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     await page.screenshot({ path: "coverage/home.png" });
+    for (const [id, title] of [
+      ["timing", "Timing Lab"],
+      ["reach", "Reach"],
+    ]) {
+      await click(id);
+      await page.waitForSelector("#work:visible");
+      assert.equal(await page.inputValue("#name"), title);
+      await click("projects");
+    }
     await click("blank");
     await click("kit");
     await page.setInputFiles("#kitFile", {

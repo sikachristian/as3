@@ -86,6 +86,8 @@ export function studio() {
       }
       const files = {
         "/": "apps/desktop/index.html",
+        "/timing": "examples/Timing Lab.as3studio",
+        "/reach": "examples/Reach.as3studio",
         "/studio.css": "apps/desktop/studio.css",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
@@ -100,6 +102,7 @@ export function studio() {
       res
         .writeHead(200, {
           "Content-Type": {
+            as3studio: "application/json",
             html: "text/html; charset=utf-8",
             css: "text/css",
             js: "text/javascript",

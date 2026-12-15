@@ -81,6 +81,32 @@ export async function timing(post) {
     console.log(
       "All four modes and three controls verified with offline pixel checks",
     );
+    const rig = await post(
+      JSON.parse(readFileSync("examples/Reach.as3studio", "utf8")),
+    );
+    const built = await rig.text();
+    assert(rig.ok, built.slice(0, 600));
+    writeFileSync("coverage/Reach.html", built);
+    await page.goto(pathToFileURL("coverage/Reach.html").href);
+    const hand = () =>
+      page.evaluate(() => {
+        const ctx = document.querySelector("canvas").getContext("2d");
+        return [
+          [192, 190],
+          [502, 200],
+        ].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0] === 255);
+      });
+    await page.locator("canvas").waitFor();
+    assert.deepEqual(await hand(), [true, false]);
+    await page.getByText("Play / pause").evaluate((b) => b.click());
+    await page.clock.runFor(1030);
+    assert.deepEqual(await hand(), [false, true]);
+    await page.getByText("Return to A").evaluate((b) => b.click());
+    await page.clock.runFor(150);
+    assert.deepEqual(await hand(), [true, false]);
+    await page.screenshot({ path: "coverage/Reach.png" });
+    assert.deepEqual(errors, []);
+    console.log("Reach IK, timeline and AS3 reset verified offline");
   } finally {
     await browser.close();
   }
