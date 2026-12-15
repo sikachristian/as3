@@ -122,7 +122,9 @@ export async function encodeMP4(body) {
         "-threads",
         "1",
         "-max_pixels",
-        String(Math.ceil(width / 16) * Math.ceil(height / 16) * 256),
+        // Older decoders also count aligned rows and scratch buffers here.
+        // The PNG headers above must already match the stage exactly.
+        String(32 * 1024 * 1024),
         "-framerate",
         String(fps),
         "-i",
@@ -181,6 +183,7 @@ export async function encodeMP4(body) {
       throw Error("Install FFmpeg with libx264 and AAC to export MP4");
     throw Error(
       "MP4 encoding failed. Check FFmpeg support, input frames and export limits.",
+      { cause: error },
     );
   } finally {
     running = false;
