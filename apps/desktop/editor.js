@@ -1831,6 +1831,7 @@ function drawMotion(svg) {
       });
       el.setAttribute("aria-description", "Shift-drag to move the entire path");
       el.onpointerdown = (start) => {
+        start.preventDefault();
         start.stopPropagation();
         stop();
         const origin = point(start),

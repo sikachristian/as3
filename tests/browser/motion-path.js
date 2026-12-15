@@ -106,6 +106,9 @@ export async function checkMotionPath(page, upload, click, download) {
       y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
+    assert(await page.locator("#pathHandles").evaluate(
+      (svg) => svg.hasPointerCapture(1),
+    ), "Missed " + name + " at " + x + ", " + y);
     await page.mouse.move(
       x + (dx * stage.width) / scene.width,
       y + (dy * stage.height) / scene.height,
@@ -190,6 +193,9 @@ export async function checkMotionPath(page, upload, click, download) {
   await drag("Motion path bend", 0, 32);
   assert.ok(Math.abs(pose(await layer(), 5).y - 72) < 0.01);
   await drag("Motion path start", 8, 0);
+  const moved = (await layer()).motionPath;
+  assert.deepEqual(moved[0], [40, 40, 0]);
+  assert.deepEqual(moved.at(-1).slice(0, 2), [192, 40]);
   await drag("Motion path end", 0, 16);
   const saved = await save();
   const adjusted = saved.scene.symbols.app.children[0];
