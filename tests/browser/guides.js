@@ -31,7 +31,22 @@ export async function checkGuides(page, upload, click, download) {
           { name: "route", symbol: "line", guide: true, x: 20, y: 30 },
           { name: "dot", symbol: "point", guide: true },
           { name: "runner", symbol: "tile", keys },
-          { name: "partner", symbol: "tile", keys },
+          {
+            name: "partner",
+            symbol: "tile",
+            keys: {
+              1: { ...keys[1], ease: "in" },
+              3: {
+                visible: true,
+                x: 25,
+                y: 0,
+                tween: true,
+                rotation: 80,
+                ease: "out",
+              },
+              5: { ...keys[5], rotation: 160 },
+            },
+          },
         ],
       },
       tile: {
@@ -87,8 +102,41 @@ export async function checkGuides(page, upload, click, download) {
   assert.ok((await read("Y")) > 60);
   await jump("runner", 6);
   assert.equal(await read("X"), 20);
+  await jump("runner");
+  await page
+    .getByTitle("runner · 5", { exact: true })
+    .click({ modifiers: ["Shift"] });
+  await page.selectOption("#frameOps", "reverse");
+  await jump("runner");
+  assert.equal(await read("X"), 20);
+  await click("undo");
   await jump("partner");
   await link("route");
+  await jump("partner", 2);
+  const early = [await read("X"), await read("Y")];
+  await jump("partner");
+  await page.selectOption("#frameOps", "reverse");
+  assert.equal(await read("X"), 20);
+  await page
+    .getByTitle("partner · 5", { exact: true })
+    .click({ modifiers: ["Shift"] });
+  await page.selectOption("#frameOps", "reverse");
+  await jump("partner");
+  assert.equal(await read("X"), 120);
+  await jump("partner", 2);
+  assert.equal(await read("Rotation"), 140);
+  await jump("partner", 4);
+  assert.deepEqual([await read("X"), await read("Y")], early);
+  await jump("partner", 6);
+  assert.equal(await read("X"), 20);
+  await link("");
+  assert.equal(await read("X"), 0);
+  await click("undo");
+  await click("undo");
+  await jump("partner", 2);
+  assert.deepEqual([await read("X"), await read("Y")], early);
+  await jump("partner");
+  assert.equal(await read("X"), 20);
   await jump("route");
   const name = page.getByLabel("Instance", { exact: true });
   await reveal(page, name);

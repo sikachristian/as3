@@ -257,6 +257,8 @@ Motion presets capture a layer's keyed transform animation, including easing, pr
 
 Draw with Pencil or Line and choose Make guide. On a different layer with two or more keys, select that stroke under Motion guide. Its registration point follows the path from the first key through the last. Orient to path rotates the layer along the tangent. Reverse path changes direction. Choose No path to recover the original positions. Multiple instances can share a guide. Guide artwork stays out of publication.
 
+To reverse a guided animation, select its first key and Shift-click its last key. Choose **Reverse Frames**. The guide stays attached and its easing runs backward. Other objects sharing the guide keep their direction. Studio samples spans with interior keys at each frame to preserve separate timing curves. The selection must cover the complete keyed span without any trailing hold frames.
+
 Choose Stream in Audio to synchronize a decoded clip with the timeline. Start playback with a click to enable audio. Seeking respects trim and repeat settings. Stopping the clip pauses the stream, and the next cue or timeline end cuts it off.
 
 Use the Timeline thumbnail menu to fit artwork to each cell with Preview or compare positions at stage scale with Preview in context. Only visible cells render. Native HTML controls are omitted. Choose No preview to restore the selected frame width.

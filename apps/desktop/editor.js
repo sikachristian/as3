@@ -3592,9 +3592,38 @@ function frameOperation(op) {
   if (op === "reverse") {
     if (layers.some((p) => !(a === 1 || p.keys?.[a]) || !p.keys?.[b]))
       return note("Reverse requires keys at both ends.");
+    // A guide spans the first through last key, including any interior
+    // property keys. A held tail must not become an extra guide endpoint.
+    if (
+      layers.some((layer) => {
+        if (!layer.motionPath) return false;
+        const times = Object.keys(layer.keys).map(Number);
+        return a !== times[0] || b !== times.at(-1) || a === b;
+      })
+    )
+      return note("Select the full keyed span of each motion guide.");
     checkpoint();
-    for (const layer of layers)
-      replaceFrames(layer, a, b, reverseFrames(layer, a, b));
+    for (const layer of layers) {
+      if (layer.motionPath) {
+        // The first key controls guide timing across the entire span.
+        // Sample independent segment curves before mirroring that timing.
+        const source = { ...layer, motionPath: null };
+        const keys =
+          Object.keys(layer.keys).length === 2
+            ? reverseFrames(source, a, b)
+            : captureFrames(source, a, b, true);
+        delete layer.track;
+        delete layer.show;
+        keys[0].ease = reverseEase(layer.keys[a].ease);
+        layer.keys = Object.fromEntries(
+          Object.entries(keys).map(([offset, key]) => [
+            a + Number(offset),
+            key,
+          ]),
+        );
+        layer.reversePath = !layer.reversePath;
+      } else replaceFrames(layer, a, b, reverseFrames(layer, a, b));
+    }
   } else {
     frameClipboard = {
       tracks: layers.map((layer) => ({
