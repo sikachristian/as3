@@ -1059,6 +1059,12 @@ function inspect() {
       p[key],
     );
   }
+  options(
+    "Layer height",
+    String(p.rowHeight ?? 1),
+    { 1: "Normal", 2: "Double", 3: "Triple" },
+    (value) => (p.rowHeight = Number(value)),
+  );
   if (p.locked) return;
   if (p.wire)
     field(
@@ -1926,14 +1932,13 @@ function layerSwitches(head, index) {
     if (layer)
       input.onpointerdown = (start) => {
         input.setPointerCapture(start.pointerId);
-        const dy = head.getBoundingClientRect().height + 1;
+        const tracks = Array.from($("rows").children).slice(1);
         let end = index;
         input.onpointermove = (move) => {
           end = Math.max(
             0,
-            Math.min(
-              items.length - 1,
-              index + Math.round((move.clientY - start.clientY) / dy),
+            tracks.findLastIndex(
+              (row) => row.getBoundingClientRect().top <= move.clientY,
             ),
           );
           for (const [n, row] of Array.from($("rows").children).entries())
@@ -1960,6 +1965,15 @@ function layerSwitches(head, index) {
     head.append(input);
   }
 }
+$("frameWidth").onchange = () => {
+  const size = Number($("frameWidth").value);
+  $("rows").style.setProperty("--frame-width", size + "px");
+  $("rows").classList.toggle("narrow", size < 20);
+};
+$("shortRows").onchange = () =>
+  $("rows").classList.toggle("short", $("shortRows").checked);
+$("tintRows").onchange = () =>
+  $("rows").classList.toggle("untinted", !$("tintRows").checked);
 function timeline() {
   keySelection = [];
   const rows = $("rows"),
@@ -1971,6 +1985,7 @@ function timeline() {
     row.className = "track";
     rows.append(row);
     const p = items[i];
+    if (p?.rowHeight) row.style.setProperty("--height-factor", p.rowHeight);
     const head = document.createElement("div");
     head.className = "layerHead";
     row.append(head);

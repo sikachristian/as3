@@ -227,7 +227,17 @@
       </aside>
       <section class="timeline">
         <div class="bar">
-          <b>Timeline</b><button id="play">▶ Play</button
+          <b>Timeline</b
+          ><select id="frameWidth" aria-label="Frame view">
+            <option value="10">Tiny</option>
+            <option value="15">Small</option>
+            <option selected value="20">Normal</option>
+            <option value="30">Medium</option>
+            <option value="44">Large</option>
+          </select>
+          <label><input id="shortRows" type="checkbox" />Short</label>
+          <label><input id="tintRows" type="checkbox" checked />Tint</label
+          ><button id="play">▶ Play</button
           ><input id="frame" type="number" min="1" aria-label="Frame" /><span
             id="duration"
           ></span

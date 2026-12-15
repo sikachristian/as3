@@ -248,6 +248,15 @@ export async function editor(origin, map) {
       if (cancel) await visibility.dispatchEvent("pointercancel");
       await page.mouse.up();
     };
+    await page.click('[title="rigLeftArm · 1"]');
+    await page.getByLabel("Layer height").selectOption("2");
+    await swipe(false);
+    assert.equal(
+      await page.locator(".track:not(:first-child) .hidden:checked").count(),
+      2,
+    );
+    await click("undo");
+    await click("undo");
     await swipe(true);
     await visibility.click({ modifiers: ["Alt"] });
     await visibility.click({ modifiers: ["Alt"] });
@@ -336,6 +345,20 @@ export async function editor(origin, map) {
     await op("span");
     await draw("rect", 80, 80, 128, 64);
     await prop("Instance", "rangeBox");
+    const sizeOfRow = async () => {
+      const { width, height } = await keyCell("rangeBox", 1).boundingBox();
+      return [width, height];
+    };
+    for (const width of [10, 15, 30, 44, 20]) {
+      await page.selectOption("#frameWidth", String(width));
+      assert.deepEqual(await sizeOfRow(), [width, 26]);
+    }
+    await click("shortRows");
+    await page.getByLabel("Layer height").selectOption("3");
+    assert.deepEqual(await sizeOfRow(), [20, 54]);
+    await click("undo");
+    assert.deepEqual(await sizeOfRow(), [20, 18]);
+    await click("shortRows");
     await op("copy");
     await op("span");
     await op("copy");
@@ -354,6 +377,15 @@ export async function editor(origin, map) {
         );
     await keyCell("Scene", 1).click();
     await keyCell("rangeBox", 3).click();
+    const tint = () =>
+      keyCell("rangeBox", 2).evaluate(
+        (el) => getComputedStyle(el).backgroundColor,
+      );
+    const normalTint = await tint();
+    await click("tintRows");
+    assert.notEqual(await tint(), normalTint);
+    await click("tintRows");
+    assert.equal(await tint(), normalTint);
     await slideKey("Scene", 1, 2);
     assert.equal(await page.locator(".ghostSpan").count(), 4);
     await slideKey("Scene", 5, 6);

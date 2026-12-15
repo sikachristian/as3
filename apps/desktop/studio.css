@@ -389,7 +389,7 @@ footer {
 .track button {
   border-radius: 0;
   padding: 0;
-  height: 26px;
+  height: calc(var(--row-height, 26px) * var(--height-factor, 1));
 }
 .layerHead button {
   text-align: left;
@@ -415,7 +415,8 @@ footer {
   color: #b4bfcb;
 }
 .track > button {
-  width: 20px;
+  width: var(--frame-width, 20px);
+  overflow: hidden;
   background: #38404b;
   border-right: 1px solid #2b323a;
   font-size: 11px;
@@ -434,7 +435,7 @@ footer {
 .track button.blank {
   background: #242930;
 }
-.track button.motion {
+#rows:not(.untinted) .track button.motion:not(.active, .keyDrop) {
   background: #33465d;
 }
 dialog {
@@ -736,7 +737,7 @@ pre:empty {
   appearance: none;
   cursor: pointer;
   width: 22px;
-  height: 24px;
+  height: var(--row-height, 24px);
   margin: 0;
   padding: 0;
   border: 0;
@@ -827,4 +828,11 @@ pre:empty {
 .layerHead .wire.switch:checked:before {
   background: transparent;
   color: inherit;
+}
+#rows.short {
+  --row-height: 18px;
+}
+#rows.narrow .track > button {
+  font-size: 9px;
+  letter-spacing: -1px;
 }
