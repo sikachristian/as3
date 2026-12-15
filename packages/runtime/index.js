@@ -212,6 +212,10 @@ function checkIndex(index, count) {
   if (!Number.isInteger(index) || index < 0 || index >= count)
     throw new RangeError("Display index " + index);
 }
+function broadcastStage(node, type) {
+  node.dispatchEvent(new Event(type));
+  for (const child of [...node.children]) broadcastStage(child, type);
+}
 Object.assign(DisplayObjectContainer.prototype, {
   contains(child) {
     for (let c = child; c; c = c.parent) if (c === this) return true;
@@ -236,9 +240,16 @@ Object.assign(DisplayObjectContainer.prototype, {
     checkIndex(index, this.numChildren + 1);
     for (let n = this; n; n = n.parent)
       if (child === n) throw Error("Display list cycle");
+    if (child.parent === this) {
+      this.children.splice(this.getChildIndex(child), 1);
+      this.children.splice(index, 0, child);
+      return child;
+    }
     child.parent?.removeChild(child);
     child.parent = this;
     this.children.splice(index, 0, child);
+    child.dispatchEvent(new Event(Event.ADDED, true));
+    if (child.stage) broadcastStage(child, Event.ADDED_TO_STAGE);
     return child;
   },
   removeChild(child) {
@@ -246,9 +257,24 @@ Object.assign(DisplayObjectContainer.prototype, {
   },
   removeChildAt(index) {
     const child = this.getChildAt(index);
-    this.children.splice(index, 1);
+    if (child._removing) throw Error("Reentrant child removal");
+    child._removing = true;
+    try {
+      child.dispatchEvent(new Event(Event.REMOVED, true));
+      if (child.stage) broadcastStage(child, Event.REMOVED_FROM_STAGE);
+    } finally {
+      child._removing = false;
+    }
+    this.children.splice(this.getChildIndex(child), 1);
     child.parent = null;
     return child;
+  },
+  removeChildren(begin = 0, end = 2147483647) {
+    if (!Number.isInteger(end) || end < begin)
+      throw new RangeError("Invalid display range");
+    checkIndex(begin, this.numChildren + 1);
+    for (const child of this.children.slice(begin, end + 1))
+      this.removeChild(child);
   },
   setChildIndex(child, index) {
     checkIndex(index, this.numChildren);
@@ -354,6 +380,10 @@ MovieClip.prototype.gotoAndStop = function (frame) {
   this.enter(frame);
 };
 export class Event {
+  static ADDED = "added";
+  static REMOVED = "removed";
+  static ADDED_TO_STAGE = "addedToStage";
+  static REMOVED_FROM_STAGE = "removedFromStage";
   static ENTER_FRAME = "enterFrame";
   static EXIT_FRAME = "exitFrame";
   constructor(type, bubbles = false, cancelable = false) {
@@ -956,6 +986,7 @@ export async function createPlayer({
   root._stage = root;
   root.stageWidth = scene.width;
   root.stageHeight = scene.height;
+  broadcastStage(root, Event.ADDED_TO_STAGE);
   host.onkeydown = host.onkeyup = (e) => {
     if (!running) return;
     const event = new KeyboardEvent(

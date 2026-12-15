@@ -1,4 +1,8 @@
 export declare class Event {
+  static readonly ADDED: string;
+  static readonly REMOVED: string;
+  static readonly ADDED_TO_STAGE: string;
+  static readonly REMOVED_FROM_STAGE: string;
   static readonly ENTER_FRAME: string;
   static readonly EXIT_FRAME: string;
   constructor(type: string, bubbles?: boolean, cancelable?: boolean);
@@ -133,6 +137,7 @@ export declare class DisplayObjectContainer extends DisplayObject {
   getChildByName(name: string): DisplayObject | null;
   getChildIndex(child: DisplayObject): number;
   contains(child: DisplayObject): boolean;
+  removeChildren(beginIndex?: number, endIndex?: number): void;
   removeChild(child: DisplayObject): DisplayObject;
   removeChildAt(index: number): DisplayObject;
   swapChildren(a: DisplayObject, b: DisplayObject): void;

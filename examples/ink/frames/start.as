@@ -39,5 +39,5 @@ function undo(e:MouseEvent):void {
     if(paper.numChildren>0)paper.removeChildAt(paper.numChildren-1);
 }
 function clearDrawing(e:MouseEvent):void {
-    while(paper.numChildren>0)paper.removeChildAt(0);
+    paper.removeChildren();
 }

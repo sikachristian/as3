@@ -20,6 +20,39 @@ export function movieclip() {
     true,
   );
   assert.deepEqual(key.clone(), key);
+  const scene = new MovieClip(),
+    group = new MovieClip(),
+    leaf = new MovieClip();
+  scene._stage = scene;
+  const history = [];
+  for (const type of [Event.ADDED, Event.REMOVED]) {
+    scene.addEventListener(type, (e) => {
+      assert.equal(e.target.parent, scene);
+      history.push(e.type);
+    });
+  }
+  for (const type of [Event.ADDED_TO_STAGE, Event.REMOVED_FROM_STAGE])
+    leaf.addEventListener(type, (e) => history.push(e.type));
+  group.addChild(leaf);
+  scene.addChild(group);
+  scene.setChildIndex(group, 0);
+  scene.addChild(new MovieClip());
+  assert.throws(() => scene.removeChildren(1, 0), RangeError);
+  group.addEventListener(Event.REMOVED, () =>
+    assert.throws(() => scene.removeChild(group), /Reentrant/),
+  );
+  scene.removeChildren(0, 0);
+  assert.equal(scene.numChildren, 1);
+  scene.removeChildren();
+  assert.equal(scene.numChildren, 0);
+  assert.deepEqual(history, [
+    "added",
+    "addedToStage",
+    "added",
+    "removed",
+    "removedFromStage",
+    "removed",
+  ]);
   const parent = new MovieClip(),
     a = new MovieClip(),
     b = new MovieClip(),
