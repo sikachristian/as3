@@ -70,6 +70,7 @@ async function openProject(data) {
     if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
   images = cache;
   $("onionSize").value = "2";
+  $("onionLines").classList.remove("active");
   $("editRange").classList.remove("active");
   $("onion").classList.remove("active");
   $("anchorOnion").classList.remove("active");
@@ -647,7 +648,13 @@ function onionRange() {
     Math.min(root.frames, center + width),
   ];
 }
+$("onionLines").onclick = () => {
+  $("onion").classList.add("active");
+  $("onionLines").classList.toggle("active");
+  paint();
+};
 $("onion").onclick = () => {
+  $("onionLines").classList.remove("active");
   $("editRange").classList.remove("active");
   $("onion").classList.toggle("active");
   paint();
@@ -688,6 +695,12 @@ function drawOnions(player, active, copy, source, first, last) {
     g.drawImage(source, 0, 0);
   }
   player.destroy();
+}
+function outlineLayer(clip, inherited) {
+  const p = clip.placement;
+  const color = inherited || (p.wire && (p.wireColor ?? "#65baff"));
+  clip._wire = color;
+  for (const child of clip.children) outlineLayer(child, color);
 }
 function paint() {
   layout();
@@ -730,6 +743,9 @@ function paint() {
           if (sibling.name !== level.name) sibling.alpha *= ghost ? 0 : 0.28;
         active = active.getChildByName(level.name);
       }
+      const lines = ghost && $("onionLines").classList.contains("active");
+      for (const child of active.children)
+        outlineLayer(child, lines && "#98b5e8");
       if (ghost)
         return drawOnions(
           player,
@@ -1044,6 +1060,13 @@ function inspect() {
     );
   }
   if (p.locked) return;
+  if (p.wire)
+    field(
+      "Layer outline color",
+      p.wireColor ?? "#65baff",
+      (c) => (p.wireColor = c),
+      "color",
+    );
   for (const [name, step] of [
     ["Lower layer", -1],
     ["Raise layer", 1],
@@ -1879,11 +1902,13 @@ function layerSwitches(head, index) {
   for (const [property, label] of [
     ["hidden", "Visibility"],
     ["locked", "Lock"],
+    ["wire", "Outline"],
   ]) {
     const layer = items[index],
       input = document.createElement("input");
     input.type = "checkbox";
     input.className = "switch " + property;
+    if (property === "wire") input.style.color = layer?.wireColor ?? "#65baff";
     input.checked = layer ? !!layer[property] : items.every((p) => p[property]);
     input.disabled = !items.length;
     input.title = label + " · " + (layer?.name ?? "all layers");

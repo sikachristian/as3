@@ -198,3 +198,5 @@ Double-click an unlocked visible instance with the Select tool. The selected ins
 Turn on Onion skin to see neighboring canvas artwork. The range menu shows one, two or five frames on each side, or the entire timeline. Drag either amber endpoint in the timeline header to adjust the interval. Pin keeps the endpoints in place while you scrub. Lock a static layer to leave it out of the preview.
 
 Enable Edit range, then drag a visible instance with Select. Its poses across the highlighted interval move by the same distance, including position keys between the endpoints. Undo reverses the range move. Turn off Edit range to drag one pose again. Native controls stay interactive only in playback and are omitted from onion imagery.
+
+Toggle the square in a Timeline row for a colored outline. Change its color under Properties. Use the column header for all layers or Option-click a square for the other layers. Outlines in the onion toolbar affects adjacent frames. Native controls and images use bounding boxes. These previews leave Test Movie and publish fills intact.

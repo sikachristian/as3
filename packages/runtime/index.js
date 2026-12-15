@@ -913,12 +913,16 @@ function artwork(ctx, clip) {
   }
   if (d.pattern) ctx.setLineDash([]);
 }
-function maskPath(mask) {
+function maskPath(mask, wire = false) {
   const path = new Path2D();
   if (mask._shown === false) return path;
   if (mask._shape) path.addPath(shapePath(mask));
   else
     for (const [kind, x, y, a, b, , radius = 0] of mask.def.art ?? []) {
+      if (wire && kind === "stroke") {
+        path.moveTo(...a[0]);
+        for (const pt of a) path.lineTo(...pt);
+      }
       if (kind === "rect") path.roundRect(x, y, a, b, radius);
       if (kind === "circle") {
         path.moveTo(x + a, y);
@@ -929,6 +933,8 @@ function maskPath(mask) {
         path.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
       }
     }
+  if (wire && (mask.bitmap || mask.button))
+    path.rect(0, 0, mask.def.w, mask.def.h);
   for (const item of mask.graphics.paths)
     if (item.fill) path.addPath(item.path);
   const result = new Path2D();
@@ -1448,7 +1454,7 @@ function textureFace(ctx, image, a, b, c, u, v, du, dv) {
 }
 function paintSkin(ctx, clip) {
   const rows = clip._mesh;
-  if (clip._texture) {
+  if (clip._texture && !clip._wire) {
     const source = clip._texture,
       h = source.height,
       step = source.width / (rows.length - 1);
@@ -1463,8 +1469,13 @@ function paintSkin(ctx, clip) {
     for (const row of rows) ctx.lineTo(...row[0]);
     for (let i = rows.length - 1; i >= 0; i--) ctx.lineTo(...rows[i][1]);
     ctx.closePath();
-    ctx.fillStyle = clip.placement.ik.skin.color;
-    ctx.fill();
+    if (clip._wire) {
+      ctx.strokeStyle = clip._wire;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = clip.placement.ik.skin.color;
+      ctx.fill();
+    }
   }
 }
 // Solve in parent coordinates. Each bone extends along local +X from its pivot.
@@ -1958,6 +1969,13 @@ export async function createPlayer({
       paintSkin(ctx, clip);
       ctx.restore();
     }
+    if (shown && clip._wire && !clip._mesh && !clip._covered) {
+      ctx.save();
+      ctx.strokeStyle = clip._wire;
+      ctx.lineWidth = 1.4;
+      ctx.stroke(maskPath(clip, true));
+      ctx.restore();
+    }
     const m = placementMatrix(clip, clip.placement);
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
@@ -1980,14 +1998,14 @@ export async function createPlayer({
           (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
       }
       style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
-      style.display = shown ? "flex" : "none";
+      style.display = shown && !clip._wire ? "flex" : "none";
       if (clip.def.button) {
         style.justifyContent = "center";
         style.cursor =
           clip.useHandCursor && clip.enabled ? "pointer" : "default";
       }
       style.alignItems = "center";
-      clip.button.hidden = !shown;
+      clip.button.hidden = !shown || !!clip._wire;
       clip.button.disabled = !running || !clip.enabled;
       const { a, b, c, d, e, f } = ctx.getTransform(),
         s = devicePixelRatio;
@@ -2014,11 +2032,11 @@ export async function createPlayer({
         hover === clip && clip.enabled ? (pressed === clip ? 3 : 2) : 1;
       if (clip._frame !== state) clip.enter(state);
     }
-    const rigid = shown && !clip._mesh && !clip._covered;
+    const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
     if (rigid && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
     if (rigid) artwork(ctx, clip);
-    if (shown) clip.graphics._paint(ctx);
+    if (shown && !clip._wire) clip.graphics._paint(ctx);
     solveBones(clip.children);
     for (const child of clip.children) render(child, shown, ctx);
     ctx.restore();

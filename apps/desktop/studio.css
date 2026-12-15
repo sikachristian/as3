@@ -819,3 +819,12 @@ pre:empty {
   overflow-x: auto;
   white-space: nowrap;
 }
+.layerHead .wire:before {
+  width: 9px;
+  height: 9px;
+  border: 1px solid currentColor;
+}
+.layerHead .wire.switch:checked:before {
+  background: transparent;
+  color: inherit;
+}

@@ -175,6 +175,7 @@ export async function editor(origin, map) {
       "line",
     ]) {
       await draw(tool, 80, 80, 128, 64);
+      await page.getByLabel("Outline · all layers").click();
       await click("key");
       await click("convert");
       await page.fill("#clipName", "Wrapped " + tool);
@@ -214,6 +215,9 @@ export async function editor(origin, map) {
     }
     await click("projects");
     await click("posing");
+    const outlines = () => page.getByLabel("Outline · all layers").click();
+    await outlines();
+    await outlines();
     await click("test");
     await page
       .frameLocator("iframe")
@@ -377,6 +381,27 @@ export async function editor(origin, map) {
     assert.ok((await opacity(90)) > 0);
     assert.ok((await opacity(345)) > 0);
     assert.equal(await opacity(15), 0);
+    await click("onionLines");
+    assert.equal(await opacity(90), 0);
+    assert.ok((await opacity(80)) > 0);
+    await click("onionLines");
+    const wire = page.getByLabel("Outline · rangeBox");
+    await wire.click();
+    await page.getByLabel("Layer outline color").fill("#ff0000");
+    const wirePixel = (x) =>
+      page
+        .locator("#art canvas")
+        .evaluate(
+          (el, x) =>
+            Array.from(el.getContext("2d").getImageData(x, 96, 1, 1).data),
+          x,
+        );
+    const edge = await wirePixel(160);
+    assert.equal(edge[0], 255);
+    assert.ok(edge[1] < 100 && edge[2] < 100);
+    assert.deepEqual(await wirePixel(175), [255, 255, 255, 255]);
+    await wire.click();
+    assert.notDeepEqual(await wirePixel(175), [255, 255, 255, 255]);
     await click("anchorOnion");
     await slideKey("Scene", 5, 6);
     await page.selectOption("#onionSize", "2");
@@ -1453,6 +1478,7 @@ export async function editor(origin, map) {
     await click("convert");
     await click("makeClip");
     await prop("X", 66);
+    await outlines();
     const withImages = await download("save");
     await click("projects");
     await page.setInputFiles("#file", await withImages.path());
