@@ -403,6 +403,7 @@ function serializeFrame(root, scene, frame) {
       group = add(defs, "g", { id });
     }
     for (const [active, issue] of [
+      [p.perspective, "3D rotation and depth are omitted."],
       [p.effect, "Filters are omitted."],
       [p.blendMode && p.blendMode !== "normal", "Blend modes are omitted."],
       [p.erasures, "Eraser cuts are omitted."],

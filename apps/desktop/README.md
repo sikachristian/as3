@@ -221,9 +221,9 @@ Right-click **Export MP4** or choose **Video export options…** in the document
 
 QuickTime MOV stores lossless PNG frames with transparency and optional uncompressed stereo PCM. The exporter removes the stage background. Other opaque artwork remains visible. MP4 keeps the stage background. Both formats use the same local render limits.
 
-### Silent WebM
+### WebM with optional stereo sound
 
-With no selection at document level, choose Silent WebM. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and honors Publish hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for sound, forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).
+With no selection at document level, choose **Export WebM**. To set the frame range or turn off sound, choose **Video export options** and select WebM. Sound uses the timeline mix and requires an Opus encoder in the browser. If unavailable, deselect Include timeline sound or export MP4. The editor encodes the authored timeline at stage size and project FPS using the browser VP8 encoder. It includes the background and honors Publish hidden layers. Exports are limited to 250 MB of encoded frames. Publish HTML for forms and scripted interactions. The local WebM writer uses the [Matroska element registry](https://www.matroska.org/technical/elements.html) and [WebM container guidelines](https://www.webmproject.org/docs/container/).
 
 ### Create a library instance in AS3
 
@@ -528,3 +528,11 @@ Choose **Bevel**, **Gradient glow** or **Gradient bevel** in the filter list. Ad
 ## Export timeline sound
 
 Choose **Export WAV…** in Export or open Video export options. Choose a first frame and frame count to save a 44.1 kHz, 16-bit stereo PCM file. Independent MovieClips continue across main timeline loops. A silent range produces silence of the requested length. The mix excludes scripts and interactive button sounds. The maximum is 2,000 frames and 128 MiB of PCM data.
+
+## Rotate a flat layer in 3D
+
+Select a canvas layer and choose **Transform → 3D rotation**. Set **Rotate X °** or **Rotate Y °** to tilt the artwork. The regular Rotation field spins it around Z. **Translate Z** moves positive values away from the viewer. With a focal length of 200, a flat layer at Z = 200 appears half size. Adjust the 3D pivot in local pixels. Global axes follow the parent timeline, while local axes follow the transformed artwork.
+
+Set tilt and depth at separate keys and tween the span. The pivot, axes and focal length apply to the placement. Toggle 3D rotation off to return to the original flat view without discarding those keys.
+
+The editor projects each layer as a flat surface in stacking order. Content outside the canvas before projection is clipped. Selection, hit testing and SVG use the unprojected geometry. Native controls, depth sorting, intersecting solids and a shared camera are outside this workflow.

@@ -143,6 +143,8 @@ export async function checkBoneTool(page, upload, click, download) {
   const elbow = await coord("arm bend");
   await gesture(elbow, wrist, "cancel");
   assert.equal(await field("arm wrist").count(), 0);
+  // Exercise a surface-targeted press at the same stage coordinate too.
+  await field("arm bend").evaluate(el => el.style.pointerEvents = "none");
   await gesture(elbow, wrist);
   assert.equal(await field("arm wrist").count(), 1, await page.innerText("#note"));
   near(await coord("arm wrist"), wrist);

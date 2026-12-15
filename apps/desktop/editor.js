@@ -479,9 +479,85 @@ function canvasScene(exporting = false, preview = false) {
   }
   return copy;
 }
+async function encodeOpus(pcm, duration) {
+  if (!pcm.length) return null;
+  const config = {
+    codec: "opus",
+    sampleRate: 44100,
+    numberOfChannels: 2,
+    bitrate: 128000,
+    opus: { frameDuration: 20000 },
+  };
+  if (
+    !window.AudioEncoder ||
+    !(await AudioEncoder.isConfigSupported(config)).supported
+  )
+    throw Error(
+      "Opus encoding is unavailable. Turn off timeline sound or use MP4.",
+    );
+  const packets = [];
+  let header, problem;
+  const encoder = new AudioEncoder({
+    error: (e) => (problem = e),
+    output: (chunk, metadata) => {
+      header ??= metadata.decoderConfig.description;
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      packets.push({
+        timestamp: chunk.timestamp,
+        key: true,
+        data,
+        audio: true,
+      });
+    },
+  });
+  try {
+    encoder.configure(config);
+    const rate = config.sampleRate;
+    // Submit whole seconds without flushing between them. A flush inserts
+    // silence to complete an Opus packet and must only happen at the end.
+    // Pad the resampler and codec lookahead. Some browsers otherwise
+    // drop the tail when a cut ends between 20 ms packet boundaries.
+    const length = pcm.length + 4 * rate * 0.04;
+    for (let i = 0; i < length; i += 4 * rate) {
+      const data = new Uint8Array(Math.min(4 * rate, length - i));
+      data.set(pcm.subarray(i, i + data.length));
+      const input = new AudioData({
+        format: "s16",
+        sampleRate: rate,
+        numberOfChannels: 2,
+        numberOfFrames: data.length / 4,
+        timestamp: (i * 250000) / rate,
+        data,
+      });
+      try {
+        encoder.encode(input);
+      } finally {
+        input.close();
+      }
+    }
+    await encoder.flush();
+  } catch (e) {
+    throw problem ?? e;
+  } finally {
+    if (encoder.state !== "closed") encoder.close();
+  }
+  // OpusHead stores pre-skip in 48 kHz samples even for a 44.1 kHz input.
+  // The last block also needs its trailing encoder padding removed.
+  const delay = Math.round(
+    (new DataView(header).getUint16(10, true) * 1e9) / 48000,
+  );
+  const end = Math.round(duration * 1e9) + delay;
+  const needed = Math.ceil(end / 20000000);
+  if (packets.length < needed)
+    throw Error("Opus audio ended before the final frame.");
+  packets.length = needed;
+  packets.at(-1).padding = needed * 20000000 - end;
+  return { header, delay, packets };
+}
 // EBML element IDs follow the Matroska/WebM registry. Four-byte size
 // fields and a fixed time base keep this writer limited to small movies.
-function webMovie(width, height, fps, frames) {
+function webMovie(width, height, fps, frames, audio) {
   const bytes = (...args) => Uint8Array.from(args);
   const uint = (n) => bytes(n >>> 24, n >>> 16, n >>> 8, n);
   const text = (s) => new TextEncoder().encode(s);
@@ -496,7 +572,7 @@ function webMovie(width, height, fps, frames) {
     element([0x42, 0xf2], bytes(4)),
     element([0x42, 0xf3], bytes(8)),
     element([0x42, 0x82], text("webm")),
-    element([0x42, 0x87], bytes(2)),
+    element([0x42, 0x87], bytes(audio ? 4 : 2)),
     element([0x42, 0x85], bytes(2)),
   );
   const duration = new DataView(new ArrayBuffer(8));
@@ -508,6 +584,8 @@ function webMovie(width, height, fps, frames) {
     element([0x4d, 0x80], text("AS3 Studio")),
     element([0x57, 0x41], text("AS3 Studio")),
   );
+  const rate = new DataView(new ArrayBuffer(8));
+  rate.setFloat64(0, 48000);
   const tracks = element(
     [0x16, 0x54, 0xae, 0x6b],
     element(
@@ -523,18 +601,58 @@ function webMovie(width, height, fps, frames) {
         element([0xba], uint(height)),
       ),
     ),
+    ...(audio
+      ? [
+          element(
+            [0xae],
+            element([0xd7], bytes(2)),
+            element([0x73, 0xc5], bytes(2)),
+            element([0x83], bytes(2)),
+            element([0x86], text("A_OPUS")),
+            element([0x63, 0xa2], audio.header),
+            element([0x56, 0xaa], uint(audio.delay)),
+            element([0x56, 0xbb], uint(80000000)),
+            element([0xe1], element([0xb5], rate), element([0x9f], bytes(2))),
+          ),
+        ]
+      : []),
   );
-  const clusters = frames.map(({ timestamp, key, data }) =>
-    element(
-      [0x1f, 0x43, 0xb6, 0x75],
-      element([0xe7], uint(Math.round(timestamp / 1000))),
-      element([0xa3], bytes(0x81, 0, 0, key ? 128 : 0), data),
-    ),
+  const packets = frames
+    .concat(audio?.packets ?? [])
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const clusters = [];
+  let base, blocks;
+  for (const packet of packets) {
+    const ms = Math.round(packet.timestamp / 1000);
+    if (!blocks || ms - base >= 1000 || (!packet.audio && packet.key)) {
+      base = ms;
+      blocks = [element([0xe7], uint(base))];
+      clusters.push(blocks);
+    }
+    const time = ms - base;
+    const block = bytes(
+      packet.audio ? 0x82 : 0x81,
+      time >> 8,
+      time,
+      packet.key && !packet.padding ? 128 : 0,
+    );
+    blocks.push(
+      packet.padding
+        ? element(
+            [0xa0],
+            element([0xa1], block, packet.data),
+            element([0x75, 0xa2], uint(packet.padding)),
+          )
+        : element([0xa3], block, packet.data),
+    );
+  }
+  const body = element(
+    [0x18, 0x53, 0x80, 0x67],
+    info,
+    tracks,
+    ...clusters.map((blocks) => element([0x1f, 0x43, 0xb6, 0x75], ...blocks)),
   );
-  return new Blob(
-    [header, element([0x18, 0x53, 0x80, 0x67], info, tracks, ...clusters)],
-    { type: "video/webm" },
-  );
+  return new Blob([header, body], { type: "video/webm" });
 }
 $("exportMp4").onclick = quickMovie;
 function quickMovie() {
@@ -576,6 +694,7 @@ $("movieForm").onsubmit = (event) => {
   const count = $("movieCount").valueAsNumber;
   const format = $("movieFormat").value;
   if (format === "wav") return exportWav(first, count);
+  if (format === "webm") return renderMovie(first, count, $("movieSound").checked);
   exportMovie(first, count, $("movieSound").checked, format === "mov");
 };
 async function exportWav(first, count) {
@@ -671,11 +790,12 @@ async function exportMovie(first, count, sound, alpha) {
     player?.destroy();
   }
 }
-async function renderMovie() {
+async function renderMovie(first, count, sound) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
   const { width, height, fps } = copy;
-  const count = copy.symbols[copy.root].frames;
+  const name = doc.name;
+  const soundScene = { ...copy, sounds: scene.sounds };
   const container = document.createElement("div");
   const player = await createPlayer({
     container,
@@ -683,9 +803,7 @@ async function renderMovie() {
     project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
   });
   const frames = [];
-  let encoder,
-    problem,
-    total = 0;
+  let encoder, problem;
   try {
     if (
       container.querySelector("input,textarea,output,button[data-as3-button]")
@@ -693,12 +811,15 @@ async function renderMovie() {
       return note(
         "Use Publish for native text and buttons. WebM needs canvas layers.",
       );
+    const audio = sound
+      ? await encodeOpus(await movieAudio(soundScene, first, count), count / fps)
+      : null;
+    for (let n = 1; n < first; n++) player.step();
     encoder = new VideoEncoder({
       error: (e) => (problem = e),
       output: (chunk) => {
         const data = new Uint8Array(chunk.byteLength);
         chunk.copyTo(data);
-        total += data.byteLength;
         frames.push({
           timestamp: chunk.timestamp,
           key: chunk.type === "key",
@@ -736,10 +857,11 @@ async function renderMovie() {
       note("Encoding WebM " + (i + 1) + " / " + count);
     }
     await encoder.flush();
-    if (total > 250000000 || frames.length !== count)
+    const file = webMovie(width, height, fps, frames, audio);
+    if (file.size > 250000000 || frames.length !== count)
       throw Error("Reduce the video length or dimensions.");
-    download(webMovie(width, height, fps, frames), ".webm");
-    note("WebM exported without scripts or audio.");
+    download(file, ".webm", name);
+    note(audio ? "WebM exported with stereo sound." : "WebM exported without sound.");
   } catch (e) {
     note("WebM export failed. " + (problem ?? e).message);
   } finally {
@@ -3086,6 +3208,28 @@ function freeSettings(box, p, v) {
       "number",
     );
   }
+  const d = symbol(p);
+  if (!d.field && !d.button && !d.stateButton) {
+    button(box, "3D rotation", () => {
+      checkpoint();
+      if (p.perspective) delete p.perspective;
+      else {
+        const [x, y] = transformPoint(p);
+        p.perspective = { x, y, distance: Math.max(100, scene.width), global: false };
+      }
+      refresh();
+    }, !!p.perspective);
+    if (p.perspective) {
+      for (const [key, label] of [["tiltX", "Rotate X °"], ["tiltY", "Rotate Y °"], ["depth", "Translate Z"]])
+        field(label, v[key] ?? 0, n => anchoredTransform(p, v, { [key]: n }), "number");
+      const camera = p.perspective;
+      options("3D axes", camera.global ? "global" : "local",
+        { local: "Local", global: "Global" }, mode => (camera.global = mode === "global"));
+      field("Focal length", camera.distance, n => (camera.distance = Math.max(1, n)), "number");
+      field("3D pivot X", camera.x, n => (camera.x = n), "number");
+      field("3D pivot Y", camera.y, n => (camera.y = n), "number");
+    }
+  }
   if (freeOwner === p) {
     warpSettings(box, p, symbol(p));
     ["X", "Y"].forEach((axis, i) => {
@@ -3625,9 +3769,14 @@ function freeBoneArt(at) {
     },
   };
 }
+const boneTargets = [];
 function beginBone(e, joint) {
   if (frame !== 1) return note("Draw bones on frame 1.");
-  const start = joint ?? point(e, false);
+  const at = point(e, false);
+  // Some browsers deliver the next press to the surface after capture
+  // is canceled. Use the same visible handle radius in stage coordinates.
+  joint ??= boneTargets.findLast(({ cx, cy }) => Math.hypot(at.x-cx, at.y-cy) <= 8);
+  const start = joint ?? at;
   const source = joint ? null : freeBoneArt(start);
   if (!joint && !source)
     return note("Start on unlocked, unanimated artwork or an existing joint.");
@@ -3761,6 +3910,7 @@ function finishBone(e) {
   note("Drag from the elbow to extend. Shift-drag to branch. Press V to pose.");
 }
 function jointOverlay() {
+  boneTargets.length = 0;
   const svg = $("joints");
   svg.replaceChildren();
   svg.setAttribute(
@@ -3855,16 +4005,16 @@ function jointOverlay() {
         fill: u.fk ? "#ffb65f" : "#36d9e6",
         "aria-label": u.name + " " + part,
       });
+      const joint = {
+        cx, cy, x: part === "tip" ? tx : cx, y: part === "tip" ? ty : cy,
+        part, u, c,
+      };
+      boneTargets.push(joint);
       if (part !== "tip") handle.oncontextmenu = (e) => jointMenu(e, u, part);
       handle.onpointerdown = (event) => {
         event.stopPropagation();
         stop();
-        if (tool === "bone")
-          return beginBone(event, {
-            x: part === "tip" ? tx : cx,
-            y: part === "tip" ? ty : cy,
-            part, u, c,
-          });
+        if (tool === "bone") return beginBone(event, joint);
         svg.setPointerCapture(event.pointerId);
         const start = point(event),
           before = snapshot();
@@ -7598,7 +7748,9 @@ function inspect() {
       button(box, "Export MP4", quickMovie).id = "mp4Export";
       button(box, "Video export options…", chooseMovie).id = "movieSettings";
       button(box, "Export WAV…", () => chooseMovie("wav")).id = "wavExport";
-      button(box, "Silent WebM", renderMovie).id = "videoExport";
+      button(box, "Export WebM", () =>
+        renderMovie(1, scene.symbols[scene.root].frames, true),
+      ).id = "videoExport";
       options(
         "Publish hidden layers",
         scene.includeHidden === false ? "exclude" : "include",

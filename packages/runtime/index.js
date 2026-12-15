@@ -2878,8 +2878,8 @@ export function draw(ctx, op, paint, clip) {
     ctx.fillText(b, x, y);
   } else throw Error("Unsupported artwork " + kind);
 }
-const shears = ["shearX", "shearY"];
-const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha", ...shears];
+const extraTransforms = ["shearX", "shearY", "tiltX", "tiltY", "depth"];
+const transforms = ["x", "y", "scaleX", "scaleY", "rotation", "alpha", ...extraTransforms];
 const properties = [...transforms, "shoulder", "flex", "wrist"];
 const slides = ["elbowX", "elbowY", "wristX", "wristY"];
 const jointProperties = [...properties, ...slides];
@@ -3066,7 +3066,7 @@ export function pose(p, f) {
     visible: !show || (f >= show[0] && f <= show[1]),
   };
   if (p.colorEffect) value.colorEffect=p.colorEffect;
-  for (const k of shears) value[k] = p[k] ?? 0;
+  for (const k of extraTransforms) value[k] = p[k] ?? 0;
   const translation = p.ik?.translation;
   if (translation)
     for (const key of slides) value[key] = p[key] ?? 0;
@@ -3114,7 +3114,7 @@ export function pose(p, f) {
           );
           // Legacy keys omit joint translations. At those keys the
           // joint returns to its authored rest position.
-          const fallback = shears.includes(k) || (translation && slides.includes(k))
+          const fallback = extraTransforms.includes(k) || (translation && slides.includes(k))
             ? p[k] ?? 0 : value[k];
           value[k] += ((keys[right][k] ?? fallback) - value[k]) * progress;
           if (k === "x" || k === "y") {
@@ -3153,7 +3153,7 @@ export function pose(p, f) {
     for (const key of ["x", "y", ...slides])
       value[key] = limitSlide(translation[key], value[key]);
   }
-  for (const k of shears)
+  for (const k of extraTransforms)
     if (!value[k] && !p[k]) delete value[k];
   return value;
 }
@@ -3534,6 +3534,9 @@ function applyFrame(clip) {
     }
     child._shape = v.shape;
     child._colorEffect = v.colorEffect;
+    if (p.perspective) child._plane = {
+      tiltX: v.tiltX ?? 0, tiltY: v.tiltY ?? 0, depth: v.depth ?? 0,
+    };
     if (p.sync) child.enter(graphicFrame(p, clip._frame, child.totalFrames));
     if (p.keys) for (const k of transforms) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
@@ -4630,6 +4633,58 @@ export async function createPlayer({
       context.putImageData(pixels, 0, 0);
     }
   }
+  // Project a flat display list around its registration point. Inverse-map
+  // the image so oblique edges have no gaps between triangular patches.
+  function projectPlane(target, parent, clip, angles) {
+    const p = clip.placement, camera = p.perspective;
+    const local = placementMatrix(clip, p).translate(camera.x, camera.y);
+    const basis = camera.global
+      ? parent.translate(local.e, local.f)
+      : parent.multiply(local);
+    const lens = new DOMMatrix();
+    lens.m34 = 1 / camera.distance;
+    const matrix = basis.multiply(lens)
+      .translate(0, 0, angles.depth)
+      .rotate(angles.tiltX, angles.tiltY, 0)
+      .multiply(basis.inverse());
+    // Restrict the homography to z=0 before inversion.
+    matrix.m13 = matrix.m23 = matrix.m43 = 0;
+    matrix.m31 = matrix.m32 = matrix.m34 = 0;
+    matrix.m33 = 1;
+    const inv = matrix.inverse();
+    const { width, height } = target.canvas;
+    const src = target.getImageData(0, 0, width, height).data;
+    const result = target.createImageData(width, height);
+    const dst = result.data;
+    for (let y = 0; y < height; y++) {
+      let u = inv.m21 * (y + 0.5) + inv.m41 + inv.m11 / 2;
+      let v = inv.m22 * (y + 0.5) + inv.m42 + inv.m12 / 2;
+      let w = inv.m24 * (y + 0.5) + inv.m44 + inv.m14 / 2;
+      for (let x = 0; x < width; x++, u += inv.m11, v += inv.m12, w += inv.m14) {
+        const a = u / w, b = v / w;
+        if (!(w > 0 && a >= 0 && a < width && b >= 0 && b < height)) continue;
+        // Interpolate premultiplied samples to avoid dark outlines on
+        // translucent artwork, then return straight RGBA to ImageData.
+        const sx = Math.max(0, a - 0.5), sy = Math.max(0, b - 0.5);
+        const left = Math.floor(sx), top = Math.floor(sy);
+        const dx = sx - left, dy = sy - top;
+        const tl = 4 * (top * width + left);
+        const tr = tl + 4 * Math.min(1, width - 1 - left);
+        const bl = tl + 4 * width * Math.min(1, height - 1 - top);
+        const br = bl + tr - tl;
+        const one = src[tl+3] * (1-dx) * (1-dy), two = src[tr+3] * dx * (1-dy);
+        const three = src[bl+3] * (1-dx) * dy, four = src[br+3] * dx * dy;
+        const alpha = one + two + three + four;
+        if (!alpha) continue;
+        const j = (y * width + x) * 4;
+        dst[j+3] = alpha;
+        for (let k = 0; k < 3; k++)
+          dst[j+k] = (one*src[tl+k] + two*src[tr+k] +
+            three*src[bl+k] + four*src[br+k]) / alpha;
+      }
+    }
+    target.putImageData(result, 0, 0);
+  }
   const surfaces = new WeakMap();
   let slicing = false;
   function render(clip, ancestorShown = true, output = ctx) {
@@ -4637,7 +4692,7 @@ export async function createPlayer({
     const fx = clip.placement.effect;
     const transform = clip._colorEffect?.values;
     if (ancestorShown && clip.visible && clip._shown !== false &&
-        (clip.blendMode !== BlendMode.NORMAL || transform || (fx && !clip.button))) {
+        (clip._plane || clip.blendMode !== BlendMode.NORMAL || transform || (fx && !clip.button))) {
       if (!surfaces.has(clip))
         surfaces.set(
           clip,
@@ -4660,6 +4715,7 @@ export async function createPlayer({
       output.resetTransform();
       output.globalCompositeOperation =
         blends[clip.blendMode] ?? clip.blendMode;
+      if (clip._plane) projectPlane(target, target.getTransform(), clip, clip._plane);
       if (transform) {
         const pixels=target.getImageData(0,0,target.canvas.width,target.canvas.height);
         const data=pixels.data;

@@ -304,7 +304,7 @@ const groups = [
   ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],
   ["Drawing preferences", /^(Recognize lines|Recognize shapes|Connect lines|Click accuracy)$/],
   ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
-  ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %|Free transform|Finish transform|Skew [XY] °|Transform point [XY]|Flip horizontal|Flip vertical|Reset transform|Distort|Envelope|Reset envelope)$/],
+  ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %|Free transform|Finish transform|Skew [XY] °|Transform point [XY]|Flip horizontal|Flip vertical|Reset transform|3D rotation|Rotate [XY] °|3D pivot [XY]|Translate Z|3D axes|Focal length|Distort|Envelope|Reset envelope)$/],
   ["Nine-slice", /nine-slice|^(Left|Top|Right|Bottom) slice$/i],
   ["Document", /^(Go to scene|Scene start|Frames|FPS|Background|Symbol name)$/],
   ["Instance", /^(Instance|Library name|AS3 class|Swap symbol)$/],

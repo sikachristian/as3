@@ -455,13 +455,18 @@ export interface InstanceColor {
   /** RGBA multipliers as percentages, then additive offsets in byte units. */
   values: [number, number, number, number, number, number, number, number];
 }
+interface PlaneTransform extends Shears {
+  tiltX?: number;
+  tiltY?: number;
+  depth?: number;
+}
 interface Shears {
   shearX?: number;
   shearY?: number;
 }
-export interface Keyframe extends Partial<Transform>, JointPose, Shears {
+export interface Keyframe extends Partial<Transform>, JointPose, PlaneTransform {
   colorEffect?: InstanceColor;
-  channels?: (Channel | keyof Shears)[];
+  channels?: (Channel | keyof PlaneTransform)[];
   split?: boolean;
   visible?: boolean;
   tween?: boolean;
@@ -486,7 +491,7 @@ export interface Keyframe extends Partial<Transform>, JointPose, Shears {
     };
   };
 }
-export interface Placement extends Partial<Transform>, JointPose, Shears {
+export interface Placement extends Partial<Transform>, JointPose, PlaneTransform {
   colorEffect?: InstanceColor;
   scale9?: [number, number, number, number];
   erasures?: Array<{
@@ -502,6 +507,7 @@ export interface Placement extends Partial<Transform>, JointPose, Shears {
   decorative?: boolean;
   hideChildren?: boolean;
   guide?: boolean;
+  perspective?: { x: number; y: number; distance: number; global: boolean };
   motionGuide?: string;
   orientPath?: boolean;
   reversePath?: boolean;
