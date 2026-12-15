@@ -175,3 +175,15 @@ The IDs below refer to the test plan above. They locate related Studio tests. A 
 | S01–10 | [Sound layers](../tests/browser/sound-layers.js), [scrub](../tests/browser/scrub-sound.js), [envelopes](../tests/browser/envelope.js), [button states](../tests/browser/button-sounds.js), [compression](../tests/browser/publish-audio.js) | Latency on physical hardware, sample alignment after MP3 compression and repeated seeks |
 | V01–10 | [Controls](../tests/browser/video-controls.js), [cue points](../tests/browser/video-cues.js), [trims](../tests/browser/video-trim.js), [range](../tests/browser/movie-range.js), [stereo WebM](../tests/browser/webm-audio.js) | Legacy component behavior, linked media and script-driven stopping |
 | P01–06 | [Sprite sheets](../tests/browser/sprites.js), [CreateJS](../tests/browser/createjs.js), [GIF](../tests/browser/gif.js), [WAV](../tests/browser/wav-export.js) | Target-specific interactivity, original SWF display lists and WebGL publishing |
+
+## Compare rendered movies
+
+Render the same original project in the reference application and Studio. Match frame range, dimensions, frame rate, audio sample rate, channel layout, background and alpha settings. Prefer lossless video with PCM audio to keep encoding differences out of the comparison. Run the following command from the repository root with FFmpeg and ffprobe installed.
+
+```sh
+node tools/compare-movies.js reference.mov studio.mov
+```
+
+The JSON report compares the first video stream and first audio stream. Pixel checks use decoded eight-bit RGBA frames. Timing checks use presentation timestamps and frame durations from ffprobe. Audio checks compare decoded floating-point PCM and timestamps in blocks of 1,024 samples per channel. Ranges are inclusive and start at 1. The command exits with 0 for a match, 1 for differences and 2 if comparison fails.
+
+Record the application version, export settings, operating system and report with each case. Lossy encoding, channel conversions, fonts, alpha and color management can all cause differences. An exact match establishes agreement for those rendered frames and samples only. Verify layer structure, editing, scripts and interactions separately.
