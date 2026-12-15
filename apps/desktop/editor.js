@@ -588,7 +588,36 @@ function inspect() {
       },
       "number",
     );
-  if (d.field) field("Text", d.text, (t) => (d.text = t));
+  if (d.field) {
+    field("Text", d.text, (t) => (d.text = t));
+    options(
+      "Alignment",
+      d.align ?? "start",
+      { start: "Start", center: "Center", end: "End" },
+      (v) => (d.align = v),
+    );
+    options(
+      "Direction",
+      d.direction ?? "auto",
+      { auto: "Automatic", ltr: "Left to right", rtl: "Right to left" },
+      (v) => (d.direction = v),
+    );
+    field("Tracking", d.spacing ?? 0, (v) => (d.spacing = v), "number");
+    if (d.field === "input") {
+      options(
+        "Entry mode",
+        d.mode ?? "single",
+        { single: "Single line", multiline: "Multiline", password: "Password" },
+        (v) => (d.mode = v),
+      );
+      field(
+        "Max characters",
+        d.maxChars ?? 0,
+        (v) => (d.maxChars = Math.max(0, Math.floor(v))),
+        "number",
+      );
+    }
+  }
   if (d.button) {
     field("Caption", d.button, (t) => (d.button = t || "Button"));
     field("Over", d.over ?? "#ffcc77", (c) => (d.over = c), "color");
@@ -596,6 +625,23 @@ function inspect() {
     field("Hit padding", d.hit ?? 0, (n) => (d.hit = Math.max(0, n)), "number");
   }
   if (d.field || d.button) {
+    options(
+      "Typeface",
+      d.font ?? "system-ui",
+      {
+        "system-ui": "System",
+        serif: "Serif",
+        "sans-serif": "Sans serif",
+        monospace: "Monospace",
+      },
+      (v) => (d.font = v),
+    );
+    options(
+      "Weight",
+      d.weight ?? "600",
+      { 400: "Regular", 600: "Semibold", 700: "Bold" },
+      (v) => (d.weight = v),
+    );
     field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
     field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");
   }

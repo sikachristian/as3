@@ -427,6 +427,7 @@ export class Event {
   static REMOVED = "removed";
   static ADDED_TO_STAGE = "addedToStage";
   static REMOVED_FROM_STAGE = "removedFromStage";
+  static CHANGE = "change";
   static ENTER_FRAME = "enterFrame";
   static EXIT_FRAME = "exitFrame";
   constructor(type, bubbles = false, cancelable = false) {
@@ -1072,12 +1073,46 @@ export async function createPlayer({
         child.mask = clip.getChildByName(child.placement.mask);
     if (def.field) {
       const input = def.field === "input";
-      const element = document.createElement(input ? "input" : "output");
+      const element = document.createElement(
+        input ? (def.mode === "multiline" ? "textarea" : "input") : "output",
+      );
       element.setAttribute("aria-label", def.label ?? p.name);
       element.value = def.text;
+      element.dir = def.direction ?? "auto";
+      if (input) {
+        if (def.mode === "password") element.type = "password";
+        if (def.maxChars) element.maxLength = def.maxChars;
+        element.oninput = () =>
+          clip.dispatchEvent(new Event(Event.CHANGE, true));
+        clip.setSelection = (start, end) =>
+          element.setSelectionRange(start, end);
+        clip.replaceSelectedText = (text) =>
+          element.setRangeText(
+            text,
+            element.selectionStart,
+            element.selectionEnd,
+            "end",
+          );
+        Object.defineProperties(clip, {
+          selectionBeginIndex: { get: () => element.selectionStart },
+          selectionEndIndex: { get: () => element.selectionEnd },
+          caretIndex: {
+            get: () =>
+              element.selectionDirection === "backward"
+                ? element.selectionStart
+                : element.selectionEnd,
+          },
+        });
+      }
+      clip.appendText = (text) => (element.value += text);
+      Object.defineProperty(clip, "length", {
+        get: () => element.value.length,
+      });
       element.style.cssText =
         "position:absolute;display:flex;align-items:center;box-sizing:border-box;white-space:pre-wrap;overflow:hidden;border:0;padding:" +
         (input ? "0 1em" : "0");
+      element.style.resize = "none";
+      element.style.overflowWrap = "anywhere";
       element.style.backgroundColor = def.fill ?? "transparent";
       element.style.color = def.ink ?? "#fff";
       Object.defineProperty(clip, "text", {
@@ -1234,7 +1269,17 @@ export async function createPlayer({
       style.height =
         (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
       style.font =
-        "600 " + (100 * (clip.def.size ?? 18)) / scene.width + "cqw system-ui";
+        (clip.def.weight ?? "600") +
+        " " +
+        (100 * (clip.def.size ?? 18)) / scene.width +
+        "cqw " +
+        (clip.def.font ?? "system-ui");
+      if (clip.def.field) {
+        style.textAlign = clip.def.align ?? "start";
+        style.justifyContent = style.textAlign;
+        style.letterSpacing =
+          (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
+      }
       style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
       style.display = shown ? "flex" : "none";
       if (clip.def.button) {

@@ -456,9 +456,21 @@ export async function editor(origin, map) {
     );
     await draw("output", 400, 40, 220, 50);
     await prop("Text", "Hello");
+    for (const [title, v] of [
+      ["Alignment", "center"],
+      ["Direction", "rtl"],
+      ["Typeface", "monospace"],
+      ["Weight", "700"],
+    ])
+      await page.getByLabel(title, { exact: true }).selectOption(v);
+    await prop("Tracking", 2);
     await prop("Type size", 26);
     await color("Text color", "#212121");
     await draw("input", 400, 120, 220, 48);
+    await prop("Max characters", 5);
+    const mode = page.getByLabel("Entry mode");
+    await mode.selectOption("password");
+    await mode.selectOption("multiline");
     await draw("button", 400, 200, 150, 50);
     await prop("Caption", "");
     await prop("Caption", "Start");
@@ -494,6 +506,10 @@ export async function editor(origin, map) {
     assert.equal(await page.inputValue("#name"), "Motion");
     await click("test");
     const preview = page.frameLocator("iframe");
+    const entry = preview.getByRole("textbox");
+    await entry.fill("S\nky", { timeout: 15000 });
+    await entry.pressSequentially("123");
+    assert.equal(await entry.inputValue(), "S\nky1");
     await preview.getByText("Start").click({ timeout: 15000 });
     await page.getByText("Jump to 2", { exact: true }).waitFor();
     await page.click("#movie [data-close]");

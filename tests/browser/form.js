@@ -45,6 +45,25 @@ export async function form(map) {
     await page.evaluate(async () => {
       const { player } = await import("./app.js");
       player.pause();
+      const field = player.root.firstName;
+      let changes = 0;
+      player.root.addEventListener("change", () => changes++);
+      field.text = "Jon";
+      field.appendText("es");
+      if (field.length !== 5) throw Error("appendText");
+      field.setSelection(1, 4);
+      if (
+        field.selectionBeginIndex !== 1 ||
+        field.selectionEndIndex !== 4 ||
+        field.caretIndex !== 4
+      )
+        throw Error("range");
+      field.button.setSelectionRange(1, 4, "backward");
+      if (field.caretIndex !== 1) throw Error("backward caret");
+      field.replaceSelectedText("a");
+      if (field.text !== "Jas" || changes) throw Error("replace");
+      field.button.dispatchEvent(new InputEvent("input"));
+      if (changes !== 1) throw Error("change");
       document
         .querySelector("canvas")
         .dispatchEvent(

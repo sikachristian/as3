@@ -1,5 +1,6 @@
 package flash.events {
     public class Event {
+        public static const CHANGE:String="change";
         public static const ADDED:String="added";
         public static const REMOVED:String="removed";
         public static const ADDED_TO_STAGE:String="addedToStage";

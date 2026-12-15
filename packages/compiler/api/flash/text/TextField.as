@@ -1,7 +1,13 @@
 package flash.text {
-    public class TextField {
+    import flash.display.DisplayObject;
+    public class TextField extends DisplayObject {
         public var text:String;
-        public var x:Number;
-        public var y:Number;
+        public function get length():int {throw "native";}
+        public function get caretIndex():int {throw "native";}
+        public function get selectionBeginIndex():int {throw "native";}
+        public function get selectionEndIndex():int {throw "native";}
+        public function appendText(value:String):void {throw "native";}
+        public function setSelection(beginIndex:int, endIndex:int):void {throw "native";}
+        public function replaceSelectedText(value:String):void {throw "native";}
     }
 }
