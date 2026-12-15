@@ -21,6 +21,9 @@ const paths = {
   "mouse-pointer-2":
     '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />',
   pen: '<path d="M3 3 17 7 20 14 14 20 7 17Z M3 3 10 10 M14 20 20 14"/><circle cx="11.5" cy="11.5" r="2"/>',
+  inkBottle: '<path d="M8 3h8v4H8zM9 7v3l-4 3v7h14v-7l-4-3V7M5 15h14"/>',
+  bucket: '<path d="m3 12 9-9 8 8-9 9a2 2 0 0 1-3 0L3 15a2 2 0 0 1 0-3ZM3 13h15M5 3l8 8M20 16c-5 6 5 6 0 0Z"/>',
+  eyedropper: '<path d="M14 7 18 3a2.2 2.2 0 0 1 3 3l-4 4M12 5l7 7M13 8 4 17l-1 4 4-1 9-9"/>',
   eraser: '<path d="m4 13 10-10 7 7-11 11H8l-5-5a2 2 0 0 1 1-3ZM8 9l7 7M10 21h11"/>',
   brush: '<path d="M7 14 17 3a3 3 0 0 1 4 4L10 17M7 14c-5-1-2 5-6 6 5 3 11 1 9-3ZM13 8l3 3"/>',
   pencil:
@@ -121,6 +124,9 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
     select: "mouse-pointer-2",
     pen: "pen",
     pencil: "pencil",
+    inkBottle: "inkBottle",
+    bucket: "bucket",
+    eyedropper: "eyedropper",
     eraser: "eraser",
     brush: "brush",
     line: "slash",
@@ -139,6 +145,9 @@ function stageTooltips() {
   const descriptions = {
     select: "Click an object to select it. Drag to move it.",
     pen: "Click to add a corner or drag for a curve. Click the first point to close or press Enter to finish.",
+    inkBottle: "Click a line or shape to apply a stroke color, width and style.",
+    bucket: "Click to fill a shape. Set a gap size to fill nearly closed paths.",
+    eyedropper: "Sample a stroke or fill, then click another object to apply its style.",
     eraser: "Erase fills or strokes, or use Faucet to clear one region. Restore erased areas in Properties.",
     brush: "Paint with a round or angled brush. Set tip size, pressure and paint mode in Properties.",
     pencil: "Draw freehand with Ink, Smooth or Straighten in Properties. Shift locks the stroke horizontally or vertically.",
@@ -278,6 +287,8 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
 );
 const groups = [
   ["Pen", /^(Edit anchors|Finish Pen|Continue path|Close Pen path|Reopen path|Convert to corner|Convert to smooth|Split handles|Add anchor|Delete anchor|Fill path|Remove path fill)$/],
+  ["Paint Bucket", /^(Bucket |Gap size|Lock sampled fill)/],
+  ["Ink Bottle", /^Ink Bottle /],
   ["Eraser", /^(Eraser |Restore erased areas)/],
   ["Brush", /^(Brush |Paint mode|Tip shape|Tip angle|Tip thickness|Pen pressure|Pen tilt|Save brush|Remove brush|Rename brush)/],
   ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],

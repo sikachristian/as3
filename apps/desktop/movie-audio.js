@@ -1,4 +1,4 @@
-import { connectCue } from "./player.js";
+import { connectCue, cueTracks, publishedCues } from "./player.js";
 
 const rate = 44100;
 
@@ -8,31 +8,42 @@ const rate = 44100;
 function scheduledCues(scene, ticks, exporting) {
   const events = [];
   const stack = new Set();
+  let sequence = 0;
   function visit(id, start, sync) {
     if (stack.has(id)) throw Error("Recursive audio timeline");
     stack.add(id);
     const def = scene.symbols[id];
     if (!sync && def.cues) {
-      const keys = Object.keys(def.cues)
-        .map(Number)
-        .filter((n) => !exporting || !def.cues[n].guide);
-      const moving = def.frames > 1 && !def.stateButton;
-      for (const [i, key] of keys.entries()) {
-        const cue = def.cues[key];
-        const stream = cue.mode === "stream";
-        if (!moving && (stream || key !== start)) continue;
-        const span = (keys[i + 1] ?? def.frames + 1) - key;
-        for (
-          let tick = key - start;
-          tick < ticks;
-          tick += moving ? def.frames : ticks
-        ) {
-          // An instance may start inside a stream. Keep the original start
-          // time so its loop offset and envelope continue in phase.
-          if (tick < 0 && (!stream || tick + span <= 0)) continue;
-          if (events.length >= 50000)
-            throw Error("Too many timeline sound cues");
-          events.push({ tick, cue, stream, span });
+      const order = sequence++;
+      const frames = exporting ? publishedCues(def) : def.cues;
+      for (const cues of cueTracks(frames).values()) {
+        const keys = Object.keys(cues).map(Number);
+        const moving = def.frames > 1 && !def.stateButton;
+        for (const [i, key] of keys.entries()) {
+          const cue = cues[key];
+          const stream = cue.mode === "stream";
+          if (!moving && (stream || key !== start)) continue;
+          const index = [].concat(frames[key]).indexOf(cue);
+          const span = (keys[i + 1] ?? def.frames + 1) - key;
+          for (
+            let tick = key - start;
+            tick < ticks;
+            tick += moving ? def.frames : ticks
+          ) {
+            // An instance may start inside a stream. Keep the original start
+            // time so its loop offset and envelope continue in phase.
+            if (tick < 0 && (!stream || tick + span <= 0)) continue;
+            if (events.length >= 50000)
+              throw Error("Too many timeline sound cues");
+            events.push({
+              tick,
+              cue,
+              stream,
+              span,
+              order,
+              index,
+            });
+          }
         }
       }
     }
@@ -46,15 +57,13 @@ function scheduledCues(scene, ticks, exporting) {
   visit(scene.root, 1, false);
   // Initial frame entry runs children first. Later ticks run in display-list
   // order. Stream playback is scheduled after the frame's ordinary cues.
-  const initial = events.filter((e) => e.tick === 0 && !e.stream).reverse();
-  const rest = events.filter((e) => e.tick !== 0 || e.stream);
-  return initial
-    .concat(rest)
-    .sort(
-      (a, b) =>
-        Math.max(0, a.tick) - Math.max(0, b.tick) ||
-        Number(a.stream) - Number(b.stream),
-    );
+  return events.sort(
+    (a, b) =>
+      Math.max(0, a.tick) - Math.max(0, b.tick) ||
+      Number(a.stream) - Number(b.stream) ||
+      (a.tick === 0 && !a.stream ? b.order - a.order : a.order - b.order) ||
+      a.index - b.index,
+  );
 }
 
 // Apply Start/Stop across the shared sound library in chronological order.
@@ -80,7 +89,10 @@ function voices(scene, ticks, exporting) {
       continue;
     }
     if (cue.mode === "start" && matching.length) continue;
-    const [begin, finish] = cue.segment ?? [0, (cue.end - cue.start) * cue.plays];
+    const [begin, finish] = cue.segment ?? [
+      0,
+      (cue.end - cue.start) * cue.plays,
+    ];
     event.until = cue.loop ? ticks / scene.fps : event.start + (finish - begin);
     if (stream) event.until = Math.min(event.until, (tick + span) / scene.fps);
     active.push(event);

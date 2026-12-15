@@ -1012,31 +1012,40 @@ export function contour(kind) {
     return [(x / r + 1) / 2, (y / r + 1) / 2];
   });
 }
-function shapePath(clip) {
-  const path = new Path2D();
-  for (const [x, y] of clip._shape.points)
-    path.lineTo(x * clip.def.w, y * clip.def.h);
-  path.closePath();
-  return path;
+// A centered cutout uses the opposite winding, including in clip masks and
+// Stage hit testing. The original contour indices stay stable for hints.
+export function shapePolygons(shape, d) {
+  const outer = shape.points.map(([x, y]) => [x * d.w, y * d.h]);
+  if (!shape.hole) return [outer];
+  const inner = shape.points.map(([x, y]) => [
+    (0.5 + (x - 0.5) * shape.hole) * d.w,
+    (0.5 + (y - 0.5) * shape.hole) * d.h,
+  ]);
+  return [outer, inner.reverse()];
 }
-function gradient(ctx, d, start) {
+function shapePath(clip) {
+  return paintPath(shapePolygons(clip._shape, clip.def));
+}
+// A sampled axis is stored in local coordinates so the fill travels with its shape.
+export function gradientAxis(d) {
+  if (d.gradientAxis) return d.gradientAxis;
   const x = d.w / 2,
     y = d.h / 2;
-  let fill;
-  if (d.gradient === "radial")
-    fill = ctx.createRadialGradient(x, y, 0, x, y, Math.max(x, y));
-  else {
-    const angle = ((d.angle ?? 0) * Math.PI) / 180;
-    const dx = Math.cos(angle),
-      dy = Math.sin(angle),
-      extent = Math.abs(dx) * x + Math.abs(dy) * y;
-    fill = ctx.createLinearGradient(
-      x - dx * extent,
-      y - dy * extent,
-      x + dx * extent,
-      y + dy * extent,
-    );
-  }
+  if (d.gradient === "radial") return [[x, y], [x + Math.max(x, y), y]];
+  const angle = ((d.angle ?? 0) * Math.PI) / 180;
+  const dx = Math.cos(angle),
+    dy = Math.sin(angle),
+    extent = Math.abs(dx) * x + Math.abs(dy) * y;
+  return [
+    [x - dx * extent, y - dy * extent],
+    [x + dx * extent, y + dy * extent],
+  ];
+}
+function gradient(ctx, d, start) {
+  const [[x, y], [u, v]] = gradientAxis(d);
+  const fill = d.gradient === "radial"
+    ? ctx.createRadialGradient(x, y, 0, x, y, Math.hypot(u - x, v - y))
+    : ctx.createLinearGradient(x, y, u, v);
   fill.addColorStop(0, start);
   fill.addColorStop(1, d.endColor ?? "#ffffff");
   return fill;
@@ -1086,7 +1095,16 @@ export function probeArtwork(ctx, def, placement, part) {
   artwork(ctx, { def, placement }, part);
 }
 function artwork(ctx, clip, part = "normal") {
-  const d = clip.def;
+  const style = clip._shape?.style;
+  const d = style ? {
+    ...clip.def,
+    gradientAxis: undefined,
+    gradient: style.gradient,
+    endColor: style.endColor,
+    angle: style.angle,
+    outline: style.outline,
+    lineColor: style.lineColor,
+  } : clip.def;
   if (d.brushClip) {
     ctx.save();
     ctx.clip(brushBoundary(d.brushClip));
@@ -2795,9 +2813,7 @@ function guidePose(v, p, frames, f) {
 // A hint pairs two contour samples. Interpolate the correspondence between
 // successive pairs, wrapping at the contour seam. Ignore incomplete pairs.
 function matchedContour(points, hints) {
-  const anchors = hints
-    .filter(([a, b]) => a !== null && b !== null)
-    .sort(([a], [b]) => a - b);
+  const anchors = hints.sort(([a], [b]) => a - b);
   if (!anchors.length) return points;
   const n = points.length;
   return points.map((_, i) => {
@@ -2809,6 +2825,80 @@ function matchedContour(points, hints) {
     const j = Math.floor(at);
     return points[j].map((v, k) => v + (points[(j + 1) % n][k] - v) * (at - j));
   });
+}
+// Match winding while retaining the first sample as the seam. Explicit
+// hints take priority over automatic corner alignment.
+function shapeDestination(from, end) {
+  const start = from.shape.points;
+  const area = (points) =>
+    points.reduce((sum, [x, y], i) => {
+      const [a, b] = points[(i + 1) % points.length];
+      return sum + x * b - y * a;
+    }, 0);
+  let points = end.points;
+  let hints = (from.hints ?? []).filter(([a, b]) => a !== null && b !== null);
+  if (area(start) * area(points) < 0) {
+    points = [points[0], ...points.slice(1).reverse()];
+    hints = hints.map(([a, b]) => [a, (points.length - b) % points.length]);
+  }
+  if (from.shapeBlend === "angular" && !hints.length) {
+    // A direction change over 15 degrees is a corner. Only pair equal
+    // corner counts, preserving cyclic order on asymmetric polygons.
+    const corners = (points) =>
+      points.flatMap(([x, y], i) => {
+        const [a, b] = points.at(i - 1),
+          [c, d] = points[(i + 1) % points.length];
+        const dot = (x - a) * (c - x) + (y - b) * (d - y);
+        return dot <
+          Math.cos(Math.PI / 12) *
+            Math.hypot(x - a, y - b) *
+            Math.hypot(c - x, d - y)
+          ? [i]
+          : [];
+      });
+    const left = corners(start),
+      right = corners(points);
+    if (left.length === right.length) hints = left.map((n, i) => [n, right[i]]);
+  }
+  return matchedContour(points, hints);
+}
+function tweenShape(from, end, u) {
+  const start = from.shape,
+    destination = shapeDestination(from, end);
+  const mix = (x, y) => x + (y - x) * u;
+  const color = (a, b) =>
+    "#" +
+    [1, 3, 5]
+      .map((i) =>
+        Math.round(
+          mix(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16)),
+        )
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+  const shape = {
+    kind: "custom",
+    points: start.points.map((pt, i) =>
+      pt.map((x, j) => mix(x, destination[i][j])),
+    ),
+    fill: color(start.fill, end.fill),
+  };
+  if (start.hole || end.hole) shape.hole = mix(start.hole ?? 0, end.hole ?? 0);
+  const a = start.style,
+    b = end.style;
+  if (a && b)
+    shape.style = {
+      gradient: (u < 0.5 ? a.gradient : b.gradient) || a.gradient || b.gradient,
+      endColor: color(
+        a.gradient ? a.endColor : start.fill,
+        b.gradient ? b.endColor : end.fill,
+      ),
+      angle: mix(a.angle, b.angle),
+      outline: Math.max(0, mix(a.outline, b.outline)),
+      lineColor: color(a.lineColor, b.lineColor),
+    };
+  return shape;
 }
 export function pose(p, f) {
   const { track, show, keys } = p;
@@ -2845,7 +2935,10 @@ export function pose(p, f) {
         delete value.channels;
         delete value.split;
       }
-      if (from.shape) value.shape = { ...from.shape };
+      if (from.shape) {
+        value.shape = { ...from.shape };
+        if (from.shape.style) value.shape.style = { ...from.shape.style };
+      }
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
         const u = easeAt(from.ease, t);
@@ -2870,30 +2963,8 @@ export function pose(p, f) {
             value[k] += 4 * progress * (1 - progress) * (bend ?? 0);
           }
         }
-        if (from.shape && keys[b].shape && f !== a) {
-          const start = from.shape,
-            end = keys[b].shape;
-          const destination = from.hints
-            ? matchedContour(end.points, from.hints)
-            : end.points;
-          const mix = (x, y) => x + (y - x) * u;
-          const byte = (s, i) => parseInt(s.fill.slice(i, i + 2), 16);
-          value.shape = {
-            kind: "custom",
-            points: start.points.map((point, i) =>
-              point.map((x, j) => mix(x, destination[i][j])),
-            ),
-            fill:
-              "#" +
-              [1, 3, 5]
-                .map((i) =>
-                  Math.round(mix(byte(start, i), byte(end, i)))
-                    .toString(16)
-                    .padStart(2, "0"),
-                )
-                .join(""),
-          };
-        }
+        if (from.shape && keys[b].shape && f !== a)
+          value.shape = tweenShape(from, keys[b].shape, u);
       }
     }
     if (p.motionPath) guidePose(value, p, frames, f);
@@ -3247,6 +3318,36 @@ export function decodeBitmap(encoded) {
     new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]),
   );
 }
+// Legacy timelines store a number or object directly at each frame.
+// Only simultaneous cues need an array. A stream ends at the next key on
+// its own layer, independent of keys on other layers of the same clip.
+export function cueTracks(cues) {
+  const tracks = new Map();
+  for (const [frame, value] of Object.entries(cues))
+    for (const cue of [].concat(value)) {
+      const layer = cue.layer ?? "";
+      if (!tracks.has(layer)) tracks.set(layer, {});
+      tracks.get(layer)[frame] = cue;
+    }
+  return tracks;
+}
+
+export function publishedCues(def, omitted) {
+  const guides = new Set(
+    (def.children ?? []).filter((p) => p.guide && p.name).map((p) => p.name),
+  );
+  const output = {};
+  for (const [frame, value] of Object.entries(def.cues)) {
+    const keep = [].concat(value).filter((cue) => {
+      if (!cue.guide && !guides.has(cue.layer)) return true;
+      omitted?.add(cue.id);
+      return false;
+    });
+    if (keep.length) output[frame] = keep.length === 1 ? keep[0] : keep;
+  }
+  return output;
+}
+
 // Each envelope spans one trimmed play. Seeking into a stream starts at
 // the interpolated gain on that segment, including after a loop boundary.
 export function connectCue(source, output, cue, when, offset) {
@@ -3576,7 +3677,7 @@ export async function createPlayer({
     const { clip, times, voice } = track;
     const frame = clip._frame;
     const from = times.findLast((n) => n <= frame);
-    const cue = clip.def.cues[from];
+    const cue = track.cues[from];
     const playing =
       clip.isPlaying && clip.root === root && cue?.mode === "stream";
     const offset = (frame - from) / scene.fps;
@@ -3691,11 +3792,15 @@ export async function createPlayer({
       scaleY: p.scaleY ?? 1,
       rotation: p.rotation ?? 0,
     });
-    let stream;
-    if (Object.values(def.cues ?? {}).some((cue) => cue.mode === "stream")) {
-      stream = { clip, times: Object.keys(def.cues).map(Number) };
-      streaming.push(stream);
-    }
+    const streams = [];
+    const audible = def.cues && publishedCues(def);
+    if (!p.sync && audible)
+      for (const cues of cueTracks(audible).values()) {
+        if (!Object.values(cues).some((cue) => cue.mode === "stream")) continue;
+        const track = { clip, cues, times: Object.keys(cues).map(Number) };
+        streams.push(track);
+        streaming.push(track);
+      }
     if (autoplay && !p.sync && def.video && p.player) {
       clip.playing = p.player.start !== "paused";
       if (p.player.skin !== "hidden") mountVideoBar(clip, p.player);
@@ -3709,7 +3814,7 @@ export async function createPlayer({
       if (depth >= 64) throw Error("Recursive frame jump");
       // Even a one-frame explicit seek must reposition audio. Only natural
       // playback advances can use the drift tolerance in syncStream.
-      if (seek && stream) stream.from = null;
+      if (seek) for (const track of streams) track.from = null;
       clip._frame = frame;
       if (clip._video) {
         clip.bitmap = clip._video[frame - 1];
@@ -3730,14 +3835,9 @@ export async function createPlayer({
         }
       }
       applyFrame(clip);
-      if (
-        !p.sync &&
-        sound &&
-        running &&
-        def.cues?.[frame] &&
-        def.cues[frame].mode !== "stream"
-      )
-        playCue(def.cues[frame]);
+      if (!p.sync && sound && running && audible?.[frame])
+        for (const cue of [].concat(audible[frame]))
+          if (cue.mode !== "stream") playCue(cue);
       if (!p.sync && def.scripts?.[frame]) {
         depth++;
         try {

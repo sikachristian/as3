@@ -1,0 +1,346 @@
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { reveal } from "./inspector.js";
+
+export async function checkPaintTools(page, upload, click, download) {
+  const project = {
+    name: "Paint",
+    main: "package {import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){}}}",
+    actions: {},
+    scene: {
+      version: 1,
+      width: 400,
+      height: 320,
+      fps: 24,
+      root: "app",
+      symbols: {
+        app: {
+          frames: 2,
+          art: [["rect", 0, 0, 400, 320, "#ffffff"]],
+          children: [],
+        },
+      },
+    },
+  };
+  const originalPaint = await page.locator("#paint").inputValue();
+  const save = async () =>
+    JSON.parse(await readFile(await (await download("save")).path(), "utf8"));
+  const set = async (name, n) => {
+    const el = await reveal(
+      page,
+      page.locator("#properties").getByLabel(name, { exact: true }),
+    );
+    await el.fill(String(n));
+    if (typeof n === "number") await el.press("Tab");
+    else await el.dispatchEvent("change");
+  };
+  const go = async (x, y) => {
+    const b = await page.locator("#surface").boundingBox();
+    await page.mouse.move(
+      b.x + (b.width * x) / 400,
+      b.y + (b.height * y) / 320,
+    );
+  };
+  const sample = async (points) =>
+    page
+      .locator("#art canvas")
+      .last()
+      .evaluate((el, pts) => {
+        const ctx = el.getContext("2d");
+        return pts.map(([x, y]) =>
+          Array.from(
+            ctx.getImageData((x * el.width) / 400, (y * el.height) / 320, 1, 1)
+              .data,
+          ).slice(0, 3),
+        );
+      }, points);
+  const pick = async (name, key) =>
+    (
+      await reveal(
+        page,
+        page.locator("#properties").getByLabel(name, { exact: true }),
+      )
+    ).selectOption(key);
+  const { symbols } = project.scene;
+  const add = (id, x, y, d) => {
+    if (d) symbols[id] = { frames: 1, ...d };
+    symbols.app.children.push({ symbol: id, name: d ? id : id + "Copy", x, y });
+  };
+  const rect = {
+    kind: "rect",
+    w: 64,
+    h: 64,
+    fill: "#ff0000",
+    art: [["rect", 0, 0, 64, 64, "#ff0000"]],
+  };
+  add("source", 16, 16, { ...rect, outline: 6, lineColor: "#0000ff" });
+  add("target", 104, 16, {
+    ...rect,
+    fill: "#00ff00",
+    art: [["rect", 0, 0, 64, 64, "#00ff00"]],
+  });
+  add("target", 192, 16);
+  add("road", 300, 16, {
+    kind: "line",
+    w: 1,
+    h: 72,
+    stroke: 4,
+    fill: "#ff0000",
+    points: [
+      [0, 0],
+      [0, 1],
+    ],
+    art: [
+      [
+        "stroke",
+        0,
+        0,
+        [
+          [0, 0],
+          [0, 72],
+        ],
+        4,
+        "#ff0000",
+      ],
+    ],
+  });
+  const bitmap = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 16;
+    const g = c.getContext("2d");
+    g.fillStyle = "#00ff00";
+    g.fillRect(0, 0, 16, 16);
+    g.fillStyle = "#0000ff";
+    g.fillRect(0, 0, 8, 16);
+    return c.toDataURL().split(",")[1];
+  });
+  symbols.tile = { kind: "bitmap", frames: 1, w: 16, h: 16, bitmap };
+  add("pattern", 16, 116, {
+    ...rect,
+    bitmapFill: {
+      source: "tile",
+      w: 16,
+      h: 16,
+      rotation: 0,
+      skew: 0,
+      x: 0,
+      y: 0,
+      locked: false,
+    },
+  });
+  add("shade", 116, 116, { ...rect, gradient: "linear", endColor: "#0000ff" });
+  add("fallback", 308, 116, { ...rect, gradient: "linear", outline: 6 });
+  add("flat", 346, 116, rect);
+  symbols.app.children.at(-1).scaleX = 0;
+  add("locked", 344, 16, rect);
+  symbols.app.children.at(-1).locked = true;
+  const tap = async (x, y) => {
+    await go(x, y);
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  const tool = async (id) => page.click('[data-tool="' + id + '"]');
+  const key = async (k) => {
+    await tool("select");
+    await page.keyboard.press(k);
+  };
+  const def = async (name) => {
+    const {
+      scene: { symbols },
+    } = await save();
+    return symbols[symbols.app.children.find((p) => p.name === name).symbol];
+  };
+  const red = [255, 0, 0],
+    blue = [0, 0, 255],
+    green = [0, 255, 0],
+    white = [255, 255, 255];
+  await upload(project);
+  await tool("select");
+  await page.keyboard.press("Control+k");
+  assert.equal(await page.locator('[data-tool="bucket"].active').count(), 0);
+  await tap(330,132);
+  await key("i");
+  await tap(308, 132);
+  assert.equal(await page.locator("#paint").inputValue(), "#000000");
+  await tool("eyedropper");
+  await tap(330, 132);
+  assert.equal(
+    await page.getByLabel("Bucket end color", { exact: true }).inputValue(),
+    "#ffffff",
+  );
+  await key("i");
+  await tap(16, 48);
+  assert.equal(await page.locator('[data-tool="inkBottle"].active').count(), 1);
+  await tap(136, 48);
+  assert.deepEqual(
+    await sample([
+      [104, 48],
+      [120, 48],
+      [192, 48],
+    ]),
+    [blue, green, green],
+  );
+  assert.equal((await def("target")).outline, 6);
+  await click("undo");
+  assert.equal((await def("target")).outline, undefined);
+  await click("redo");
+  await key("s");
+  await set("Ink Bottle color", "#00ff00");
+  await set("Ink Bottle width", 8);
+  await pick("Ink Bottle style", "dash");
+  await tap(300, 20);
+  const line = await def("road");
+  assert.equal(line.stroke, 8);
+  assert.equal(line.pattern, "dash");
+  assert.equal(line.fill, "#00ff00");
+  await tool("eyedropper");
+  await tap(300, 20);
+  await tap(214, 42);
+  const outlined = await def("targetCopy");
+  assert.equal(outlined.outline, 8);
+  assert.equal(outlined.pattern, "dash");
+  await tool("eyedropper");
+  await tap(48, 48);
+  assert.equal(await page.locator('[data-tool="bucket"].active').count(), 1);
+  await tap(136, 48);
+  assert.deepEqual(
+    await sample([
+      [104, 48],
+      [136, 48],
+    ]),
+    [blue, red],
+  );
+  await tool("eyedropper");
+  await tap(128, 128);
+  await tap(136, 48);
+  const applied = await def("target");
+  assert.equal(applied.gradient, "linear");
+  assert.deepEqual(applied.gradientAxis, [
+    [12, 132],
+    [76, 132],
+  ]);
+  assert.deepEqual(
+    ...(await sample([
+      [132, 48],
+      [132, 128],
+    ])),
+  );
+  await tool("select");
+  await tap(136, 48);
+  await set("Angle", 45);
+  assert.equal((await def("target")).gradientAxis, undefined);
+  await pick("Paint style", "");
+  await tool("bucket");
+  await pick("Lock sampled fill", "off");
+  await tap(214, 42);
+  assert.equal((await def("targetCopy")).gradientAxis, undefined);
+  await pick("Lock sampled fill", "on");
+  await set("Bucket angle", 90);
+  await set("Bucket end color", "#ff00ff");
+  await tap(214, 42);
+  assert.equal((await def("targetCopy")).angle, 90);
+  await pick("Bucket style", "radial");
+  await tap(214, 42);
+  assert.equal((await def("targetCopy")).gradient, "radial");
+  await tool("eyedropper");
+  await tap(32, 130);
+  await tap(136, 48);
+  assert.deepEqual(
+    await sample([
+      [116, 48],
+      [124, 48],
+    ]),
+    [blue, green],
+  );
+  await tool("eyedropper");
+  await tap(136, 48);
+  await tap(214, 42);
+  assert.equal((await def("targetCopy")).bitmapFill.locked, true);
+  await upload(await save());
+  assert.deepEqual(
+    await sample([
+      [116, 48],
+      [124, 48],
+    ]),
+    [blue, green],
+  );
+  await key("k");
+  await tap(220, 260);
+  assert.match(await page.locator("#note").textContent(), /editable fill/);
+  for (const [i, gap] of [1, 3, 6, 12].entries()) {
+    const points = [
+      [0, 0],
+      [60, 0],
+      [60, 60],
+      [0, 60],
+      [0, gap],
+    ];
+    const shape = "M" + points.join("L");
+    const anchors = points.map((at) => ({
+      at,
+      left: at,
+      right: at,
+      smooth: false,
+    }));
+    add("gap" + i, 16 + i * 90, 220, {
+      kind: "path",
+      w: 60,
+      h: 60,
+      fill: "#000000",
+      openPath: true,
+      outline: 2,
+      anchors,
+      penClosed: false,
+      art: [["vector", 0, 0, 60, 60, "#000000", shape]],
+    });
+  }
+  const pts = [
+    [0, 0],
+    [72, 0],
+    [72, 64],
+    [0, 64],
+    [0, 0],
+  ];
+  add("pencil", 214, 116, {
+    kind: "pencil",
+    pencilMode: "ink",
+    w: 72,
+    h: 64,
+    stroke: 4,
+    fill: "#000000",
+    points: pts.map(([x, y]) => [x / 72, y / 64]),
+    art: [["stroke", 0, 0, pts, 4, "#000000", 0, null, null, null, true]],
+  });
+  await upload(project);
+  await key("k");
+  await set("Bucket color", "#0000ff");
+  await tap(230, 144);
+  assert.deepEqual(
+    await sample([
+      [240, 144],
+      [214, 144],
+    ]),
+    [blue, [0, 0, 0]],
+  );
+  for (const [i, gap] of ["0", "2", "4", "8"].entries()) {
+    await pick("Gap size", gap);
+    await tap(42 + i * 90, 244);
+    assert.match(await page.locator("#note").textContent(), /Opening exceeds/);
+    if (i > 0) await tap(42 + (i - 1) * 90, 244);
+  }
+  await upload(await save());
+  assert.deepEqual(
+    await sample([
+      [42, 244],
+      [132, 244],
+      [222, 244],
+      [312, 244],
+    ]),
+    [blue, blue, blue, white],
+  );
+  await page
+    .locator("#paint")
+    .evaluate((el, c) => (el.value = c), originalPaint);
+  await click("projects");
+}

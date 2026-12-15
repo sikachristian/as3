@@ -3,14 +3,18 @@ import { movieAudio, mixTimeline } from "./movie-audio.js";
 import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   paintPath,
+  shapePolygons,
   brushBoundary,
   probeArtwork,
+  gradientAxis,
   easeAt,
   graphicFrame,
   extendingWidth,
   solveBones,
   contour,
   connectCue,
+  cueTracks,
+  publishedCues,
   sceneList,
   createPlayer,
   pose,
@@ -79,7 +83,7 @@ function history(from, to) {
 }
 $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
-const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush", eraser: "Eraser" };
+const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush", eraser: "Eraser", inkBottle: "Ink Bottle", bucket: "Paint Bucket" };
 function choose(t) {
   $("brushGhost").setAttribute("hidden", "");
   const hadPanel = toolPanels[tool] || pen;
@@ -451,9 +455,7 @@ function canvasScene(exporting = false, preview = false) {
     : clone(source);
   for (const data of Object.values(copy.symbols)) {
     delete data.scripts;
-    if (exporting && data.cues)
-      for (const [time, cue] of Object.entries(data.cues))
-        if (cue.guide) delete data.cues[time];
+    if (exporting && data.cues) data.cues = publishedCues(data);
     if (data.videoSource && !data.video.length)
       data.art = [["rect", 0, 0, data.w, data.h, "#983f46"]];
     if (data.children)
@@ -1254,6 +1256,115 @@ function shapeSegments(p) {
         ? previous
         : null,
   };
+}
+// Sample a single closed vector in its own local coordinates. Reject
+// groups and compound paths rather than drawing across disconnected fills.
+function keySilhouette(d) {
+  if (["rect", "ellipse", "circle"].includes(d.kind)) {
+    const kind = d.kind === "circle" ? "ellipse" : d.kind;
+    return { kind, points: contour(kind), hole: (d.oval?.inner ?? 0) / 100 };
+  }
+  if (!["polystar", "path"].includes(d.kind) || d.openPath) return;
+  const source = d.art[0][6];
+  if (!/z\s*$/i.test(source) || /[mM]/.test(source.slice(1))) return;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("d", source);
+  const length = svg.getTotalLength();
+  const points = Array.from({ length: 96 }, (_, i) => {
+    const { x, y } = svg.getPointAtLength((length * i) / 96);
+    return [x / d.w, y / d.h];
+  });
+  return { kind: "custom", points, hole: 0 };
+}
+function keyPaint(d) {
+  return {
+    gradient: d.gradient ?? "",
+    angle: d.angle ?? 0,
+    endColor: d.endColor ?? "#ffffff",
+    outline: d.outline ?? 0,
+    lineColor: d.lineColor ?? "#000000",
+  };
+}
+function shapeControls(box, p, d, shape) {
+  const { incoming, outgoing } = shapeSegments(p);
+  const key = p.keys[frame];
+  if (outgoing)
+    options(
+      "Contour blend",
+      key.shapeBlend ?? "distributive",
+      {
+        distributive: "Distributive",
+        angular: "Angular",
+      },
+      (mode) => (key.shapeBlend = mode),
+    );
+  options(
+    "Contour source",
+    "",
+    {
+      "": "Choose artwork",
+      ...Object.fromEntries(items.map((item, i) => [i, item.name])),
+    },
+    (id) => {
+      const source = id && keySilhouette(symbol(items[id]));
+      if (!source)
+        return note("Break apart groups and choose one closed vector shape.");
+      Object.assign(shape, source);
+    },
+  );
+  button(box, "Reverse contour winding", () => {
+    checkpoint();
+    shape.points = [shape.points[0], ...shape.points.slice(1).reverse()];
+    for (const [owner, side] of [
+      [incoming, 1],
+      [key, 0],
+    ]) {
+      for (const pair of owner?.hints ?? []) {
+        if (pair[side] !== null)
+          pair[side] = (shape.points.length - pair[side]) % shape.points.length;
+      }
+    }
+    refresh();
+  }).className = "wide";
+  field(
+    "Contour hole %",
+    (shape.hole ?? 0) * 100,
+    (v) => (shape.hole = Math.max(0, Math.min(0.99, v / 100))),
+    "number",
+  );
+  if (!shape.style) {
+    button(box, "Key fill and stroke", () => {
+      checkpoint();
+      for (const k of Object.values(p.keys))
+        if (k.shape) k.shape.style ??= keyPaint(d);
+      refresh();
+    }).className = "wide";
+    return;
+  }
+  const style = shape.style;
+  options(
+    "Key fill type",
+    style.gradient,
+    { "": "Solid", linear: "Linear gradient", radial: "Radial gradient" },
+    (v) => (style.gradient = v),
+  );
+  if (style.gradient) {
+    field("Key fill end", style.endColor, (c) => (style.endColor = c), "color");
+    if (style.gradient === "linear")
+      field("Key fill angle", style.angle, (n) => (style.angle = n), "number");
+  }
+  field(
+    "Contour stroke",
+    style.outline,
+    (n) => (style.outline = Math.max(0, n)),
+    "number",
+  );
+  field(
+    "Contour stroke color",
+    style.lineColor,
+    (c) => (style.lineColor = c),
+    "color",
+  );
 }
 function shapeHintControls(box, p) {
   const { incoming, outgoing } = shapeSegments(p);
@@ -4121,7 +4232,7 @@ function showInspector() {
 function editInspector(change, value) {
   if (toolPanels[tool]) {
     change(value);
-    if (tool === "pencil" || tool === "brush" || tool === "eraser") autosave();
+    if (tool === "pencil" || tool === "brush" || tool === "eraser" || tool === "bucket" || tool === "inkBottle") autosave();
     showInspector();
     return;
   }
@@ -4236,6 +4347,7 @@ function videoMarkers(p, def) {
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
+  if (tool === "inkBottle" || tool === "bucket") return paintControls();
   if (tool === "eraser") return eraserControls();
   if (tool === "brush") return brushControls(box);
   if (tool === "pencil") {
@@ -4845,6 +4957,8 @@ function inspect() {
       for (const key of boneReferences)
         if (layer.ik?.[key] === p.name) layer.ik[key] = n;
     }
+    for (const cue of Object.values(root.cues ?? {}).flat())
+      if (cue.layer === p.name) cue.layer = n;
     delete p.layerName;
     p.name = n;
   });
@@ -5070,15 +5184,16 @@ function inspect() {
     field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
     field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");
   }
-  if (["rect", "ellipse", "circle"].includes(d.kind)) {
+  if (["rect", "ellipse", "circle", "path", "polystar"].includes(d.kind)) {
     button(box, "Shape key", () => {
+      const silhouette = keySilhouette(d);
+      if (!silhouette) return note("Choose one closed vector shape.");
       checkpoint();
       p.keys ??= { 1: pose(p, 1) };
-      const kind = d.kind === "circle" ? "ellipse" : d.kind;
       p.keys[frame] = {
         ...v,
         visible: true,
-        shape: v.shape ?? { kind, points: contour(kind), fill: d.fill },
+        shape: v.shape ?? { ...silhouette, fill: d.fill },
       };
       refresh();
     }).className = "wide";
@@ -5103,6 +5218,7 @@ function inspect() {
         shape.kind = kind;
         shape.points = contour(kind);
       });
+      shapeControls(box, p, d, shape);
       shapeHintControls(box, p);
       field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
     }
@@ -5119,6 +5235,7 @@ function inspect() {
       },
       (kind) => {
         delete d.bitmapFill;
+        delete d.gradientAxis;
         d.gradient = kind;
       },
     );
@@ -5130,7 +5247,7 @@ function inspect() {
         "color",
       );
       if (d.gradient === "linear")
-        field("Angle", d.angle ?? 0, (a) => (d.angle = a), "number");
+        field("Angle", d.angle ?? 0, (a) => { delete d.gradientAxis; d.angle = a; }, "number");
     }
     if (!d.points) {
       field(
@@ -5257,6 +5374,7 @@ function inspect() {
       if (layer.mask === p.name) delete layer.mask;
       if (usesBone(layer, p.name)) delete layer.ik;
     }
+    detachSoundLayer(p);
     items.splice(selected, 1);
     selected = -1;
     refresh();
@@ -5352,9 +5470,11 @@ function reverseFrames(p, start, end) {
     const key = pose(p, f);
     for (const name of ["ease", "curves", "bendX", "bendY"]) delete key[name];
     delete key.hints;
+    delete key.shapeBlend;
     key.tween = i > 0;
     if (i) {
       const from = p.keys[times[i - 1]];
+      if (from.shapeBlend) key.shapeBlend = from.shapeBlend;
       if (from.hints) key.hints = from.hints.map(([a, b]) => [b, a]);
       key.ease = reverseEase(from.ease);
       key.bendX = from.bendX;
@@ -6020,6 +6140,7 @@ function layerCommand(op) {
     detachBranches(branches);
     const removed = new Set(branches.flatMap(leaves).map((p) => p.name));
     for (const p of items) {
+      if (removed.has(p.name)) detachSoundLayer(p);
       if (removed.has(p.mask)) delete p.mask;
       if (boneReferences.some((key) => removed.has(p.ik?.[key]))) delete p.ik;
     }
@@ -6405,8 +6526,9 @@ function timeline() {
         if (i < 0 && root.stateButton)
           cell.textContent = ["", "Up", "Over", "Down", "Hit"][f];
         if (root.stateButton) cell.style.width = "58px";
-        if (i < 0 && root.cues?.[f]) cell.textContent += root.cues[f].guide ? "⌖♪" : "♪";
-        if (p && root.cues?.[f]?.layer === p.name) cell.classList.add("audioKey");
+        if (i < 0 && root.cues?.[f])
+          cell.textContent += cuesAt(f).every((cue) => cue.guide) ? "⌖♪" : "♪";
+        if (p && cueAt(f, p.name)) cell.classList.add("audioKey");
         cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
         if (p) {
           const v = pose(p, f);
@@ -6576,7 +6698,7 @@ function refresh() {
   );
   $("surface").classList.toggle("centerOrigin", !!root.autoBounds);
   $("name").value = doc.name;
-  const soundCue = root.cues?.[frame];
+  const soundCue = cueAt(frame, "");
   $("cue").value = soundCue?.id ? "custom" : (soundCue ?? 0);
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
@@ -6961,18 +7083,55 @@ $("sound-effect").onchange = () => {
 for (const id of ["sound-start", "sound-end", "sound-pan"])
   $(id).oninput = paintEnvelope;
 
+const cuesAt = (time) => [].concat(root.cues?.[time] ?? []);
+const cueAt = (time, layer) =>
+  cuesAt(time).find((cue) => (cue.layer ?? "") === layer);
+const soundLayer = () => $("soundLayer").value;
+
+function writeCue(time, layer, value) {
+  const list = cuesAt(time);
+  const index = list.findIndex((cue) => (cue.layer ?? "") === layer);
+  if (index >= 0) list.splice(index, 1);
+  if (value) list.splice(index < 0 ? list.length : index, 0, value);
+  root.cues ??= {};
+  if (list.length) root.cues[time] = list.length === 1 ? list[0] : list;
+  else delete root.cues[time];
+}
+
+// Keep a deleted visual layer's audio independently editable. Avoid
+// attaching it to a new instance if the same name is later reused.
+function detachSoundLayer(p) {
+  const tracks = cueTracks(root.cues ?? {});
+  if (!tracks.has(p.name)) return;
+  let name = p.name + " · audio";
+  while (tracks.has(name)) name += " +";
+  for (const cue of Object.values(tracks.get(p.name))) {
+    cue.layer = name;
+    if (p.guide) cue.guide = true;
+  }
+}
+
+function selectSoundTrack() {
+  if (pendingSound || !$("sounds").length) return;
+  $("sounds").value =
+    cueAt(frame, soundLayer())?.id ?? streamCut()?.cue.id ?? $("sounds").value;
+  showAudio($("sounds").value);
+}
+$("soundLayer").onchange = selectSoundTrack;
+
 // Count authored cues in every definition. Repeated instances share a
 // timeline and must not inflate the library reference count.
 function soundUses(id) {
   return Object.values(scene.symbols)
-    .flatMap((def) => Object.values(def.cues ?? {}))
+    .flatMap((def) => Object.values(def.cues ?? {}).flat())
     .filter((cue) => cue.id === id);
 }
 function streamCut() {
-  const key = Object.keys(root.cues ?? {})
+  const cues = cueTracks(root.cues ?? {}).get(soundLayer()) ?? {};
+  const key = Object.keys(cues)
     .map(Number)
     .findLast((n) => n <= frame);
-  const cue = root.cues?.[key];
+  const cue = cues[key];
   if (cue?.mode !== "stream" || key === frame || cue.loop) return;
   const [begin, end] = cue.segment ?? [0, (cue.end - cue.start) * cue.plays];
   const cut = begin + (frame - key) / scene.fps;
@@ -6986,24 +7145,24 @@ $("splitSound").onclick = () => {
   const { cue, begin, cut, end } = streamCut();
   checkpoint();
   cue.segment = [begin, cut];
-  root.cues[frame] = { ...clone(cue), segment: [cut, end] };
+  writeCue(frame, soundLayer(), { ...clone(cue), segment: [cut, end] });
   finishSound();
 };
 $("removeSound").onclick = () => {
   checkpoint();
-  delete root.cues[frame];
+  writeCue(frame, soundLayer());
   finishSound();
 };
 $("moveSound").onclick = () => {
   const to = $("moveSoundFrame").valueAsNumber;
-  if (!Number.isInteger(to) || to < 1 || to > root.frames || root.cues[to]) {
+  if (!Number.isInteger(to) || to < 1 || to > root.frames || cueAt(to, soundLayer())) {
     $("soundStatus").textContent =
       "Choose an empty sound frame from 1 to " + root.frames + ".";
     return;
   }
   checkpoint();
-  root.cues[to] = root.cues[frame];
-  delete root.cues[frame];
+  writeCue(to, soundLayer(), cueAt(frame, soundLayer()));
+  writeCue(frame, soundLayer());
   frame = to;
   finishSound();
 };
@@ -7019,7 +7178,7 @@ function newSoundCue(asset) {
   };
 }
 function putSound(asset, id, target) {
-  if (target && root.cues?.[target.frame]) {
+  if (target && cueAt(target.frame, target.layer ?? "")) {
     note("This frame already has a cue. Use Audio to replace it.");
     return;
   }
@@ -7035,8 +7194,10 @@ function putSound(asset, id, target) {
   scene.sounds[key] ??= asset;
   if (target) {
     frame = target.frame;
-    root.cues ??= {};
-    root.cues[frame] = { id: key, ...newSoundCue(asset), layer: target.layer };
+    selected = items.findIndex((p) => p.name === target.layer);
+    writeCue(frame, target.layer ?? "", {
+      id: key, ...newSoundCue(asset), layer: target.layer,
+    });
   }
   refresh();
   note(
@@ -7111,7 +7272,7 @@ function showAudio(id) {
   stopAudition();
   soundZoom = 1;
   const asset = pendingSound ?? scene.sounds[id];
-  const cue = root.cues?.[frame];
+  const cue = cueAt(frame, soundLayer());
   const config = cue?.id === id ? cue : newSoundCue(asset);
   for (const key of ["mode", "volume", "plays", "start", "end"])
     $("sound-" + key).value = config[key];
@@ -7167,11 +7328,22 @@ $("audio").onclick = () => {
   $("sounds").replaceChildren();
   for (const [id, data] of Object.entries(scene.sounds ?? {}))
     $("sounds").add(new Option(data.name, id));
-  if ($("sounds").length) {
-    $("sounds").value =
-      root.cues?.[frame]?.id ?? streamCut()?.cue.id ?? $("sounds").value;
-    showAudio($("sounds").value);
+  const picker = $("soundLayer");
+  picker.replaceChildren(new Option("Timeline", ""));
+  const tracks = cueTracks(root.cues ?? {});
+  for (const p of items) {
+    const option = new Option(p.layerName ?? p.name, p.name);
+    option.disabled = !!p.locked;
+    picker.add(option);
+    tracks.delete(p.name);
   }
+  for (const layer of tracks.keys())
+    if (layer) picker.add(new Option(layer, layer));
+  const first = cuesAt(frame)[0]?.layer;
+  const target = current()?.name ?? first;
+  for (const option of picker.options)
+    if (option.value === target && !option.disabled) option.selected = true;
+  selectSoundTrack();
   $("soundDialog").showModal();
   $("soundView").scrollLeft = 0;
 };
@@ -7257,7 +7429,7 @@ function draftCue(asset) {
     return;
   }
   const plays = Math.max(1, Math.min(99, Math.round(+$("sound-plays").value)));
-  const current = root.cues?.[frame];
+  const current = cueAt(frame, soundLayer());
   const mode = $("sound-mode").value;
   const loop = mode !== "stop" && $("soundLoop").checked;
   const segment =
@@ -7273,7 +7445,7 @@ function draftCue(asset) {
   return {
     mode,
     ...(loop ? { loop: true } : {}),
-    ...(current?.layer ? { layer: current.layer } : {}),
+    ...(soundLayer() ? { layer: soundLayer() } : {}),
     ...(segment ? { segment } : {}),
     ...(pan ? { pan } : {}),
     ...($("sound-effect").value === "none" ? {} : { envelope: soundPoints }),
@@ -7349,17 +7521,15 @@ $("assignSound").onclick = () => {
   root.frames = last;
   scene.sounds ??= {};
   scene.sounds[id] = asset;
-  root.cues ??= {};
   if ($("sound-guide").checked) cue.guide = true;
-  root.cues[frame] = { id, ...cue };
+  writeCue(frame, soundLayer(), { id, ...cue });
+  selected = items.findIndex((p) => p.name === soundLayer());
   $("soundDialog").close();
   refresh();
 };
 $("cue").onchange = (e) => {
   checkpoint();
-  root.cues ??= {};
-  if (+e.target.value) root.cues[frame] = +e.target.value;
-  else delete root.cues[frame];
+  writeCue(frame, "", +e.target.value);
   note("Sound plays after the first click in Test Movie or the published app.");
   refresh();
 };
@@ -7717,6 +7887,9 @@ document.onkeydown = (e) => {
     if (e.key === "p") choose("pen");
     if (e.key === "b") choose("brush");
     if (e.key === "e") choose("eraser");
+    if (e.key === "s") choose("inkBottle");
+    if (e.key === "k") choose("bucket");
+    if (e.key === "i") choose("eyedropper");
     const transport = { Home: "rewind", End: "last", ",": "back", ".": "forward", Enter: "once" }[e.key];
     if (transport && !(e.key === "Enter" && e.target.closest("button,a"))) {
       e.preventDefault();
@@ -8002,6 +8175,235 @@ $("mat").oncontextmenu = (e) => {
   command("Test Movie", () => compile(false));
   showContext(stageMenu, e);
 };
+function inkSettings() {
+  return { width: 2, pattern: "", ...doc.inkBottle };
+}
+function bucketSettings() {
+  return {
+    gap: "0",
+    gradient: "",
+    endColor: "#ffffff",
+    angle: 0,
+    lock: "off",
+    ...doc.bucket,
+  };
+}
+function paintControls() {
+  const inkTool = tool === "inkBottle";
+  const s = inkTool ? inkSettings() : bucketSettings();
+  const set = (k, v) => {
+    s[k] = v;
+    doc[tool] = s;
+  };
+  field(
+    inkTool ? "Ink Bottle color" : "Bucket color",
+    $("paint").value,
+    (v) => ($("paint").value = v),
+    "color",
+  );
+  if (inkTool) {
+    field(
+      "Ink Bottle width",
+      s.width,
+      (v) => set("width", Math.max(0.1, Math.min(v, 200))),
+      "number",
+    );
+    options(
+      "Ink Bottle style",
+      s.pattern,
+      { "": "Solid", dash: "Dashed", dot: "Dotted" },
+      (v) => set("pattern", v),
+    );
+    return;
+  }
+  options(
+    "Gap size",
+    s.gap,
+    {
+      0: "Don’t close gaps",
+      2: "Small · 2 px",
+      4: "Medium · 4 px",
+      8: "Large · 8 px",
+    },
+    (v) => set("gap", v),
+  );
+  options(
+    "Bucket style",
+    s.gradient,
+    {
+      "": "Solid",
+      linear: "Linear gradient",
+      radial: "Radial gradient",
+      ...(s.bitmapFill ? { bitmap: "Sampled bitmap" } : {}),
+    },
+    (v) => {
+      delete s.axis;
+      set("gradient", v);
+    },
+  );
+  if (s.gradient) {
+    options("Lock sampled fill", s.lock, { off: "Off", on: "On" }, (v) =>
+      set("lock", v),
+    );
+    if (s.gradient !== "bitmap")
+      field("Bucket end color", s.endColor, (v) => set("endColor", v), "color");
+    if (s.gradient === "linear")
+      field(
+        "Bucket angle",
+        s.angle,
+        (v) => {
+          delete s.axis;
+          set("angle", v);
+        },
+        "number",
+      );
+  }
+}
+function mapAxis(axis, m) {
+  return axis.map(([x, y]) => {
+    const p = m.transformPoint({ x, y });
+    return [p.x, p.y];
+  });
+}
+function samplePaint(d, m, line) {
+  if (line) {
+    $("paint").value = d.points ? d.fill : (d.lineColor ?? "#000000");
+    doc.inkBottle = {
+      width: d.points ? d.stroke : d.outline,
+      pattern: d.pattern ?? "",
+    };
+    return choose("inkBottle");
+  }
+  $("paint").value = d.fill;
+  const s = { gap: bucketSettings().gap, lock: "on" };
+  if (d.bitmapFill) {
+    s.gradient = "bitmap";
+    const f = (s.bitmapFill = clone(d.bitmapFill));
+    if (!f.locked) {
+      const pos = m.transformPoint(f);
+      f.x = pos.x;
+      f.y = pos.y;
+      f.rotation += (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      f.w *= Math.hypot(m.a, m.b);
+      f.h *= Math.hypot(m.c, m.d);
+    }
+  } else if (d.gradient) {
+    s.gradient = d.gradient;
+    s.axis = mapAxis(gradientAxis(d), m);
+    s.endColor = d.endColor ?? "#ffffff";
+    s.angle = d.angle ?? 0;
+  }
+  doc.bucket = s;
+  choose("bucket");
+}
+function applyBucket(d, m) {
+  const s = bucketSettings();
+  d.fill = $("paint").value;
+  delete d.gradient;
+  delete d.gradientAxis;
+  delete d.bitmapFill;
+  if (s.gradient === "bitmap") {
+    d.bitmapFill = { ...s.bitmapFill, locked: s.lock === "on" };
+  } else if (s.gradient) {
+    d.gradient = s.gradient;
+    d.angle = s.angle;
+    d.endColor = s.endColor;
+    if (s.lock === "on") {
+      if (!s.axis) {
+        s.axis = mapAxis(gradientAxis(d), m);
+        doc.bucket = s;
+      }
+      d.gradientAxis = mapAxis(s.axis, m.inverse());
+    }
+  }
+}
+function applyInk(d) {
+  const s = inkSettings();
+  d.pattern = s.pattern;
+  if (d.points) {
+    d.stroke = s.width;
+    d.fill = $("paint").value;
+    delete d.gradient;
+    delete d.profile;
+  } else {
+    d.outline = s.width;
+    d.lineColor = $("paint").value;
+  }
+}
+// Filling a nearly closed Pen path uses SVG's implicit fill closure, leaving
+// the original open stroke and its editable anchors unchanged.
+function bucketGap(d, m, local) {
+  const pencil = d.pencilMode;
+  if (!pencil && !(d.anchors && d.openPath)) return false;
+  const vertices = pencil ? d.art[0][3] : d.anchors.map((n) => n.at);
+  const svg = pencil ? "M" + vertices.join("L") + "Z" : d.art[0][6];
+  const probe = document.createElement("canvas").getContext("2d");
+  if (!probe.isPointInPath(new Path2D(svg), local.x, local.y)) return false;
+  const [a, b] = mapAxis([vertices[0], vertices.at(-1)], m);
+  if (
+    !d.penClosed &&
+    Math.hypot(a[0] - b[0], a[1] - b[1]) > Number(bucketSettings().gap)
+  )
+    return "wide";
+  return svg;
+}
+function usePaintTool({ x, y }) {
+  const poses = resolvedPoses();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const p = items[i],
+      d = symbol(p);
+    if (
+      p.locked ||
+      p.hidden ||
+      !poses[i].visible ||
+      ![
+        "rect",
+        "ellipse",
+        "circle",
+        "paint",
+        "polystar",
+        "path",
+        "pencil",
+        "line",
+      ].includes(d.kind)
+    )
+      continue;
+    const m = placementMatrix(poses[i], p);
+    const local = m.inverse().transformPoint({ x, y });
+    if (!Number.isFinite(local.x)) continue;
+    const gap = tool === "bucket" && bucketGap(d, m, local);
+    if (gap === "wide") return note("Opening exceeds the selected gap size.");
+    const line = tool !== "bucket" && hasArtwork(p, "lines", local.x, local.y);
+    if (!line && !gap && !hasArtwork(p, "fills", local.x, local.y)) continue;
+    if (tool === "eyedropper") return samplePaint(d, m, line);
+    checkpoint();
+    selected = i;
+    let target = d;
+    if (gap && d.points) {
+      const id = "fill" + crypto.randomUUID().slice(0, 6);
+      target = scene.symbols[id] = {
+        kind: "path",
+        frames: 1,
+        w: d.w,
+        h: d.h,
+        art: [["vector", 0, 0, d.w, d.h, "", gap]],
+      };
+      items.splice(i, 0, { ...clone(p), symbol: id, name: id });
+    } else if (items.some((q) => q !== p && q.symbol === p.symbol)) {
+      p.symbol = "shape" + crypto.randomUUID().slice(0, 6);
+      target = scene.symbols[p.symbol] = clone(d);
+    }
+    if (tool === "inkBottle") applyInk(target);
+    else {
+      if (gap) target.openPath = false;
+      applyBucket(target, m);
+    }
+    updateArt(target);
+    refresh();
+    return;
+  }
+  note("Click an editable fill or stroke.");
+}
 function eraserSettings() {
   return {
     size: 24,
@@ -8386,7 +8788,7 @@ function stageIndex(x,y, at = frame) {
       }
       if (b.shape || d.kind === "paint") {
         const polygons = b.shape
-          ? [b.shape.points.map(([x, y]) => [x * d.w, y * d.h])]
+          ? shapePolygons(b.shape, d)
           : d.art[0][3];
         const probe = document.createElement("canvas").getContext("2d");
         return (
@@ -8423,6 +8825,8 @@ function stageIndex(x,y, at = frame) {
 $("surface").onpointerdown = (e) => {
   stop();
   if (pen) return penDown(e);
+  if (["inkBottle", "bucket", "eyedropper"].includes(tool))
+    return usePaintTool(point(e, false));
   if (tool === "brush" || tool === "eraser") {
     $("surface").setPointerCapture(e.pointerId);
     const erasing = tool === "eraser";
@@ -9341,7 +9745,7 @@ $("videoFile").onchange = async (e) => {
     const extend = $("videoExtend").checked;
     const resize = $("videoResize").checked;
     const audio = !previous && $("videoAudio").checked;
-    if (audio && !libraryOnly && target.cues?.[start])
+    if (audio && !libraryOnly && cueAt(start, ""))
       throw Error(
         "A sound already starts on frame " +
           start +
@@ -9422,7 +9826,7 @@ $("videoFile").onchange = async (e) => {
       const key = crypto.randomUUID();
       (scene.sounds ??= {})[key] = { ...sound, name: file.name + ".wav" };
       if (!libraryOnly)
-        (root.cues ??= {})[start] = {
+        writeCue(start, "", {
           id: key,
           ...(guide ? { guide: true } : {}),
           mode: "stream",
@@ -9430,7 +9834,7 @@ $("videoFile").onchange = async (e) => {
           end: sound.duration,
           volume: 1,
           plays: 1,
-        };
+        });
     }
     if (previous) {
       Object.assign(previous, { video, frames, embeddedCues, title: file.name, w, h });
@@ -9480,19 +9884,102 @@ $("videoFile").onchange = async (e) => {
     URL.revokeObjectURL(url);
   }
 };
+async function readImage(file) {
+  const bytes = await file.arrayBuffer();
+  let raw = "";
+  for (let i = 0; i < bytes.byteLength; i += 32768)
+    raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
+  const bitmap = btoa(raw);
+  return { bitmap, image: await decodeBitmap(bitmap) };
+}
+
+function sequenceDialog(files) {
+  const list = files.map((file) => {
+    const match = /^(.*?)(\d+)\.(?:png|jpe?g)$/i.exec(file.name);
+    if (!match) throw Error("Select files ending in frame numbers, such as walk01.png.");
+    return { file, prefix: match[1], number: Number(match[2]) };
+  }).sort((a, b) => a.number - b.number);
+  const first = list[0];
+  const length = list.at(-1).number - first.number + 1;
+  if (list.some((entry, i) =>
+    !Number.isSafeInteger(entry.number) || entry.prefix !== first.prefix ||
+    entry.number === list[i-1]?.number))
+    throw Error("Use one filename prefix and distinct frame numbers.");
+  if (list.length > 1200 || files.reduce((n, file) => n + file.size, 0) > 48 * 1024 * 1024)
+    throw Error("Choose at most 1,200 images and 48 MiB.");
+  const dialog = $("sequenceDialog");
+  const start = frame;
+  const before = JSON.stringify(doc);
+  const timeline = root;
+  $("sequenceTitle").textContent = first.file.name + " → " + list.at(-1).file.name;
+  $("sequenceInfo").textContent = list.length + " images · " + (length - list.length) + " missing numbers · start at frame " + start;
+  $("sequenceError").textContent = "";
+  $("sequenceApply").onclick = async () => {
+    const compact = $("sequenceGaps").value === "compact";
+    const frames = compact ? list.length : length;
+    const library = $("sequenceLibrary").checked;
+    const scale = $("sequenceFit").checked;
+    const pending = [];
+    $("sequenceApply").disabled = true;
+    try {
+      if (frames > 1200) throw Error("Select Skip gaps for a sequence over 1,200 frames.");
+      let pixels = 0, width = 0, height = 0;
+      for (const {file,number} of list) {
+        const {bitmap,image} = await readImage(file);
+        pending.push({bitmap,image,file,number});
+        if (!dialog.open) return;
+        pixels += image.width * image.height;
+        if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
+        width = Math.max(width,image.width);
+        height = Math.max(height,image.height);
+      }
+      if (timeline !== root || before !== JSON.stringify(doc))
+        throw Error("Timeline changed during import. Reopen the sequence.");
+      const factor = scale ? Math.min(scene.width / width,scene.height / height) : 1;
+      const children = [];
+      checkpoint();
+      for (const [i,{bitmap,image,file,number}] of pending.entries()) {
+        const id = "image" + crypto.randomUUID().slice(0,8);
+        images.set(bitmap,image);
+        scene.symbols[id] = {
+          kind:"bitmap",title:file.name,frames:1,bitmap,
+          w:image.width * factor,h:image.height * factor,
+        };
+        const at = compact ? i+1 : number - first.number + 1;
+        children.push({symbol:id,name:"drawing"+at,layerName:file.name,show:[at,at]});
+      }
+      if ($("sequenceGaps").value === "hold")
+        for (let i=1;i<children.length;i++)
+          children[i-1].show[1] = children[i].show[0]-1;
+      const id = "sequence" + crypto.randomUUID().slice(0,8);
+      scene.symbols[id] = {title:first.prefix || "Sequence",children,frames,
+        w:width*factor,h:height*factor,registration:{sync:"once"}};
+      dialog.close();
+      if (library) refresh();
+      else {
+        root.frames = Math.max(root.frames,start+frames-1);
+        place(id,false,0,0,start);
+      }
+      note("Imported " + files.length + " drawings across " + frames + " frames.");
+    } catch (err) {
+      $("sequenceError").textContent = err.message;
+    } finally {
+      $("sequenceApply").disabled = false;
+      for (const {bitmap,image} of pending)
+        if (images.get(bitmap) !== image) image.close();
+    }
+  };
+  dialog.showModal();
+}
 $("importImage").onclick = () => $("imageFile").click();
 $("imageFile").onchange = async (e) => {
-  const file = e.target.files[0];
+  const files = Array.from(e.target.files), file = files[0];
   e.target.value = "";
   try {
+    if (files.length > 1) return sequenceDialog(files);
     if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
       throw Error("Image exceeds local project size limit.");
-    const bytes = await file.arrayBuffer();
-    let raw = "";
-    for (let i = 0; i < bytes.byteLength; i += 32768)
-      raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
-    const bitmap = btoa(raw),
-      image = await decodeBitmap(bitmap);
+    const { bitmap, image } = await readImage(file);
     const id = "image" + crypto.randomUUID().slice(0, 8);
     const factor = Math.min(
       1,

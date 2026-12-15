@@ -107,9 +107,9 @@ Drag the trim markers on the waveform to set the in and out points. Click an env
 
 Use **Play** in the sound editor to audition changes before assigning the cue. Switch between frames and seconds for trim values. Zoom magnifies the saved waveform up to 8×. Scroll horizontally to inspect a shorter interval. Set pan between −100 and 100 or select a channel, fade or custom envelope. Each custom point sets time and both channel levels as percentages. Use two to eight points in ascending order, starting at 0% and ending at 100%.
 
-Use **Import sound to Library** for WAV or MP3 files without assigning a cue. Drop a file or a library sound on the stage or a timeline cell to assign it. Studio remembers the sync mode within a project. Each timeline accepts one cue per frame. For simultaneous cues, put one sound in an independent MovieClip.
+Use **Import sound to Library** for WAV or MP3 files without assigning a cue. Drop a file or a library sound on the stage or a timeline cell to assign it. Studio remembers the sync mode within a project. Choose a layer in Audio to assign one cue per layer per frame. The Timeline track can hold another cue. Put dialogue and music on separate layers to edit them independently. Stop silences all active voices of the same source. Guide sounds stay out of published playback.
 
-Select **Extend timeline to stream length** for a finite Stream cue, or **Loop continuously** for repeated playback. An active stream ends at the next cue or the end of its timeline. Turn off continuous looping before splitting or extending a stream.
+Select **Extend timeline to stream length** for a finite Stream cue, or **Loop continuously** for repeated playback. An active stream ends at the next cue on its own track or the end of its timeline. Turn off continuous looping before splitting or extending a stream.
 
 To cut a Stream sound, position the playhead inside its duration and choose **Audio → Split stream here**. Select the new cue and use **Move cue** to move the second segment to an empty frame. The segment retains its original position in the trim, repeats and envelope. **Remove cue** keeps its source in the library. **Replace source** affects every use shown by the sound dialog. Studio rejects a shorter clip if an existing trim or cut would be invalid.
 
@@ -143,7 +143,15 @@ Use **Effect** on a selected instance for blur, glow, drop shadow or color adjus
 
 ## Shape tweens
 
-Draw a rectangle or circle and click **Shape key**. Choose the starting outline and Key fill, then click Tween. Move to a later frame and click Shape key again. Change Key shape and Key fill there. The player interpolates the contour and RGB color with the motion easing curve. An intermediate shape key captures the current outline. Supported contours are rectangles, ellipses and diamonds. Arbitrary paths and shape hints remain open.
+Draw a rectangle or circle and click **Shape key**. Choose the starting outline and Key fill, then click Tween. Move to a later frame and click Shape key again. Change Key shape and Key fill there. The player interpolates the contour and RGB color with the motion easing curve. An intermediate shape key captures the current outline. Use a primitive, a polygon, a star or a single closed path. Distributive blending samples around the perimeter. Angular blending pairs ordered corners when their counts match and otherwise uses distributive blending. Shape hints override automatic pairing. You can key two-stop gradients, strokes and centered cutouts. Different gradient types switch halfway through the span. Open paths, groups and arbitrary compound holes are unsupported.
+
+## Recolor artwork
+
+Use Eyedropper (I) to sample paint. Apply an outline with Ink Bottle (S) or a fill with Paint Bucket (K). Gap closing applies to the endpoints of one contour. Choose a tolerance of 0, 2, 4 or 8 stage pixels. Multiple disconnected strokes do not form a bucket boundary.
+
+## Import a numbered image sequence
+
+Choose **Library → Image…** and select PNG or JPEG files with one prefix and distinct trailing numbers. For example, walk01.png and walk03.png can hold the first image for frame 2, leave frame 2 blank or skip the gap. Studio sorts by number and builds a synchronized Graphic with editable exposures. Insert it at the playhead to extend the timeline or select **Add to Library only**. **Fit sequence to stage** scales the sequence. Imports are limited to 1,200 files, 1,200 frames, 48 MiB and 128 megapixels in total. A failed decode leaves the document intact.
 
 ## Navigate scenes
 
@@ -347,7 +355,7 @@ Draw with Pencil or Line and choose Make guide. On a different layer with two or
 
 To reverse a guided animation, select its first key and Shift-click its last key. Choose **Reverse Frames**. The guide stays attached and its easing runs backward. Other objects sharing the guide keep their direction. Studio samples spans with interior keys at each frame to preserve separate timing curves. The selection must cover the complete keyed span without any trailing hold frames.
 
-Choose Stream in Audio to synchronize a decoded clip with the timeline. Start playback with a click to enable audio. Seeking respects trim and repeat settings. Stopping the clip pauses the stream, and the next cue or timeline end cuts it off.
+Choose Stream in Audio to synchronize a decoded clip with the timeline. Start playback with a click to enable audio. Seeking respects trim and repeat settings. Stopping the clip pauses the stream, and the next cue on that track or timeline end cuts it off.
 
 Use the Timeline thumbnail menu to fit artwork to each cell with Preview or compare positions at stage scale with Preview in context. Only visible cells render. Native HTML controls are omitted. Choose No preview to restore the selected frame width.
 

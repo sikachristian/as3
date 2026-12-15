@@ -295,6 +295,18 @@ export function placementMatrix(
   p: { pivotX?: number; pivotY?: number },
 ): DOMMatrix;
 export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
+type TimelineCue = number | { id: string; layer?: string; guide?: boolean };
+type SoundFrames<T> = Record<number, T | T[]>;
+export function cueTracks<T extends TimelineCue>(
+  cues: SoundFrames<T>,
+): Map<string, Record<number, T>>;
+export function publishedCues<T extends TimelineCue>(
+  def: {
+    children?: { guide?: boolean; name?: string }[];
+    cues: SoundFrames<T>;
+  },
+  omitted?: Set<string>,
+): SoundFrames<T>;
 export function connectCue(
   source: AudioBufferSourceNode,
   output: AudioNode,
@@ -431,7 +443,20 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   bendX?: number;
   bendY?: number;
   hints?: [number | null, number | null][];
-  shape?: { kind?: string; fill: string; points: [number, number][] };
+  shapeBlend?: "angular" | "distributive";
+  shape?: {
+    kind?: string;
+    fill: string;
+    points: [number, number][];
+    hole?: number;
+    style?: {
+      gradient: "" | "linear" | "radial";
+      angle: number;
+      endColor: string;
+      outline: number;
+      lineColor: string;
+    };
+  };
 }
 export interface Placement extends Partial<Transform>, JointPose {
   erasures?: Array<{
@@ -501,6 +526,17 @@ export function contour(
   kind: "rect" | "ellipse" | "diamond",
 ): [number, number][];
 export function easeAt(mode: Easing, t: number): number;
+export function shapePolygons(
+  shape: NonNullable<Keyframe["shape"]>,
+  d: { w: number; h: number },
+): [number, number][][];
+export function gradientAxis(d: {
+  w: number;
+  h: number;
+  angle?: number;
+  gradient?: string;
+  gradientAxis?: [number, number][];
+}): [number, number][];
 export function probeArtwork(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   def: object,

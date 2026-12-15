@@ -1,3 +1,4 @@
+import { publishedCues } from "../runtime/index.js";
 import { validateScene } from "../scene/validate.js";
 import * as fs from "node:fs";
 import { resolve } from "node:path";
@@ -17,19 +18,13 @@ validateScene(scene);
 const needed = new Set([scene.root]);
 const guideSounds = new Set();
 const audible = new Set();
-for (const data of Object.values(scene.symbols)) {
-  for (const [time, cue] of Object.entries(data.cues ?? {})) {
-    if (cue.guide) {
-      guideSounds.add(cue.id);
-      delete data.cues[time];
-    }
-  }
-}
+for (const data of Object.values(scene.symbols))
+  if (data.cues) data.cues = publishedCues(data, guideSounds);
 for (const [id, def] of Object.entries(scene.symbols))
   if (def.linkage) needed.add(id);
 for (const id of needed) {
   const def = scene.symbols[id];
-  for (const cue of Object.values(def.cues ?? {})) audible.add(cue.id);
+  for (const cue of Object.values(def.cues ?? {}).flat()) audible.add(cue.id);
   if (def.bitmapFill) needed.add(def.bitmapFill.source);
   if (!def.children) continue;
   def.children = def.children.filter(

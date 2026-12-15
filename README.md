@@ -41,18 +41,18 @@ Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the termi
 
 | Area | What you can do |
 | --- | --- |
-| Stage and artwork | Edit individual rectangle corners, oval arcs, rings, polygons and stars. Erase fills and strokes per instance, paint with round or angled brushes, draw cubic Pen paths, split handles, use Ink, Smooth or Straighten, optimize paths, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
-| Timeline | Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and transform poses across onion markers. Loop a selected interval. |
+| Stage and artwork | Edit individual rectangle corners, oval arcs, rings, polygons and stars. Sample and transfer paint with the Eyedropper, Ink Bottle and Paint Bucket. Erase fills and strokes per instance, paint with round or angled brushes, draw cubic Pen paths, split handles, use Ink, Smooth or Straighten, optimize paths, reshape Bézier segments, merge solid fills on frame 1, transform bitmap fills and snap to a grid. |
+| Timeline | Import numbered PNG and JPEG sequences as editable Graphics. Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and transform poses across onion markers. Loop a selected interval. |
 | Layers | Nest folders, Shift-select ranges, Command-click or Ctrl-click separate names, drag groups and copy branches. Toggle visibility, lock and colored outlines. Use animated masks and nonprinting guides. |
 | Symbols | Convert artwork with a registration point, edit linked definitions in place, make independent copies, and author MovieClip, Graphic and four-state Button symbols. |
-| Motion | Edit property graphs, copy and rescale curves, insert property keys, split and join motion spans, drag Bézier handles for each property, reshape motion paths on the stage, follow a curved guide, orient to a path and exchange motion presets. Pair up to 26 shape hints to control outline correspondence. |
+| Motion | Edit property graphs, copy and rescale curves, insert property keys, split and join motion spans, drag Bézier handles for each property, reshape motion paths on the stage, follow a curved guide, orient to a path and exchange motion presets. Tween closed paths with angular or distributive blending, gradients and outlines. Pair up to 26 shape hints to control outline correspondence. |
 | Character animation | Pose two- or three-bone chains with IK targets or FK rotation handles. Set joint limits, lock an angle, reverse the bend and bind individual limb mesh points. |
 | Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
 | Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
 | Video | Place video on the stage, in the Library or on a tracing guide. Sample FLV and browser video, extract an editable stereo track, resize, relink, add playback controls, scrub and trigger custom and embedded FLV cues. |
 | Accessibility | Set names, descriptions, tab order and keyboard navigation inside containers. Hide decorative objects from the published accessibility tree. |
 | AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
-| Sound | Drop WAV or MP3 clips on the stage or timeline, loop sounds, split and move streams, replace shared sources, drag stereo envelope points and trim markers, audition the mix, set pan and repeat count, and choose Event, Start, Stop or Stream cues. |
+| Sound | Drop WAV or MP3 clips on the stage or timeline, mix independent layers on the same frame, loop sounds, split and move streams, replace shared sources, drag stereo envelope points and trim markers, audition the mix, set pan and repeat count, and choose Event, Start, Stop or Stream cues. |
 | Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
 
 ## AS3 Assistant

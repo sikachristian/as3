@@ -162,6 +162,9 @@
         <button data-tool="pen" title="Pen (P)">✒</button>
         <button data-tool="brush" title="Brush (B)">◒</button>
         <button data-tool="eraser" title="Eraser (E)">◇</button>
+        <button data-tool="inkBottle" title="Ink Bottle (S)">♢</button>
+        <button data-tool="bucket" title="Paint Bucket (K)">◩</button>
+        <button data-tool="eyedropper" title="Eyedropper (I)">◢</button>
         <button data-tool="line" title="Line">╱</button>
         <button data-tool="rect" title="Rectangle">□</button
         ><button data-tool="ellipse" title="Oval Primitive">⬭</button
@@ -285,11 +288,11 @@
               Video…
             </button>
             <input hidden type="file" id="videoFile" accept="video/*,.flv,.f4v" />
-            <button id="importImage" title="Import PNG or JPEG">Image…</button
+            <button id="importImage" title="Import PNG, JPEG or a numbered image sequence">Image…</button
             ><input
               hidden
               type="file"
-              id="imageFile"
+              id="imageFile" multiple
               accept="image/png,image/jpeg"
             /><button id="convert">Symbol F8</button>
           </div>
@@ -614,6 +617,19 @@
         </div>
       </form>
     </dialog>
+    <dialog id="sequenceDialog" class="taskWindow" aria-label="Import image sequence">
+      <div class="bar"><b>Image sequence</b><button data-close aria-label="Close">×</button></div>
+      <p id="sequenceTitle"></p><p id="sequenceInfo"></p>
+      <label>Missing frames <select id="sequenceGaps">
+        <option value="hold">Hold previous image</option>
+        <option value="blank">Leave blank frames</option>
+        <option value="compact">Skip gaps</option>
+      </select></label>
+      <label><input type="checkbox" id="sequenceFit" /> Fit sequence to stage</label>
+      <label><input type="checkbox" id="sequenceLibrary" /> Add to Library only</label>
+      <p id="sequenceError" role="alert"></p>
+      <div class="dialogActions"><button data-close>Cancel</button><button class="primary" id="sequenceApply">Import sequence</button></div>
+    </dialog>
     <dialog id="videoMarkers" class="taskWindow" aria-label="Video cue points">
       <div class="bar"><b>Video cue points</b><button data-close aria-label="Close">×</button></div>
       <p>Add markers at the playhead. Edit source frame, name and parameters (JSON object). Apply to save this instance’s markers.</p>
@@ -683,6 +699,7 @@
           >Library
           <select id="sounds"></select
         ></label>
+        <label>Layer<select id="soundLayer"></select></label>
         <div id="soundEdit">
           <div id="soundTools">
             <button id="soundPlay" type="button">Play</button>
