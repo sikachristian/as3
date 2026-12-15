@@ -20,6 +20,23 @@ assert.equal(
   12,
 );
 assert.equal(pose({ keys: { 1: { x: 12, tween: true } } }, 7).x, 12);
+for (const [ease, x] of [
+  ["in", 1],
+  ["out", 7],
+  ["smooth", 2.5],
+  ["linear", 4],
+]) {
+  const state = pose(
+    {
+      keys: {
+        1: { x: 0, y: 0, visible: true, tween: true, ease },
+        5: { x: 16, y: 0, visible: true },
+      },
+    },
+    2,
+  );
+  assert.equal(state.x, x);
+}
 const oldTween = pose(
   {
     scaleX: 2,

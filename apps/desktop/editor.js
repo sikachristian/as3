@@ -392,6 +392,22 @@ function inspect() {
       "number",
     );
   }
+  if (p.keys?.[frame]?.tween) {
+    const key = p.keys[frame];
+    options(
+      "Easing",
+      key.ease ?? "linear",
+      {
+        linear: "Linear",
+        in: "Ease in",
+        out: "Ease out",
+        smooth: "Ease in and out",
+      },
+      (mode) => (key.ease = mode),
+    );
+    field("Bend X", key.bendX ?? 0, (n) => (key.bendX = n), "number");
+    field("Bend Y", key.bendY ?? 0, (n) => (key.bendY = n), "number");
+  }
   if (d.w && !d.children) {
     field(
       "Width",

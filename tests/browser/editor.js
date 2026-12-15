@@ -231,6 +231,19 @@ export async function editor(origin, map) {
       await page.getByLabel("X", { exact: true }).inputValue(),
       "236",
     );
+    await frame(1);
+    await page.getByLabel("Easing").selectOption("in");
+    await prop("Bend X", 10);
+    await prop("Bend Y", -20);
+    await frame(11);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "161.5",
+    );
+    assert.equal(
+      await page.getByLabel("Y", { exact: true }).inputValue(),
+      "90",
+    );
     await click("onion");
     await click("grid");
     await click("snap");

@@ -694,10 +694,22 @@ export function pose(p, f) {
       const from = keys[a];
       Object.assign(value, from);
       if (from.tween && b && keys[b].visible) {
+        const t = (f - a) / (b - a);
+        const u =
+          from.ease === "in"
+            ? t * t
+            : from.ease === "out"
+              ? t * (2 - t)
+              : from.ease === "smooth"
+                ? t * t * (3 - 2 * t)
+                : t;
         for (const k of properties) {
           const end = keys[b][k] ?? value[k];
-          value[k] += ((end - value[k]) * (f - a)) / (b - a);
+          value[k] += (end - value[k]) * u;
         }
+        const arc = 4 * u * (1 - u);
+        value.x += arc * (from.bendX ?? 0);
+        value.y += arc * (from.bendY ?? 0);
       }
     }
   }
