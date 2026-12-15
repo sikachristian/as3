@@ -148,6 +148,9 @@ async function openProject(data) {
   path = [doc.scene.root];
   contexts = [];
   bind();
+  // The stage inspector uses the first rectangle for size and background.
+  if (!root.art?.length)
+    root.art = [["rect", 0, 0, scene.width, scene.height, "#ffffff"]];
   selected = -1;
   frame =
     Number.isInteger(data.initialFrame) &&

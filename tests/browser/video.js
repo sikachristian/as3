@@ -171,6 +171,7 @@ export async function checkVideo(page, upload, click, download) {
     await offline.close();
   }
   await click("projects");
+  doc.scene.symbols.app.art = [];
   await upload(doc);
   const library = async () => {
     if (await page.locator("#assets").isHidden()) await click("libraryTab");
@@ -192,6 +193,9 @@ export async function checkVideo(page, upload, click, download) {
   const videoOf = (data) =>
     data.scene.symbols[data.scene.symbols.app.children[0].symbol];
   const external = await save();
+  assert.deepEqual(external.scene.symbols.app.art, [
+    ["rect", 0, 0, 80, 40, "#ffffff"],
+  ]);
   assert.equal(videoOf(external).videoSource, "linked.webm");
   assert.equal(videoOf(external).video, undefined);
   await click("projects");
