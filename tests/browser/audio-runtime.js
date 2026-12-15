@@ -83,6 +83,15 @@ export async function checkSound(page, upload, click, download) {
       channel.soundTransform.volume,
       channel.soundTransform.pan,
     );
+    for (let i = 0; i < 64; i++) {
+      const t = new SoundTransform(i / 100, i % 2 ? 2 : -2);
+      channel.soundTransform = t;
+      t.volume = 0;
+      const read = channel.soundTransform;
+      if (read.volume !== i / 100 || read.pan !== (i % 2 ? 1 : -1))
+        throw Error("Stale SoundChannel transform at assignment " + i);
+    }
+    channel.soundTransform = new SoundTransform(0.25, -0.5);
     const mix = channel.soundTransform;
     mix.volume = 0.5;
     mix.pan = 1;

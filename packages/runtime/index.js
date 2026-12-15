@@ -1915,11 +1915,15 @@ function soundClasses(scene, buffers, channels, output) {
       );
     }
     get soundTransform() {
-      return new SoundTransform(this.gain.gain.value, this.pan.pan.value);
+      return new SoundTransform(this.volumeValue, this.panValue);
     }
     set soundTransform(value) {
-      this.gain.gain.value = Math.max(0, value.volume);
-      this.pan.pan.value = Math.max(-1, Math.min(1, value.pan));
+      // Web Audio may still report values from the previous render quantum.
+      // AS3 reads back a copy of the last assignment synchronously.
+      this.volumeValue = Math.max(0, value.volume);
+      this.panValue = Math.max(-1, Math.min(1, value.pan));
+      this.gain.gain.value = this.volumeValue;
+      this.pan.pan.value = this.panValue;
     }
     release(position) {
       this.finalPosition = position;
