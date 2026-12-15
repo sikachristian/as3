@@ -301,6 +301,49 @@ export class Rectangle {
   setTo(x, y, width, height) {
     Object.assign(this, { x, y, width, height });
   }
+  get topLeft() {
+    return new Point(this.left, this.top);
+  }
+  set topLeft(p) {
+    this.left = p.x;
+    this.top = p.y;
+  }
+  get bottomRight() {
+    return new Point(this.right, this.bottom);
+  }
+  set bottomRight(p) {
+    this.right = p.x;
+    this.bottom = p.y;
+  }
+  get size() {
+    return new Point(this.width, this.height);
+  }
+  set size(p) {
+    this.width = p.x;
+    this.height = p.y;
+  }
+  copyFrom(r) {
+    this.setTo(r.x, r.y, r.width, r.height);
+  }
+  offsetPoint(p) {
+    this.offset(p.x, p.y);
+  }
+  inflatePoint(p) {
+    this.inflate(p.x, p.y);
+  }
+  toString() {
+    return (
+      "(x=" +
+      this.x +
+      ", y=" +
+      this.y +
+      ", w=" +
+      this.width +
+      ", h=" +
+      this.height +
+      ")"
+    );
+  }
   get left() {
     return this.x;
   }
@@ -803,6 +846,40 @@ export class MouseEvent extends Event {
   }
 }
 export class Point {
+  static distance(a, b) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  static interpolate(a, b, f) {
+    return new Point(b.x + (a.x - b.x) * f, b.y + (a.y - b.y) * f);
+  }
+  static polar(length, angle) {
+    return new Point(length * Math.cos(angle), length * Math.sin(angle));
+  }
+  setTo(x, y) {
+    this.x = x;
+    this.y = y;
+  }
+  copyFrom(p) {
+    this.setTo(p.x, p.y);
+  }
+  offset(dx, dy) {
+    this.x += dx;
+    this.y += dy;
+  }
+  equals(p) {
+    return this.x === p.x && this.y === p.y;
+  }
+  normalize(thickness) {
+    const len = this.length;
+    if (len) {
+      this.x *= thickness / len;
+      this.y *= thickness / len;
+    }
+  }
+  toString() {
+    return "(x=" + this.x + ", y=" + this.y + ")";
+  }
+
   constructor(x = 0, y = 0) {
     this.x = x;
     this.y = y;

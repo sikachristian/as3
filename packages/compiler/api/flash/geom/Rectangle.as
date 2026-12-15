@@ -9,6 +9,12 @@ package flash.geom {
         public var right:Number;
         public var bottom:Number;
         public function Rectangle(x:Number=0,y:Number=0,width:Number=0,height:Number=0) {}
+        public var topLeft:Point;
+        public var bottomRight:Point;
+        public var size:Point;
+        public function copyFrom(r:Rectangle):void {throw "native";}
+        public function inflatePoint(p:Point):void {throw "native";}
+        public function offsetPoint(p:Point):void {throw "native";}
         public function clone():Rectangle {throw "native";}
         public function equals(other:Rectangle):Boolean {throw "native";}
         public function setTo(x:Number,y:Number,w:Number,h:Number):void {throw "native";}

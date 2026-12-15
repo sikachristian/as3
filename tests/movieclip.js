@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  Point,
   Rectangle,
   MovieClip,
   Event,
@@ -7,6 +8,34 @@ import {
   KeyboardEvent,
 } from "../packages/runtime/index.js";
 export function movieclip() {
+  const origin = new Point(),
+    p = new Point(3, 4);
+  assert.equal(Point.distance(origin, p), 5);
+  assert(Point.interpolate(p, origin, 1).equals(p));
+  assert(Point.interpolate(p, origin, 0).equals(origin));
+  assert(Point.interpolate(p, origin, 0.25).equals(new Point(0.75, 1)));
+  assert(Math.abs(Point.polar(3, Math.PI / 2).y - 3) < 1e-9);
+  origin.normalize(8);
+  assert.equal(origin.length, 0);
+  p.normalize(10);
+  assert.equal(p.toString(), "(x=6, y=8)");
+  origin.copyFrom(p);
+  p.offset(-1, 2);
+  assert(!p.equals(origin));
+  assert.equal(origin.x, 6);
+  const box = new Rectangle(2, 2, 8, 9);
+  box.topLeft = p;
+  assert(box.bottomRight.equals(new Point(10, 11)));
+  box.bottomRight = new Point(12, 16);
+  assert(box.size.equals(new Point(7, 6)));
+  box.size = new Point(1, 3);
+  box.offsetPoint(new Point(-2, -4));
+  box.inflatePoint(new Point(2, 1));
+  const other = new Rectangle();
+  other.copyFrom(box);
+  box.setEmpty();
+  assert.equal(other.toString(), "(x=1, y=5, w=5, h=5)");
+  assert(other.topLeft.equals(new Point(1, 5)));
   const rect = new Rectangle(2, 2, 8, 8);
   rect.left = 1;
   rect.top = 1;
