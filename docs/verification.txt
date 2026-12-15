@@ -20,4 +20,4 @@ apps/desktop/agent.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%
-Export SHA256 9e3d24dfcd60d5c9ea5f77ca8f642e0c3778060c4d51a3c8537ffd9f3558f56d
+Export SHA256 575e22667629251f209d76d8a1f00cd47552f386941c28ea1d7525c8c02882be

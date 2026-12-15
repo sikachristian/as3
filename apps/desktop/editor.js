@@ -1122,6 +1122,142 @@ function curveEditor(box, key) {
     }
   }
 }
+const filterIndex = new WeakMap();
+let filterClipboard = [];
+const filterNames = {
+  shadow: "Drop shadow",
+  glow: "Glow",
+  blur: "Blur",
+  color: "Adjust color",
+};
+function newFilter(type) {
+  return {
+    type,
+    x: 6,
+    y: 6,
+    radius: 6,
+    color: type === "glow" ? "#ffffff" : "#000000",
+    brightness: 100,
+    contrast: 100,
+    saturation: 100,
+    hue: 0,
+  };
+}
+function filters(box, p) {
+  const list = p.effect ? [p.effect].flat() : [];
+  const index = Math.min(filterIndex.get(p) ?? 0, list.length - 1);
+  const fx = list[index];
+  function commit(stack, focus) {
+    if (stack.length) p.effect = stack;
+    else delete p.effect;
+    filterIndex.set(p, Math.max(0, focus));
+  }
+  function command(label, fn) {
+    return button(box, label, (event) => {
+      checkpoint();
+      fn(event);
+      refresh();
+    });
+  }
+  for (const [i, item] of list.entries()) {
+    button(
+      box,
+      i + 1 + " · " + filterNames[item.type],
+      () => {
+        filterIndex.set(p, i);
+        inspect();
+      },
+      i === index,
+    );
+    const toggle = command(
+      item.disabled ? "Enable effect " + (i + 1) : "Disable effect " + (i + 1),
+      (event) => {
+        if (event.ctrlKey) {
+          const disabled = !item.disabled;
+          for (const entry of list) entry.disabled = disabled;
+        } else if (event.altKey) {
+          const enable = !!item.disabled;
+          for (const entry of list)
+            entry.disabled = entry === item ? !enable : enable;
+        } else item.disabled = !item.disabled;
+      },
+    );
+    // macOS routes Control-click to contextmenu.
+    toggle.oncontextmenu = (event) => {
+      if (event.ctrlKey) {
+        event.preventDefault();
+        toggle.onclick(event);
+      }
+    };
+  }
+  options("Effect", fx?.type ?? "", { "": "None", ...filterNames }, (type) => {
+    const at = Math.max(0, index);
+    if (!type) list.splice(at, 1);
+    else list[at] = newFilter(type);
+    commit(list, at);
+  });
+  if (fx) {
+    options(
+      "Add effect",
+      "",
+      { "": "Choose filter…", ...filterNames },
+      (type) => commit([...list, newFilter(type)], list.length),
+    );
+    for (const [title, step] of [
+      ["Effect earlier", -1],
+      ["Effect later", 1],
+    ]) {
+      const dest = index + step;
+      command(title, () => {
+        list.splice(index, 1);
+        list.splice(dest, 0, fx);
+        commit(list, dest);
+      }).disabled = !list[dest];
+    }
+    for (const [label, disabled] of [
+      ["Enable all effects", false],
+      ["Disable all effects", true],
+    ])
+      command(label, () => {
+        for (const item of list) item.disabled = disabled;
+      });
+    for (const [title, source] of [
+      ["Copy effect", [fx]],
+      ["Copy all effects", list],
+    ]) {
+      button(box, title, () => {
+        filterClipboard = clone(source);
+        inspect();
+      });
+    }
+  }
+  command("Paste effects", () =>
+    commit([...list, ...clone(filterClipboard)], list.length),
+  ).disabled = !filterClipboard.length;
+  if (fx) {
+    const param = (k, label, min, max) =>
+      field(
+        label,
+        fx[k],
+        (value) => (fx[k] = Math.max(min, Math.min(max, value))),
+        "number",
+      );
+    if (fx.type === "color") {
+      param("brightness", "Brightness %", 0, 400);
+      param("contrast", "Contrast %", 0, 400);
+      param("saturation", "Saturation %", 0, 400);
+      param("hue", "Hue", -360, 360);
+    } else {
+      param("radius", "Softness", 0, 100);
+      if (fx.type !== "blur")
+        field("Effect color", fx.color, (c) => (fx.color = c), "color");
+      if (fx.type === "shadow") {
+        param("x", "Offset X", -1000, 1000);
+        param("y", "Offset Y", -1000, 1000);
+      }
+    }
+  }
+}
 function inspect() {
   const box = $("properties");
   box.replaceChildren();
@@ -1424,56 +1560,7 @@ function inspect() {
     }
     options("Mask layer", p.mask ?? "", masks, (name) => (p.mask = name));
   }
-  const fx = p.effect;
-  options(
-    "Effect",
-    fx?.type ?? "",
-    {
-      "": "None",
-      shadow: "Drop shadow",
-      glow: "Glow",
-      blur: "Blur",
-      color: "Adjust color",
-    },
-    (type) => {
-      if (!type) delete p.effect;
-      else
-        p.effect = {
-          type,
-          x: 6,
-          y: 6,
-          radius: 6,
-          color: type === "glow" ? "#ffffff" : "#000000",
-          brightness: 100,
-          contrast: 100,
-          saturation: 100,
-          hue: 0,
-        };
-    },
-  );
-  if (fx) {
-    const param = (k, label, min, max) =>
-      field(
-        label,
-        fx[k],
-        (value) => (fx[k] = Math.max(min, Math.min(max, value))),
-        "number",
-      );
-    if (fx.type === "color") {
-      param("brightness", "Brightness %", 0, 400);
-      param("contrast", "Contrast %", 0, 400);
-      param("saturation", "Saturation %", 0, 400);
-      param("hue", "Hue", -360, 360);
-    } else {
-      param("radius", "Softness", 0, 100);
-      if (fx.type !== "blur")
-        field("Effect color", fx.color, (c) => (fx.color = c), "color");
-      if (fx.type === "shadow") {
-        param("x", "Offset X", -1000, 1000);
-        param("y", "Offset Y", -1000, 1000);
-      }
-    }
-  }
+  filters(box, p);
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");

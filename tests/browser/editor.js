@@ -98,6 +98,9 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     await page.screenshot({ path: "coverage/home.png" });
+    await (
+      await import("./effects.js")
+    ).checkEffects(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],

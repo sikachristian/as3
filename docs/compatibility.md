@@ -30,7 +30,7 @@ Verified here means observed for the stated operation on the Mac with Chrome 159
 | Clock and debug | ENTER_FRAME, EXIT_FRAME, timer repeat, completion, reset, cancellation, getTimer and trace | Timers advance on browser animation frames, at most once per refresh. Player pause suspends timers. getTimer measures elapsed wall time since linking. Test Movie retains the last 32,000 trace characters |
 | Scene navigation | Named scene ranges, label routing and scene-local frame numbers | Shared layers and globally unique labels |
 | Shape and pose | Rectangle, ellipse and diamond morphs, draggable two-bone IK and FK with keyed angles, tapered smooth fills and vector or bitmap strip meshes | Arbitrary contour matching, longer chains, painted vertex weights and physics pending |
-| Instance effects | Blur, shadow, glow and color adjustment | One effect per placement. Filter stacks pending |
+| Instance effects | Blur, shadow, glow and color adjustment | Ordered filter stacks, copy and paste, per-filter toggles and group controls. Bevel and gradient filters pending |
 | Export | Standalone HTML, transparent sprite sheet, JSON frame map and PNG sequence | Raster output omits scripts, audio and native controls. Silent VP8 WebM export available in browsers with a VP8 WebCodecs encoder. Audio muxing pending |
 | Other playback | Video and complete lifecycle order | Pending |
 | Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking | Excluded |

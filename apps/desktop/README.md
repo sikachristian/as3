@@ -216,3 +216,7 @@ Open project accepts .swf files. For FWS or CWS files, Studio extracts DefineBit
 In Document Properties, XFL beta and FLA beta write the same ZIP-based XML package under either extension. Open project reads this small subset from stored or deflated archives. Try two linked solid rectangles, key their positions, then reopen the archive and move either instance. Layers use identifier-style names. Transform animation is sampled into one key per frame. Only one scene, one symbol per layer and solid rectangular library artwork are supported. The XML files use generated library names. Save a Studio copy for labels, unused assets and editor state. Keep the source file intact. CS6 interoperability is unverified.
 
 For an uncompressed XFL project, choose Open XFL folder and select the directory containing DOMDocument.xml and LIBRARY. The reader processes those XML documents locally. To inspect an exported archive as files, unzip the XFL beta download into a new folder. The same rectangle and timeline restrictions apply. Stored and compressed ZIP members are checked against their CRC-32 before XML parsing.
+
+## Filter stacks
+
+Choose an Effect in Properties, then Add effect. Select a numbered filter to edit it. Choose None to remove it. Earlier and Later change the rendering order. Alt or Option toggles the other filters and Control toggles the entire stack. Copy effect or Copy all effects, then select a destination and use Paste effects to append independent copies.

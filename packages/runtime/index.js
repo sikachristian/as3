@@ -1992,6 +1992,15 @@ export async function createPlayer({
     hardlight: "hard-light",
     layer: "source-over",
   };
+  function filterChain(value, scale) {
+    return (
+      [value]
+        .flat()
+        .filter((fx) => !fx.disabled)
+        .map((fx) => effectStyle(fx, scale))
+        .join(" ") || "none"
+    );
+  }
   function effectStyle(fx, scale) {
     if (fx.type === "color")
       return `brightness(${fx.brightness}%) contrast(${fx.contrast}%) saturate(${fx.saturation}%) hue-rotate(${fx.hue}deg)`;
@@ -2030,7 +2039,7 @@ export async function createPlayer({
       output.resetTransform();
       output.globalCompositeOperation =
         blends[clip.blendMode] ?? clip.blendMode;
-      if (fx) output.filter = effectStyle(fx, devicePixelRatio);
+      if (fx) output.filter = filterChain(fx, devicePixelRatio);
       output.drawImage(target.canvas, 0, 0);
       output.restore();
     }
@@ -2094,7 +2103,7 @@ export async function createPlayer({
       style.opacity = ctx.globalAlpha;
       const fx = clip.placement.effect;
       style.filter = fx
-        ? effectStyle(fx, container.clientWidth / scene.width)
+        ? filterChain(fx, container.clientWidth / scene.width)
         : "none";
     }
     if (shown && clip instanceof SimpleButton) {
