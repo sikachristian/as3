@@ -1,3 +1,4 @@
+import { crc32 } from "node:zlib";
 import { readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
@@ -252,6 +253,9 @@ export async function editor(origin, map) {
     videoDoc.scene.symbols.app.frames = 12;
     videoDoc.scene.fps = 12;
     await upload(videoDoc);
+    const sequence = await download("sheet");
+    const batch = await readFile(await sequence.path());
+    assert.equal(batch.readUInt16LE(batch.length - 12), 14);
     const movie = await download("videoExport");
     await movie.saveAs("coverage/animation.webm");
     const binary = await readFile(await movie.path());
@@ -333,6 +337,10 @@ export async function editor(origin, map) {
       entries[bytes.toString("utf8", off + 30, start)] = bytes.subarray(
         start,
         start + len,
+      );
+      assert.equal(
+        crc32(bytes.subarray(start, start + len)),
+        bytes.readUInt32LE(off + 14),
       );
       off = start + len;
     }

@@ -147,13 +147,15 @@ function bundle(files) {
     size = 0;
   const word = (...nums) => Uint8Array.from(nums.flatMap((n) => [n, n >>> 8]));
   const long = (...nums) => word(...nums.flatMap((n) => [n, n >>> 16]));
+  const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+    for (let bit = 0; bit < 8; bit++)
+      value = (value >>> 1) ^ ((value & 1) * 0xedb88320);
+    return value;
+  });
   for (const [path, bytes] of files) {
     const name = new TextEncoder().encode(path);
     let crc = -1;
-    for (const byte of bytes) {
-      crc ^= byte;
-      for (let n = 0; n < 8; n++) crc = (crc >>> 1) ^ ((crc & 1) * 0xedb88320);
-    }
+    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
     const fields = [
       word(20, 0, 0, 0, 33),
       long(~crc, bytes.length, bytes.length),
@@ -367,7 +369,15 @@ async function rasterize() {
       sheet.getContext("2d").drawImage(tile, x, y);
       const file = "frames/" + String(i + 1).padStart(4, "0") + ".png";
       frames.push({ file, x, y, w, h, time: i / fps });
-      files.push([file, await png(tile)]);
+      // Avoid waiting for a separate browser idle period for each frame.
+      files.push([
+        file,
+        Uint8Array.from(atob(tile.toDataURL().split(",")[1]), (ch) =>
+          ch.charCodeAt(0),
+        ),
+      ]);
+      note("Rendering PNG " + (i + 1) + " / " + count);
+      if (i % 8 === 0) await new Promise(requestAnimationFrame);
     }
     files.push(
       ["sheet.png", await png(sheet)],
