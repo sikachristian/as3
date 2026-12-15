@@ -1,3 +1,4 @@
+import { readEffects } from "./effects.js";
 // Timeline-oriented XFL import. XML is only used as data. Embedded scripts
 // are kept outside the compiler inputs, along with their original locations.
 const round = (n) => Math.round(n * 100) / 100;
@@ -102,6 +103,69 @@ function box() {
           };
     },
   };
+}
+// XFL stores parentLayerIndex in front-to-back order. A Studio mask
+// references a single placement, so retain the whole mask layer as a
+// synchronized Graphic. An empty exposure then clips everything without
+// cutting or restarting any of the masked artwork's independent exposures.
+function linkMasks(records, def, symbols, used, allocate, warnings) {
+  let preceding;
+  for (const [index, record] of records.entries()) {
+    const { layer } = record;
+    const type = layer.getAttribute("layerType");
+    if (type === "mask") {
+      preceding = record;
+      let name = "maskLayer" + (index + 1);
+      while (used.has(name)) name += "_";
+      used.add(name);
+      record.name = name;
+      continue;
+    }
+    const parent = layer.hasAttribute("parentLayerIndex")
+      ? records[Number(layer.getAttribute("parentLayerIndex"))]
+      : type === "masked"
+        ? preceding
+        : undefined;
+    const mask = parent?.name ? parent : parent?.mask;
+    if (mask) {
+      record.mask = mask;
+      for (const p of record.children) {
+        p.mask = mask.name;
+        mask.active = true;
+      }
+    } else if (type === "masked")
+      warnings.add("Masked layer without a mask parent");
+  }
+  for (const { layer, children, name, active } of records.reverse()) {
+    if (!name) {
+      def.children.push(...children);
+      continue;
+    }
+    const title = layer.getAttribute("name") || "Mask";
+    const symbol = allocate();
+    // Layer visibility and locking belong on the outer placement. Unlocking
+    // it should allow the user to edit the original contours in place.
+    for (const child of children) {
+      delete child.hidden;
+      delete child.locked;
+    }
+    symbols[symbol] = { title, frames: def.frames, children, art: [] };
+    const p = {
+      name,
+      symbol,
+      sync: "once",
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+      alpha: 1,
+    };
+    if (!active) p.guide = true;
+    if (!active || layer.getAttribute("visible") === "false") p.hidden = true;
+    if (layer.getAttribute("locked") === "true") p.locked = true;
+    def.children.push(p);
+  }
 }
 export function timelineProject(docs, project, num, check) {
   const { scene } = project,
@@ -291,7 +355,7 @@ export function timelineProject(docs, project, num, check) {
         const duplicate =
           matrix &&
           matrix.isEqualNode(el.querySelector(":scope > matrix > Matrix"));
-        if (symbol)
+        if (symbol) {
           children.push({
             name: "member" + children.length,
             symbol,
@@ -299,6 +363,8 @@ export function timelineProject(docs, project, num, check) {
               ? { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, alpha: 1 }
               : transform(child)),
           });
+          readEffects(child, children.at(-1), num, check, warnings);
+        }
       }
       symbols[id] = { title, frames: 1, children, art: [] };
     } else if (type === "DOMShape" || type === "DOMRectangleObject")
@@ -328,10 +394,12 @@ export function timelineProject(docs, project, num, check) {
     check(timeline.length === 1);
     const def = symbols[id],
       used = new Set();
-    if (xml.querySelector("filters > *")) warnings.add("Filters omitted");
-    for (const layer of [
-      ...timeline[0].querySelectorAll("layers > DOMLayer"),
-    ].reverse()) {
+    if (xml.querySelector("DOMSymbolItem > filters > *, DOMDocument > filters > *")) warnings.add("Filters omitted");
+    const records = Array.from(
+      timeline[0].querySelectorAll("layers > DOMLayer"),
+      (layer) => ({ layer, children: [] }),
+    );
+    for (const { layer, children } of [...records].reverse()) {
       const label = layer.getAttribute("name") ?? "Layer";
       const frames = [...layer.querySelectorAll("frames > DOMFrame")];
       for (const [i, frame] of frames.entries()) {
@@ -370,6 +438,7 @@ export function timelineProject(docs, project, num, check) {
           used.add(name);
           const pos = transform(el),
             p = { symbol, name, show: [start, end], ...pos };
+          readEffects(el, p, num, check, warnings);
           if (
             layer.getAttribute("layerType") === "guide" ||
             layer.getAttribute("visible") === "false"
@@ -409,10 +478,14 @@ export function timelineProject(docs, project, num, check) {
               p.keys[end + 1] = { visible: false };
             }
           }
-          def.children.push(p);
+          children.push(p);
         }
       }
     }
+    linkMasks(records, def, symbols, used, () => {
+      check(++placements < 6000);
+      return "mask" + ++serial;
+    }, warnings);
   }
   // A single-color vector can be fully edited as Studio paint. Rebase
   // to its top left while preserving the original stage position.

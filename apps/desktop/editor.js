@@ -1,3 +1,4 @@
+import { newFilter, reliefTypes } from "./effects.js";
 import { gallery, requestArchive, thumbnail } from "./gallery.js";
 import { svgFrame } from "./svg-export.js";
 import { movieAudio, timelineWav, mixTimeline, streamVoices, decodeCue, playCue } from "./movie-audio.js";
@@ -6986,7 +6987,6 @@ function placeMotion(p, data, event, last) {
   root.frames = Math.max(root.frames, last);
   replaceFrames(p, frame, next ? next - 1 : root.frames, keys);
 }
-const reliefTypes = new Set(["bevel", "gradientGlow", "gradientBevel"]);
 function validRelief(fx) {
   const stops = fx.gradientStops;
   return (
@@ -7037,40 +7037,6 @@ const filterNames = {
   blur: "Blur",
   color: "Adjust color",
 };
-function newFilter(type) {
-  const glow = type === "gradientGlow";
-  const stops = [
-    { offset: 0, alpha: 1, color: "#000000" },
-    { offset: 1, alpha: 1, color: "#ffffff" },
-  ];
-  if (type === "gradientBevel")
-    stops.splice(1, 0, { offset: 0.5, alpha: 0, color: "#808080" });
-  return {
-    ...(reliefTypes.has(type) && {
-      angle: 45,
-      distance: glow ? 0 : 4,
-      strength: 100,
-      quality: "2",
-      region: glow ? "outer" : "inner",
-      gradientStops: glow
-        ? [
-            { offset: 0, alpha: 0, color: "#ff2200" },
-            { offset: 0.5, alpha: 1, color: "#ffbb00" },
-            { offset: 1, alpha: 1, color: "#ffffcc" },
-          ]
-        : stops,
-    }),
-    type,
-    x: 6,
-    y: 6,
-    radius: 6,
-    color: type === "glow" ? "#ffffff" : "#000000",
-    brightness: 100,
-    contrast: 100,
-    saturation: 100,
-    hue: 0,
-  };
-}
 // A color effect is an instance transform, independent of the symbol's paint.
 // Keep the eight coefficients with the key so intermediate poses can be baked.
 function colorEffectControls(p) {

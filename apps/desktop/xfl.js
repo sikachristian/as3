@@ -279,7 +279,7 @@ function project(docs, name, main) {
   );
   if (
     [...docs.values()].some((xml) =>
-      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *"),
+      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMGroup,filters > *,DOMLayer[layerType=mask]"),
     )
   ) {
     return import("./xfl-timeline.js").then(({ timelineProject }) =>

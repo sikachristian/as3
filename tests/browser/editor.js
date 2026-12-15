@@ -106,7 +106,7 @@ export async function editor(origin, map) {
     // Instrument each module once. Every reload still creates a new coverage
     // object in the page and contributes its own execution counts.
     for (const name of [
-      "workspace.js", "editor.js", "player.js", "xfl-timeline.js",
+      "workspace.js", "effects.js", "editor.js", "player.js", "xfl-timeline.js",
       "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js",
       "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
@@ -158,6 +158,7 @@ export async function editor(origin, map) {
       (await import("./library-transfer.js")).checkLibraryTransfer,
       (await import("./guide-style.js")).checkGuideStyle,
       (await import("./xfl-paint.js")).checkXflPaint,
+      (await import("./xfl-mask.js")).checkXflMask,
       (await import("./publish-audio.js")).checkPublishAudio,
       (await import("./motion-plus.js")).checkMotionPlus,
       (await import("./tween-spin.js")).checkTweenSpin,
@@ -1431,7 +1432,7 @@ export async function editor(origin, map) {
       assert.deepEqual(reopened.scene.symbols.scene.labels, stage.labels);
       await prop("X", 42);
       await page.getByTitle("second · 2", { exact: true }).click();
-      assert.equal(Number(await page.getByLabel("Opacity %").inputValue()), 50);
+      assert.equal(Number(await page.getByLabel("Opacity %", { exact: true }).inputValue()), 50);
       assert.ok(
         Math.abs(
           Number(
@@ -1589,39 +1590,7 @@ export async function editor(origin, map) {
     assert.equal(batch.readUInt16LE(batch.length - 12), 14);
     const movie = await download("videoExport");
     await movie.saveAs("coverage/animation.webm");
-    const binary = await readFile(await movie.path());
-    const result = await page.evaluate(
-      async (url) => {
-        const el = document.createElement("video");
-        const ready = new Promise((resolve, reject) => {
-          el.onloadeddata = resolve;
-          el.onerror = reject;
-        });
-        el.src = url;
-        await ready;
-        const c = new OffscreenCanvas(80, 40).getContext("2d");
-        const red = () => {
-          c.drawImage(el, 0, 0);
-          return c.getImageData(10, 10, 1, 1).data[0];
-        };
-        const first = new Promise((resolve) => (el.onseeked = resolve));
-        el.currentTime = 0.01;
-        await first;
-        const before = red();
-        const sought = new Promise((resolve) => (el.onseeked = resolve));
-        el.currentTime = 0.65;
-        await sought;
-        return [
-          before > 200,
-          red() < 30 && c.getImageData(50, 10, 1, 1).data[0] > 200,
-          el.videoWidth,
-          el.videoHeight,
-          el.duration,
-        ];
-      },
-      "data:video/webm;base64," + binary.toString("base64"),
-    );
-    assert.deepEqual(result, [true, true, 80, 40, 1]);
+    await (await import("./webm-seek.js")).checkWebMSeek(page, movie);
     await page.evaluate(() => {
       window.originalEncoder = VideoEncoder;
       window.VideoEncoder = class {

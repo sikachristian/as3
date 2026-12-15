@@ -632,3 +632,9 @@ Brush and Eraser retain pressure and tilt when supplied by the browser. The tool
 ### Recover editable XFL artwork
 
 The timeline importer preserves skew and reflection, gradient stop positions and opacity, tint and channel adjustments, guide and lock state, and the first frame of Graphic instances. Color and skew can change during a motion span. Check recovered projects against a reference render before relying on them for production.
+
+### XFL masks and filters
+
+A vector mask layer becomes an editable Graphic with its own exposures. The artwork underneath keeps its timing, including across blank mask frames. Bitmap and text silhouettes and intersections of nested masks still need manual work.
+
+Instance effects import in stack order. Studio reads blur, glow, drop shadow, bevel, gradient glow, gradient bevel and Adjust Color. It converts shadow angles to X and Y offsets and averages unequal blur axes. Glow and shadow intensity, color adjustments and filter rendering can differ from Flash. Review the import warnings for skipped effects and unsupported blend modes.

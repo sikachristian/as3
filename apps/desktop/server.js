@@ -184,6 +184,7 @@ export function studio(config) {
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
         "/xfl-text.js": "apps/desktop/xfl-text.js",
+        "/effects.js": "apps/desktop/effects.js",
         "/xfl-shape.js": "apps/desktop/xfl-shape.js",
         "/import-names.js": "apps/desktop/import-names.js",
         "/preview-frames.js": "apps/desktop/preview-frames.js",
