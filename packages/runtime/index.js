@@ -300,9 +300,14 @@ export function draw(ctx, [kind, x, y, a, b, color, radius = 0]) {
     ctx.fillText(b, x, y);
   } else throw Error("Unsupported artwork " + kind);
 }
+const properties = ["x", "y", "scaleX", "scaleY", "rotation", "alpha"];
 export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
+    rotation: p.rotation ?? 0,
+    scaleX: p.scaleX ?? 1,
+    scaleY: p.scaleY ?? 1,
+    alpha: p.alpha ?? 1,
     x: p.x ?? 0,
     y: p.y ?? 0,
     visible: !show || (f >= show[0] && f <= show[1]),
@@ -320,8 +325,10 @@ export function pose(p, f) {
       const from = keys[a];
       Object.assign(value, from);
       if (from.tween && b && keys[b].visible) {
-        for (const k of ["x", "y"])
-          value[k] = from[k] + ((keys[b][k] - from[k]) * (f - a)) / (b - a);
+        for (const k of properties) {
+          const end = keys[b][k] ?? value[k];
+          value[k] += ((end - value[k]) * (f - a)) / (b - a);
+        }
       }
     }
   }
@@ -340,10 +347,7 @@ function applyFrame(clip) {
     child._shown = v.visible;
     if (p.sync)
       child.enter(graphicFrame(p, clip.currentFrame, child.totalFrames));
-    if (p.keys) {
-      child.x = v.x;
-      child.y = v.y;
-    }
+    if (p.keys) for (const k of properties) child[k] = v[k];
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
 }

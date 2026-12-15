@@ -136,7 +136,9 @@ function bounds(p) {
     d = symbol(p);
   const w = d.w ?? scene.width * 0.22,
     h = d.h ?? scene.height * 0.15;
-  return { ...v, w, h, x: v.x + (d.left ?? 0), y: v.y + (d.top ?? 0) };
+  const matrix = new DOMMatrix().rotate(v.rotation).scale(v.scaleX, v.scaleY);
+  const delta = matrix.transformPoint({ x: d.left ?? 0, y: d.top ?? 0 });
+  return { ...v, w, h, matrix, x: v.x + delta.x, y: v.y + delta.y };
 }
 function offset(axis) {
   return path.length === 1 ? 0 : Math.round(scene[axis] / 4);
@@ -145,6 +147,8 @@ function highlight(b) {
   $("selection").hidden = !b?.visible;
   if (b)
     Object.assign($("selection").style, {
+      transformOrigin: "0 0",
+      transform: b.matrix?.toString() ?? "none",
       left: (100 * (b.x + offset("width"))) / scene.width + "%",
       top: (100 * (b.y + offset("height"))) / scene.height + "%",
       width: (100 * b.w) / scene.width + "%",
@@ -240,7 +244,7 @@ function updateArt(d) {
 }
 function move(p, x, y) {
   if (p.keys) {
-    p.keys[frame] = { ...p.keys[frame], x, y, visible: true };
+    p.keys[frame] = { ...pose(p, frame), x, y, visible: true };
   } else {
     p.x = x;
     p.y = y;
@@ -310,6 +314,25 @@ function inspect() {
   });
   field("X", v.x, (x) => move(p, x, v.y), "number");
   field("Y", v.y, (y) => move(p, v.x, y), "number");
+  for (const [k, label] of Object.entries({
+    rotation: "Rotation",
+    alpha: "Opacity %",
+    scaleX: "Scale X %",
+    scaleY: "Scale Y %",
+  })) {
+    const factor = k === "rotation" ? 1 : 100;
+    field(
+      label,
+      Number((v[k] * factor).toFixed(3)),
+      (n) => {
+        const value = n / factor;
+        if (p.track?.[0] === k) delete p.track;
+        const target = p.keys ? (p.keys[frame] = { ...v }) : p;
+        target[k] = k === "alpha" ? Math.max(0, Math.min(1, value)) : value;
+      },
+      "number",
+    );
+  }
   if (d.w && !d.children) {
     field(
       "Width",
@@ -564,8 +587,7 @@ function insert(mode) {
       p.keys ??= { 1: pose(p, 1) };
       delete p.track;
       p.keys[frame] = {
-        x: v.x,
-        y: v.y,
+        ...v,
         visible: mode !== "empty",
         tween: mode === "tween",
       };
@@ -629,9 +651,14 @@ $("surface").onpointerdown = (e) => {
   const { x, y } = point(e);
   if (tool === "select") {
     selected = items.findLastIndex((p) => {
-      const b = bounds(p);
+      const b = bounds(p),
+        local = b.matrix.inverse().transformPoint({ x: x - b.x, y: y - b.y });
       return (
-        b.visible && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
+        b.visible &&
+        local.x >= 0 &&
+        local.x <= b.w &&
+        local.y >= 0 &&
+        local.y <= b.h
       );
     });
     refresh();

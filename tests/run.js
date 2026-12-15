@@ -20,6 +20,17 @@ assert.equal(
   12,
 );
 assert.equal(pose({ keys: { 1: { x: 12, tween: true } } }, 7).x, 12);
+const oldTween = pose(
+  {
+    scaleX: 2,
+    keys: { 1: { x: 6, y: 4, tween: true }, 3: { x: 10, y: 8, visible: true } },
+  },
+  2,
+);
+assert.deepEqual(
+  [oldTween.x, oldTween.y, oldTween.scaleX, oldTween.alpha],
+  [8, 6, 2, 1],
+);
 assert.equal(graphicFrame({ sync: "single", start: 7 }, 500, 12), 7);
 const scene = JSON.parse(fs.readFileSync("examples/station/project.json"));
 for (const change of [

@@ -125,6 +125,10 @@ export async function editor(origin, map) {
     await page.getByLabel("Playback", { exact: true }).selectOption("single");
     await page.getByLabel("Playback", { exact: true }).selectOption("");
     await frame(1);
+    await page.getByText("Edit symbol", { exact: true }).click();
+    await page.click('[title="hand · 1"]');
+    await prop("Rotation", -15);
+    await page.locator("#crumbs button").first().click();
     await click("extend");
     assert.equal(
       await page.locator(".track:first-child button").nth(26).innerText(),
@@ -192,7 +196,21 @@ export async function editor(origin, map) {
     await click("key");
     await prop("X", 400);
     await prop("Y", 180);
+    await prop("Rotation", 90);
+    await prop("Scale X %", 200);
+    await prop("Scale Y %", 50);
+    await prop("Opacity %", 40);
     await frame(11);
+    for (const [label, n] of [
+      ["Rotation", 45],
+      ["Opacity %", 70],
+      ["Scale X %", 150],
+      ["Scale Y %", 75],
+    ])
+      assert.equal(
+        await page.getByLabel(label, { exact: true }).inputValue(),
+        String(n),
+      );
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),
       "236",
@@ -225,6 +243,12 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
+    await prop("Rotation", 90);
+    await draw("select", 210, 40, 0, 0);
+    assert.equal(
+      await page.getByLabel("Rotation", { exact: true }).inputValue(),
+      "90",
+    );
     await draw("output", 400, 40, 220, 50);
     await prop("Text", "Hello");
     await prop("Type size", 26);
