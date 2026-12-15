@@ -13,6 +13,7 @@ let path = [],
   tool,
   drag,
   timer,
+  copiedPose,
   players = [],
   past = [],
   future = [];
@@ -51,6 +52,7 @@ document
   .querySelectorAll("[data-tool]")
   .forEach((el) => (el.onclick = () => choose(el.dataset.tool)));
 function openProject(data) {
+  copiedPose = null;
   $("search").value = "";
   doc = clone(data);
   path = [doc.scene.root];
@@ -371,8 +373,8 @@ function inspect() {
     for (const layer of items) if (layer.mask === p.name) layer.mask = n;
     p.name = n;
   });
-  field("X", v.x, (x) => move(p, x, v.y), "number");
-  field("Y", v.y, (y) => move(p, v.x, y), "number");
+  field("X", Number(v.x.toFixed(3)), (x) => move(p, x, v.y), "number");
+  field("Y", Number(v.y.toFixed(3)), (y) => move(p, v.x, y), "number");
   for (const [k, label] of Object.entries({
     rotation: "Rotation",
     alpha: "Opacity %",
@@ -392,6 +394,19 @@ function inspect() {
       "number",
     );
   }
+  button(box, "Copy pose", () => {
+    copiedPose = clone(v);
+    refresh();
+  });
+  button(box, "Paste pose", () => {
+    checkpoint();
+    p.keys ??= { 1: pose(p, 1) };
+    delete p.track;
+    p.keys[frame] = clone(copiedPose);
+    refresh();
+  }).disabled = !copiedPose;
+  if (p.keys?.[frame])
+    button(box, "Clear key · ⇧F6", clearKey).className = "wide";
   if (p.keys?.[frame]?.tween) {
     const key = p.keys[frame];
     options(
@@ -646,6 +661,14 @@ function shiftAfter(data) {
       delete data[f];
     }
 }
+function clearKey() {
+  const p = current();
+  if (!p?.keys?.[frame] || p.locked) return;
+  checkpoint();
+  delete p.keys[frame];
+  if (!Object.keys(p.keys).length) delete p.keys;
+  refresh();
+}
 function insert(mode) {
   if (mode !== "extend" && current()?.locked) return;
   checkpoint();
@@ -702,7 +725,8 @@ document.onkeydown = (e) => {
   const mode = { F5: "extend", F6: "key", F7: "empty", F8: "convert" }[e.key];
   if (mode) {
     e.preventDefault();
-    insert(mode);
+    if (mode === "key" && e.shiftKey) clearKey();
+    else insert(mode);
   }
 };
 function stop() {

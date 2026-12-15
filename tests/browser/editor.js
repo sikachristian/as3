@@ -216,6 +216,19 @@ export async function editor(origin, map) {
     await prop("Scale X %", 200);
     await prop("Scale Y %", 50);
     await prop("Opacity %", 40);
+    await page.getByText("Copy pose", { exact: true }).click();
+    await frame(9);
+    await page.getByText("Paste pose", { exact: true }).click();
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "400",
+    );
+    await page.keyboard.press("Shift+F6");
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "203.2",
+    );
+    await page.keyboard.press("Shift+F6");
     await frame(11);
     for (const [label, n] of [
       ["Rotation", 45],
@@ -272,6 +285,8 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
+    await page.getByText("Paste pose", { exact: true }).click();
+    await page.getByText("Clear key · ⇧F6", { exact: true }).click();
     const layer = (label) =>
       page.getByRole("button", { name: label, exact: true }).click();
     await layer("Lower layer");
