@@ -202,3 +202,5 @@ Enable Edit range, then drag a visible instance with Select. Its poses across th
 Toggle the square in a Timeline row for a colored outline. Change its color under Properties. Use the column header for all layers or Option-click a square for the other layers. Outlines in the onion toolbar affects adjacent frames. Native controls and images use bounding boxes. These previews leave Test Movie and publish fills intact.
 
 Use Frame view in the Timeline to change cell width. Short reduces row height. Tint highlights tween sequences. Each layer also has a height multiplier in Properties. Cell width stays fixed for the named states inside a Button.
+
+Drag across the numbered header to scrub the stage. Drag the ends of an onion span to adjust the range. Center brings the current frame back into view. Drag the border above Timeline to resize it or the divider after the header switches to widen layer names.

@@ -611,6 +611,75 @@ new ResizeObserver(() => {
 $("grid").onchange = () => ($("guide").hidden = !$("grid").checked);
 let onionAnchor = 1,
   customRange;
+function scrubStart(event) {
+  stop();
+  const cell = event.currentTarget,
+    header = cell.parentNode,
+    start = frame;
+  const initial = Array.from(header.children).indexOf(cell);
+  const width = cell.getBoundingClientRect().width;
+  cell.setPointerCapture(event.pointerId);
+  cell.onpointermove = (move) => {
+    const next = Math.max(
+      1,
+      Math.min(
+        root.frames,
+        initial + Math.round((move.clientX - event.clientX) / width),
+      ),
+    );
+    if (next === frame) return;
+    for (const row of $("rows").children) {
+      row.children[frame].classList.remove("active");
+      row.children[next].classList.add("active");
+    }
+    frame = next;
+    $("frame").value = next;
+    paint();
+  };
+  cell.onpointerup = cell.onpointercancel = (end) => {
+    cell.onpointerup = cell.onpointercancel = cell.onpointermove = null;
+    if (end.type === "pointercancel") frame = start;
+    else if (start === frame) return;
+    refresh();
+  };
+}
+$("centerFrame").onclick = () => {
+  const rows = $("rows"),
+    head = rows.firstElementChild,
+    cell = head.children[frame];
+  const width = head.firstElementChild.offsetWidth;
+  rows.scrollLeft =
+    cell.offsetLeft -
+    width +
+    (cell.offsetWidth - (rows.clientWidth - width)) / 2;
+};
+function splitter(handle, panel, axis, property, min, max) {
+  handle.onpointerdown = (start) => {
+    const initial =
+      panel.getBoundingClientRect()[axis === "clientX" ? "width" : "height"];
+    handle.setPointerCapture(start.pointerId);
+    handle.onpointermove = (move) => {
+      const delta = (move[axis] - start[axis]) * (axis === "clientX" ? 1 : -1);
+      $("work").style.setProperty(
+        property,
+        Math.max(min, Math.min(max(), initial + delta)) + "px",
+      );
+    };
+    handle.onpointerup = handle.onpointercancel = (end) => {
+      handle.onpointermove = handle.onpointerup = handle.onpointercancel = null;
+      if (end.type === "pointercancel")
+        $("work").style.setProperty(property, initial + "px");
+    };
+  };
+}
+splitter(
+  $("timelineGrip"),
+  document.querySelector(".timeline"),
+  "clientY",
+  "--timeline-height",
+  110,
+  () => innerHeight - 300,
+);
 function markerStart(event) {
   stop();
   const cell = event.currentTarget,
@@ -715,7 +784,7 @@ function paint() {
     cell.classList.toggle("ghostSpan", enabled && f >= first && f <= last);
     const edge = enabled && (f === first || f === last);
     cell.classList.toggle("ghostEdge", edge);
-    cell.onpointerdown = edge ? markerStart : null;
+    cell.onpointerdown = edge ? markerStart : scrubStart;
   }
   for (const ghost of enabled ? [false, true] : [false]) {
     const copy = canvasScene();
@@ -2009,6 +2078,13 @@ function timeline() {
         $("layerMenu").showModal();
       };
     layerSwitches(head, i);
+    if (!p) {
+      const handle = document.createElement("div");
+      handle.id = "namesGrip";
+      handle.title = "Resize layer names";
+      head.append(handle);
+      splitter(handle, head, "clientX", "--names", 140, () => 420);
+    }
     for (let f = 1; f <= root.frames; f++) {
       const mark =
         i < 0

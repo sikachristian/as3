@@ -166,7 +166,7 @@ article button {
   min-width: 900px;
   display: grid;
   grid-template:
-    50px minmax(240px, 1fr) clamp(186px, 26vh, 340px)
+    50px minmax(240px, 1fr) var(--timeline-height, clamp(186px, 26vh, 340px))
     / 52px minmax(0, 1fr) 260px;
   background: var(--line);
   gap: 1px;
@@ -727,7 +727,7 @@ pre:empty {
 .layerHead {
   display: flex;
   align-items: center;
-  width: 180px;
+  width: var(--names, 180px);
   position: sticky;
   left: 0;
   z-index: 1;
@@ -835,4 +835,27 @@ pre:empty {
 #rows.narrow .track > button {
   font-size: 9px;
   letter-spacing: -1px;
+}
+
+#timelineGrip {
+  height: 5px;
+  flex: none;
+  background: var(--line);
+  cursor: ns-resize;
+  touch-action: none;
+}
+#namesGrip {
+  width: 6px;
+  align-self: stretch;
+  background: var(--line);
+  cursor: ew-resize;
+  touch-action: none;
+}
+#namesGrip:hover,
+#timelineGrip:hover {
+  background: var(--cyan);
+}
+.track:first-child > button {
+  cursor: ew-resize;
+  touch-action: none;
 }

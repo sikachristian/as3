@@ -345,6 +345,47 @@ export async function editor(origin, map) {
     await op("span");
     await draw("rect", 80, 80, 128, 64);
     await prop("Instance", "rangeBox");
+    const resizePanel = async (id, x, y, cancel = false) => {
+      const node = page.locator("#" + id),
+        b = await node.boundingBox();
+      await page.mouse.move(b.x + 2, b.y + 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 2 + x, b.y + 2 + y);
+      if (cancel) await node.dispatchEvent("pointercancel");
+      await page.mouse.up();
+    };
+    const panelSize = async () =>
+      (await page.locator(".timeline").boundingBox()).height;
+    const heightBefore = await panelSize();
+    await resizePanel("timelineGrip", 0, -40);
+    assert.equal(await panelSize(), heightBefore + 40);
+    await resizePanel("timelineGrip", 0, 40);
+    await resizePanel("namesGrip", 50, 0, true);
+    const namesWidth = async () =>
+      (await page.locator(".layerHead").first().boundingBox()).width;
+    assert.equal(await namesWidth(), 180);
+    await resizePanel("namesGrip", 42, 0);
+    assert.equal(await namesWidth(), 222);
+    await resizePanel("namesGrip", -42, 0);
+    await keyCell("Scene", 1).click();
+    await slideKey("Scene", 1, 2);
+    await slideKey("Scene", 2, 7);
+    assert.equal(await page.inputValue("#frame"), "7");
+    await slideKey("Scene", 7, 2, "", true);
+    assert.equal(await page.inputValue("#frame"), "7");
+    await page.selectOption("#frameWidth", "44");
+    await frame(25);
+    await click("centerFrame");
+    const mid = await keyCell("Scene", 25).boundingBox();
+    const rowRect = await page.locator("#rows").boundingBox();
+    assert.ok(
+      Math.abs(
+        mid.x + mid.width / 2 - (rowRect.x + (rowRect.width + 180) / 2),
+      ) < 12,
+    );
+    await frame(1);
+    await click("centerFrame");
+    await keyCell("rangeBox", 1).click();
     const sizeOfRow = async () => {
       const { width, height } = await keyCell("rangeBox", 1).boundingBox();
       return [width, height];
