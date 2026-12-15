@@ -135,7 +135,7 @@ Try a glowing button that plays "fun movie clip". Matching instances take preced
 
 The assistant preserves a quoted target name for orb requests. If an OpenAI-authored script fails local compilation, the assistant can request one correction. That retry sends the previous model draft and a generic failure message. Source code and compiler logs stay on the server.
 
-Choose Example · Character rig to make an editable skeleton with two arms, two legs and orange hand and foot controls. Select artwork first to place the skeleton over it. In Test Movie, drag the handles. For timeline animation, keyframe target positions. For custom character art, swap each limb symbol for a horizontal piece with its pivot at the joint, then adjust the bone lengths. This creates an armature and leaves existing artwork intact. A single bitmap needs separate limb artwork for deformation.
+Choose Example · Character rig to make an editable skeleton with two arms, two legs and orange hand and foot controls. Select artwork first to place the skeleton over it. In Test Movie, drag the handles. For timeline animation, keyframe target positions. For custom character art, swap each limb symbol for a horizontal piece with its pivot at the joint, then adjust the bone lengths. This creates an armature and leaves existing artwork intact. For a continuous sleeve or leg, choose a single horizontal skin under Deformation.
 
 To rig existing pieces, open the character timeline and name three sibling instances leftUpperArm, leftForearm and leftHand. Use leftThigh, leftShin and leftFoot for a leg. Replace left with right for the opposite side. Case and underscores are ignored. Set each pivot at the relevant joint before asking for a skeleton. Complete chains use your artwork and the current pose as the starting position. When no matching chain exists, the assistant proposes its own editable skeleton. Use the current frame to establish the pose.
 
@@ -144,3 +144,10 @@ To rig existing pieces, open the character timeline and name three sibling insta
 Use Select with Pose checked. Drag a shoulder or hip to translate the whole chain. Cyan handles indicate inverse kinematics (IK). Drag the hand or foot to reach, or drag the middle joint to switch to forward kinematics (FK) and rotate the upper bone. Amber handles indicate FK. The end handle now rotates the lower bone around the middle joint. Select the upper layer to switch Kinematics and enter precise angles. The bend angle is relative to the upper bone. Switching to FK brings an unreachable target back to the tip.
 
 Each drag is one Undo step. On later frames, posing creates keys. Tween the upper layer for FK or the target for IK. Hide Pose to select artwork behind handles. The overlay stays out of exported movies. A scripted drag in Test Movie controls IK targets. FK keys determine the tip when FK is active.
+
+
+### Deform a limb
+
+Select the upper bone of a complete chain. In Deformation, choose Smooth fill for a solid tapered limb or select a static vector or bitmap symbol from the library. Prepare artwork horizontally, from shoulder at left to hand at right, with the joint at the split between the bone lengths. Adjust Root width, Tip width and Bend radius in parent pixels. The editor fits the artwork over 48 cross sections and bends it as you drag. Smooth fill also has a color control.
+
+The skin replaces the two rigid fills. The hand or foot stays separate. Choose Rigid pieces to restore the original art. The upper layer controls skin visibility and opacity. Texture sources use their static drawing. Tight folds may overlap. This tool covers one two-bone chain per skin.

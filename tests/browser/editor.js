@@ -88,6 +88,7 @@ export async function editor(origin, map) {
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
+      ["posing", "Pose Lab"],
       ["workshop", "Symbol workshop"],
     ]) {
       await click(id);
@@ -145,6 +146,16 @@ export async function editor(origin, map) {
     assert.equal(Number(await tip()), Number(original) - 32);
     const kinematics = page.getByLabel("Kinematics");
     assert.equal(await kinematics.inputValue(), "ik");
+    const deformation = page.getByLabel("Deformation");
+    await deformation.selectOption("@solid");
+    await prop("Root width", 36);
+    await prop("Tip width", 14);
+    await prop("Bend radius", 27);
+    await page.getByLabel("Skin color").fill("#ab4512");
+    await deformation.selectOption({ index: 2 });
+    assert.equal(await page.getByLabel("Bend radius").inputValue(), "27");
+    await deformation.selectOption("");
+    for (let i = 0; i < 7; i++) await click("undo");
     await kinematics.selectOption("fk");
     assert.ok(Math.abs(Number(await tip()) - Number(original) + 32) < 0.001);
     await prop("Upper angle", 0);

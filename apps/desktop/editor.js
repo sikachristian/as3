@@ -86,7 +86,7 @@ async function openProject(data) {
     "Select a layer or drag on the stage to draw. Click a library item to place it.",
   );
 }
-for (const id of ["timing", "reach", "workshop"])
+for (const id of ["timing", "reach", "workshop", "posing"])
   $(id).onclick = async () => openProject(await (await fetch("/" + id)).json());
 $("ink").onclick = () => openProject(ink);
 $("station").onclick = () => openProject(station);
@@ -993,6 +993,44 @@ function inspect() {
         const rig = p.ik;
         const c = resolvedPoses()[selected]._chain;
         if (c) {
+          const skin = rig.skin;
+          const sources = { "": "Rigid pieces", "@solid": "Smooth fill" };
+          for (const [id, def] of Object.entries(scene.symbols)) {
+            if ((def.art || def.bitmap) && def.w && def.h)
+              sources[id] = def.title ?? id;
+          }
+          options("Deformation", skin?.source ?? "", sources, (source) => {
+            if (!source) delete rig.skin;
+            else
+              rig.skin = {
+                width: 24,
+                tip: 16,
+                softness: 20,
+                color: "#39adc4",
+                ...skin,
+                source,
+              };
+          });
+          if (skin) {
+            for (const [key, title] of [
+              ["width", "Root width"],
+              ["tip", "Tip width"],
+              ["softness", "Bend radius"],
+            ])
+              field(
+                title,
+                skin[key],
+                (n) => (skin[key] = Math.max(1, n)),
+                "number",
+              );
+            if (skin.source === "@solid")
+              field(
+                "Skin color",
+                skin.color,
+                (value) => (skin.color = value),
+                "color",
+              );
+          }
           options(
             "Kinematics",
             v.fk ? "fk" : "ik",

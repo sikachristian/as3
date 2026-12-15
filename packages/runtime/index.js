@@ -940,6 +940,17 @@ function hit(clip, point, exact) {
     const target = hit(clip.children[i], point, exact);
     if (target) return target;
   }
+  if (clip._covered) return null;
+  if (clip._mesh) {
+    const local = clip.parent.globalToLocal(point);
+    probe ??= new OffscreenCanvas(1, 1).getContext("2d", {
+      willReadFrequently: true,
+    });
+    probe.reset();
+    probe.translate(-local.x, -local.y);
+    paintSkin(probe, clip);
+    return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
+  }
   const { x, y } = clip.globalToLocal(point);
   if (!Number.isFinite(x)) return null;
   const d = clip.def;
@@ -1313,8 +1324,78 @@ export function graphicFrame(p, frame, total) {
   const index = first - 1 + Math.max(0, frame - (p.show?.[0] ?? 1));
   return p.sync === "once" ? Math.min(total, index + 1) : 1 + (index % total);
 }
+// A quadratic transition between the two rigid spans keeps the tangent
+// continuous. Shared cross sections form a tapered strip in parent space.
+function skinMesh(chain, rig) {
+  const { x, y, jx, jy, angle, elbow } = chain;
+  const { a, b, skin } = rig;
+  const range = Math.min(a, b, Math.max(1, skin.softness));
+  const end = angle + elbow;
+  const sections = [];
+  for (let i = 0; i <= 48; i++) {
+    const t = i / 48,
+      s = t * (a + b);
+    const u = Math.max(0, Math.min(1, (s - a + range) / (2 * range)));
+    const first = Math.min(s, a - range) + range * (2 * u - u * u);
+    const second = Math.max(0, s - a - range) + range * u * u;
+    const px = x + first * Math.cos(angle) + second * Math.cos(end);
+    const py = y + first * Math.sin(angle) + second * Math.sin(end);
+    const radius = (skin.width + (skin.tip - skin.width) * t) / 2;
+    const nx = -Math.sin(angle + elbow * u) * radius,
+      ny = Math.cos(angle + elbow * u) * radius;
+    sections.push([
+      [px - nx, py - ny],
+      [px + nx, py + ny],
+    ]);
+  }
+  return sections;
+}
+// Map one right triangle of the source strip to three posed vertices.
+function textureFace(ctx, image, a, b, c, u, v, du, dv) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.lineTo(...c);
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(
+    (b[0] - a[0]) / du,
+    (b[1] - a[1]) / du,
+    (c[0] - a[0]) / dv,
+    (c[1] - a[1]) / dv,
+    ...a,
+  );
+  ctx.drawImage(image, -u, -v);
+  ctx.restore();
+}
+function paintSkin(ctx, clip) {
+  const rows = clip._mesh;
+  if (clip._texture) {
+    const source = clip._texture,
+      h = source.height,
+      step = source.width / (rows.length - 1);
+    for (let i = 1; i < rows.length; i++) {
+      const [a, b] = rows[i - 1],
+        [c, d] = rows[i];
+      textureFace(ctx, source, a, c, b, (i - 1) * step, 0, step, h);
+      textureFace(ctx, source, d, b, c, i * step, h, -step, -h);
+    }
+  } else {
+    ctx.beginPath();
+    for (const row of rows) ctx.lineTo(...row[0]);
+    for (let i = rows.length - 1; i >= 0; i--) ctx.lineTo(...rows[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = clip.placement.ik.skin.color;
+    ctx.fill();
+  }
+}
 // Solve in parent coordinates. Each bone extends along local +X from its pivot.
 export function solveBones(children) {
+  for (const child of children) {
+    child._mesh = null;
+    child._covered = false;
+  }
   for (const upper of children) {
     const p = upper.placement,
       rig = p.ik;
@@ -1349,6 +1430,10 @@ export function solveBones(children) {
       target.y = ty - (target.placement.pivotY ?? 0);
     }
     upper._chain = { x, y, jx, jy, tx, ty, angle, elbow, lower, target };
+    if (rig.skin) {
+      upper._mesh = skinMesh(upper._chain, rig);
+      lower._covered = true;
+    }
   }
 }
 function applyFrame(clip) {
@@ -1602,6 +1687,23 @@ export async function createPlayer({
   }
   const root = mount(new Main(), { symbol: scene.root });
   for (const clip of clips) {
+    const source = scene.symbols[clip.placement.ik?.skin?.source];
+    if (source) {
+      if (source.bitmap) {
+        if (!images.has(source.bitmap))
+          images.set(source.bitmap, await decodeBitmap(source.bitmap));
+        clip._texture = images.get(source.bitmap);
+      } else {
+        const texture = new OffscreenCanvas(
+          Math.ceil(source.w),
+          Math.ceil(source.h),
+        );
+        const g = texture.getContext("2d");
+        g.translate(-(source.left ?? 0), -(source.top ?? 0));
+        artwork(g, { def: source });
+        clip._texture = texture;
+      }
+    }
     const key = clip.def.bitmap;
     if (key) {
       if (!images.has(key)) images.set(key, await decodeBitmap(key));
@@ -1770,6 +1872,12 @@ export async function createPlayer({
       ancestorShown && clip.visible && clip._shown !== false && !isMask(clip);
     ctx.save();
     if (clip.mask && clip.parent) ctx.clip(maskPath(clip.mask));
+    if (shown && clip._mesh) {
+      ctx.save();
+      ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
+      paintSkin(ctx, clip);
+      ctx.restore();
+    }
     const m = placementMatrix(clip, clip.placement);
     ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
@@ -1821,9 +1929,10 @@ export async function createPlayer({
       if (visual && visual !== clip && !visual.parent)
         render(visual, true, ctx);
     }
-    if (shown && clip.bitmap)
+    const rigid = shown && !clip._mesh && !clip._covered;
+    if (rigid && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
-    if (shown) artwork(ctx, clip);
+    if (rigid) artwork(ctx, clip);
     if (shown) clip.graphics._paint(ctx);
     solveBones(clip.children);
     for (const child of clip.children) render(child, shown, ctx);

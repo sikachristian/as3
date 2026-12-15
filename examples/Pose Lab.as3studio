@@ -1,0 +1,702 @@
+{
+  "name": "Pose Lab",
+  "main": "package {\n    import flash.display.MovieClip;\n\n    public class Main extends MovieClip {\n        public function Main() {\n        }\n    }\n}\n",
+  "actions": {
+    "1": "import flash.events.MouseEvent;\nimport flash.display.MovieClip;\nfunction rigGrab(e:MouseEvent):void {\n  var handle:MovieClip = e.currentTarget as MovieClip;\n  handle.startDrag(false);\n  stage.addEventListener(MouseEvent.MOUSE_UP,rigRelease);\n}\nfunction rigRelease(e:MouseEvent):void {\n  stopDrag();\n  stage.removeEventListener(MouseEvent.MOUSE_UP,rigRelease);\n}\nrigLeftHand.addEventListener(MouseEvent.MOUSE_DOWN,rigGrab);\nrigLeftFoot.addEventListener(MouseEvent.MOUSE_DOWN,rigGrab);\n\nrigRightFoot.addEventListener(MouseEvent.MOUSE_DOWN,rigGrab);"
+  },
+  "scene": {
+    "version": 1,
+    "width": 800,
+    "height": 440,
+    "fps": 24,
+    "root": "scene",
+    "symbols": {
+      "scene": {
+        "frames": 48,
+        "children": [
+          {
+            "name": "rigTorso",
+            "symbol": "rigTorso",
+            "x": 400,
+            "y": 39.6
+          },
+          {
+            "name": "rigLeftArm",
+            "symbol": "rigLeftArm",
+            "x": 366.91333333333336,
+            "y": 120.78,
+            "ik": {
+              "lower": "rigLeftForearm",
+              "target": "rigLeftHand",
+              "a": 66.14666666666666,
+              "b": 66.14666666666666,
+              "reverse": true,
+              "skin": {
+                "source": "sleeve",
+                "color": "#233550",
+                "width": 26,
+                "tip": 18,
+                "softness": 21
+              }
+            }
+          },
+          {
+            "name": "rigLeftForearm",
+            "symbol": "rigLeftForearm",
+            "x": 400,
+            "y": 39.6
+          },
+          {
+            "name": "rigLeftHand",
+            "symbol": "rigLeftHand",
+            "x": 287.75111111111113,
+            "y": 204.96666666666664
+          },
+          {
+            "name": "rigLeftThigh",
+            "symbol": "rigLeftThigh",
+            "x": 376.9488888888889,
+            "y": 217.99555555555554,
+            "ik": {
+              "lower": "rigLeftShin",
+              "target": "rigLeftFoot",
+              "a": 89.19777777777777,
+              "b": 89.19777777777777,
+              "reverse": true,
+              "skin": {
+                "source": "@solid",
+                "color": "#233550",
+                "width": 32,
+                "tip": 18,
+                "softness": 21
+              }
+            }
+          },
+          {
+            "name": "rigLeftShin",
+            "symbol": "rigLeftShin",
+            "x": 400,
+            "y": 39.6
+          },
+          {
+            "name": "rigLeftFoot",
+            "symbol": "rigLeftFoot",
+            "x": 353.8977777777778,
+            "y": 382.36
+          },
+          {
+            "name": "rigRightArm",
+            "symbol": "rigRightArm",
+            "x": 433.08666666666664,
+            "y": 120.78,
+            "ik": {
+              "lower": "rigRightForearm",
+              "target": "rigRightHand",
+              "a": 66.14666666666666,
+              "b": 66.14666666666666,
+              "reverse": false,
+              "skin": {
+                "source": "sleeve",
+                "color": "#233550",
+                "width": 26,
+                "tip": 18,
+                "softness": 21
+              }
+            },
+            "keys": {
+              "1": {
+                "visible": true,
+                "fk": true,
+                "shoulder": 25,
+                "flex": -93,
+                "tween": true,
+                "ease": "smooth"
+              },
+              "13": {
+                "visible": true,
+                "fk": true,
+                "shoulder": 20,
+                "flex": -130,
+                "tween": true,
+                "ease": "smooth"
+              },
+              "25": {
+                "visible": true,
+                "fk": true,
+                "shoulder": 25,
+                "flex": -93,
+                "tween": true,
+                "ease": "smooth"
+              },
+              "37": {
+                "visible": true,
+                "fk": true,
+                "shoulder": 20,
+                "flex": -130,
+                "tween": true,
+                "ease": "smooth"
+              },
+              "48": {
+                "visible": true,
+                "fk": true,
+                "shoulder": 25,
+                "flex": -93,
+                "tween": true,
+                "ease": "smooth"
+              }
+            }
+          },
+          {
+            "name": "rigRightForearm",
+            "symbol": "rigRightForearm",
+            "x": 400,
+            "y": 39.6
+          },
+          {
+            "name": "rigRightHand",
+            "symbol": "rigRightHand",
+            "x": 512.2488888888888,
+            "y": 204.96666666666664
+          },
+          {
+            "name": "rigRightThigh",
+            "symbol": "rigRightThigh",
+            "x": 423.0511111111111,
+            "y": 217.99555555555554,
+            "ik": {
+              "lower": "rigRightShin",
+              "target": "rigRightFoot",
+              "a": 89.19777777777777,
+              "b": 89.19777777777777,
+              "reverse": false,
+              "skin": {
+                "source": "@solid",
+                "color": "#233550",
+                "width": 32,
+                "tip": 18,
+                "softness": 21
+              }
+            }
+          },
+          {
+            "name": "rigRightShin",
+            "symbol": "rigRightShin",
+            "x": 400,
+            "y": 39.6
+          },
+          {
+            "name": "rigRightFoot",
+            "symbol": "rigRightFoot",
+            "x": 446.1022222222222,
+            "y": 382.36
+          }
+        ],
+        "scripts": {},
+        "labels": {},
+        "art": [
+          [
+            "rect",
+            0,
+            0,
+            800,
+            440,
+            "#ffffff"
+          ]
+        ]
+      },
+      "rigTorso": {
+        "frames": 1,
+        "title": "Torso",
+        "w": 94.20888888888888,
+        "h": 185.4111111111111,
+        "left": -47.10444444444444,
+        "top": 0,
+        "art": [
+          [
+            "circle",
+            0,
+            32.07111111111111,
+            31.068888888888885,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            32.07111111111111,
+            23.05111111111111,
+            "#9be7d8"
+          ],
+          [
+            "rect",
+            -6.013333333333333,
+            56.124444444444435,
+            12.026666666666666,
+            128.28444444444443,
+            "#16334b",
+            6.013333333333333
+          ],
+          [
+            "rect",
+            -46.10222222222222,
+            73.16222222222221,
+            92.20444444444443,
+            15.033333333333331,
+            "#16334b",
+            7.516666666666666
+          ],
+          [
+            "rect",
+            -30.066666666666663,
+            170.37777777777777,
+            60.133333333333326,
+            15.033333333333331,
+            "#16334b",
+            7.516666666666666
+          ],
+          [
+            "circle",
+            0,
+            119.26444444444444,
+            10.022222222222222,
+            "#137783"
+          ],
+          [
+            "circle",
+            0,
+            119.26444444444444,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftArm": {
+        "frames": 1,
+        "title": "LeftArm",
+        "w": 84.18666666666665,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            66.14666666666666,
+            12.026666666666666,
+            "#137783",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftForearm": {
+        "frames": 1,
+        "title": "LeftForearm",
+        "w": 84.18666666666665,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            66.14666666666666,
+            12.026666666666666,
+            "#16334b",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftHand": {
+        "frames": 1,
+        "title": "LeftHand",
+        "w": 28.062222222222218,
+        "h": 28.062222222222218,
+        "left": -14.031111111111109,
+        "top": -14.031111111111109,
+        "art": [
+          [
+            "circle",
+            0,
+            0,
+            14.031111111111109,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            10.022222222222222,
+            "#ffab42"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftThigh": {
+        "frames": 1,
+        "title": "LeftThigh",
+        "w": 107.23777777777777,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            89.19777777777777,
+            12.026666666666666,
+            "#137783",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftShin": {
+        "frames": 1,
+        "title": "LeftShin",
+        "w": 107.23777777777777,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            89.19777777777777,
+            12.026666666666666,
+            "#16334b",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigLeftFoot": {
+        "frames": 1,
+        "title": "LeftFoot",
+        "w": 28.062222222222218,
+        "h": 28.062222222222218,
+        "left": -14.031111111111109,
+        "top": -14.031111111111109,
+        "art": [
+          [
+            "circle",
+            0,
+            0,
+            14.031111111111109,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            10.022222222222222,
+            "#ffab42"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightArm": {
+        "frames": 1,
+        "title": "RightArm",
+        "w": 84.18666666666665,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            66.14666666666666,
+            12.026666666666666,
+            "#137783",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightForearm": {
+        "frames": 1,
+        "title": "RightForearm",
+        "w": 84.18666666666665,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            66.14666666666666,
+            12.026666666666666,
+            "#16334b",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightHand": {
+        "frames": 1,
+        "title": "RightHand",
+        "w": 28.062222222222218,
+        "h": 28.062222222222218,
+        "left": -14.031111111111109,
+        "top": -14.031111111111109,
+        "art": [
+          [
+            "circle",
+            0,
+            0,
+            14.031111111111109,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            10.022222222222222,
+            "#ffab42"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightThigh": {
+        "frames": 1,
+        "title": "RightThigh",
+        "w": 107.23777777777777,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            89.19777777777777,
+            12.026666666666666,
+            "#137783",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightShin": {
+        "frames": 1,
+        "title": "RightShin",
+        "w": 107.23777777777777,
+        "h": 18.04,
+        "left": -9.02,
+        "top": -9.02,
+        "art": [
+          [
+            "rect",
+            0,
+            -6.013333333333333,
+            89.19777777777777,
+            12.026666666666666,
+            "#16334b",
+            6.013333333333333
+          ],
+          [
+            "circle",
+            0,
+            0,
+            9.02,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "rigRightFoot": {
+        "frames": 1,
+        "title": "RightFoot",
+        "w": 28.062222222222218,
+        "h": 28.062222222222218,
+        "left": -14.031111111111109,
+        "top": -14.031111111111109,
+        "art": [
+          [
+            "circle",
+            0,
+            0,
+            14.031111111111109,
+            "#16334b"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            10.022222222222222,
+            "#ffab42"
+          ],
+          [
+            "circle",
+            0,
+            0,
+            4.0088888888888885,
+            "#f1fffa"
+          ]
+        ]
+      },
+      "sleeve": {
+        "frames": 1,
+        "w": 132,
+        "h": 32,
+        "title": "Stripe sleeve",
+        "art": [
+          [
+            "rect",
+            0,
+            0,
+            132,
+            32,
+            "#186880"
+          ],
+          [
+            "rect",
+            0,
+            0,
+            132,
+            9,
+            "#258ba2"
+          ],
+          [
+            "rect",
+            99,
+            0,
+            5,
+            32,
+            "#78e4cf"
+          ],
+          [
+            "rect",
+            108,
+            0,
+            5,
+            32,
+            "#78e4cf"
+          ]
+        ]
+      }
+    }
+  }
+}

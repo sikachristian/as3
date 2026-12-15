@@ -362,6 +362,13 @@ export interface Placement extends Partial<Transform>, JointPose {
     lower: string;
     target: string;
     reverse?: boolean;
+    skin?: {
+      source: string;
+      color: string;
+      width: number;
+      tip: number;
+      softness: number;
+    };
     upperOffset?: number;
     lowerOffset?: number;
   };

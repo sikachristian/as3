@@ -249,7 +249,85 @@ export async function exercise(coverage) {
           checkArm(60, 60, 90);
           if (Math.hypot(arm.hand.x - 60, arm.hand.y - 60) > 0.001)
             throw Error("FK target");
+          const skin = {
+            source: "@solid",
+            color: "#ff4411",
+            width: 24,
+            tip: 18,
+            softness: 18,
+          };
+          arm.upper.placement.ik.skin = skin;
+          rigPlayer.resize();
+          if (
+            !arm.upper.hitTestPoint(30, 65, true) ||
+            arm.lower.hitTestPoint(30, 61, true) ||
+            arm.upper.hitTestPoint(40, 30, true)
+          )
+            throw Error("bent skin hit");
           rigPlayer.destroy();
+          const textureCache = new Map();
+          for (const source of ["fabric", "swatch", "swatch"]) {
+            const container = document.createElement("div");
+            const player = await createPlayer({
+              container,
+              images: textureCache,
+              project: {
+                scene: {
+                  version: 1,
+                  root: "body",
+                  fps: 24,
+                  width: 160,
+                  height: 160,
+                  symbols: {
+                    body: {
+                      frames: 1,
+                      children: [
+                        {
+                          name: "upper",
+                          symbol: "bone",
+                          x: 20,
+                          y: 20,
+                          ik: {
+                            a: 60,
+                            b: 60,
+                            lower: "lower",
+                            target: "hand",
+                            skin: { ...skin, source },
+                          },
+                        },
+                        { name: "lower", symbol: "bone" },
+                        { name: "hand", symbol: "bone", x: 80, y: 80 },
+                      ],
+                    },
+                    bone: { frames: 1 },
+                    fabric: {
+                      frames: 1,
+                      w: 120,
+                      h: 20,
+                      art: [
+                        ["rect", 0, 0, 60, 20, "red"],
+                        ["rect", 60, 0, 60, 20, "blue"],
+                      ],
+                    },
+                    swatch: bitmapScene.symbols.light,
+                  },
+                },
+                link: ({ flash }) => flash.display.MovieClip,
+              },
+            });
+            const canvas = container.querySelector("canvas").getContext("2d");
+            if (!player.root.upper.hitTestPoint(42, 15, true))
+              throw Error("texture missing " + source);
+            if (source === "fabric") {
+              if (
+                canvas.getImageData(42, 15, 1, 1).data[0] < 120 ||
+                canvas.getImageData(82, 54, 1, 1).data[2] < 120
+              )
+                throw Error("skin colors");
+            } else if (player.root.upper.hitTestPoint(82, 54, true))
+              throw Error("skin alpha");
+            player.destroy();
+          }
           const morphContainer = document.createElement("div");
           const changing = await createPlayer({
             container: morphContainer,
