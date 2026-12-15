@@ -2697,6 +2697,10 @@ dialog.contextPopup:not([open]) {
 #markerRows input { min-width: 0; width: 100%; }
 
 .assetCount { display:flex; align-items:center; justify-content:space-between; }
+#transferDialog { padding:20px; width:min(480px,92vw); max-height:88vh; overflow:auto; }
+#transferNames { padding:3px; max-height:46vh; overflow:auto; }
+#transferNames label { display:grid; grid-template-columns:1fr 54%; gap:8px; align-items:center; margin:6px 0; overflow-wrap:anywhere; }
+#transferNames input { min-width:0; }
 #organizer { width:min(480px,92vw); max-height:88vh; overflow:auto; }
 #organizer label { display:flex; align-items:center; gap:12px; margin:6px 0; }
 #organizer :is(input,select) { min-width:0; flex:1; }

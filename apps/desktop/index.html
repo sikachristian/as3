@@ -859,6 +859,10 @@
         </div>
         <strong id="publishName"></strong
         ><span class="target">Web project　·　Standalone HTML</span>
+        <details id="publishSound"><summary>Sound compression</summary>
+          <div id="publishProfiles"></div>
+          <small>Applies to the HTML copy only. MP3 conversion requires local FFmpeg.</small>
+        </details>
         <div class="dialogActions">
           <button type="button" data-close>Cancel</button
           ><button class="primary" id="confirmpublish">Publish</button>
@@ -1037,6 +1041,10 @@
       <label>Folder <select id="assetScope"></select></label>
       <label>Sort <select id="assetSort"><option>Name</option><option>Uses</option></select></label>
       <select size="8" id="assetList" aria-label="Library symbols"></select>
+      <div class="dialogActions">
+        <button id="assetCopy">Copy symbol</button>
+        <button id="assetPaste" disabled>Paste…</button>
+      </div>
       <section id="assetDetails">
         <div id="assetSample"></div>
         <label>Frame <input type="range" min="1" value="1" id="assetFrame"></label>
@@ -1056,6 +1064,13 @@
       </section>
       <p id="assetMessage" role="status"></p>
     </dialog>
+    <dialog id="transferDialog" class="taskWindow" aria-label="Paste library symbol">
+      <div class="bar"><b>Paste library symbol</b><button data-close aria-label="Close">×</button></div>
+      <p>Review names for the symbol and its dependencies. Existing items stay unchanged.</p>
+      <div id="transferNames"></div>
+      <p id="transferStatus" role="status"></p>
+      <div class="dialogActions"><button data-close>Cancel</button><button class="primary" id="acceptTransfer">Paste</button></div>
+    </dialog>
     <dialog id="libraryMenu" class="taskWindow">
       <div class="bar">
         <b>Library symbol</b
@@ -1063,6 +1078,7 @@
       </div>
       <strong id="libraryTitle"></strong
       ><button id="libraryDuplicate">Duplicate symbol</button>
+      <button id="libraryCopy">Copy symbol</button>
       <div class="dialogActions">
         <button data-close>Cancel</button
         ><button class="primary" id="libraryEdit">Edit</button>

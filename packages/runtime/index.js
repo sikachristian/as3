@@ -3785,6 +3785,7 @@ export async function createPlayer({
   const timers = new Set();
   const loaders = new Set();
   const simulation = simulator();
+  const streamBuffers = new Map();
   const buffers = new Map(),
     channels = new Set();
   // Keep authored placements on their raw constructors. AS3 new expressions
@@ -3964,12 +3965,13 @@ export async function createPlayer({
   }
   host.addEventListener("click", unlock, true);
   const voices = new Map();
+  function decodeSound(encoded) {
+    const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+    return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.buffer);
+  }
   for (const [id, data] of Object.entries(scene.sounds ?? {})) {
-    const bytes = Uint8Array.from(atob(data.bytes), (c) => c.charCodeAt(0));
-    buffers.set(
-      id,
-      await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.buffer),
-    );
+    buffers.set(id, await decodeSound(data.bytes));
+    if (data.streamBytes) streamBuffers.set(id, await decodeSound(data.streamBytes));
     voices.set(id, new Set());
   }
   function playCue(cue) {
@@ -3986,7 +3988,8 @@ export async function createPlayer({
   function startVoice(cue, offset, duration) {
     const active = voices.get(cue.id);
     const source = sound.createBufferSource();
-    source.buffer = buffers.get(cue.id);
+    source.buffer = cue.mode === "stream" && streamBuffers.has(cue.id)
+      ? streamBuffers.get(cue.id) : buffers.get(cue.id);
     source.loop = !!cue.loop || cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;

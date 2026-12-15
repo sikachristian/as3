@@ -126,6 +126,7 @@ export async function editor(origin, map) {
     });
     await page.goto(origin);
     for (const check of [
+      (await import("./bone-tool.js")).checkBoneTool,
       (await import("./nine-slice.js")).checkNineSlice,
       (await import("./svg-export.js")).checkSvgExport,
       (await import("./svg-import.js")).checkSvgImport,
@@ -146,14 +147,17 @@ export async function editor(origin, map) {
       (await import("./library-organizer.js")).checkLibraryOrganizer,
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,
-      (await import("./bone-tool.js")).checkBoneTool,
       (await import("./scrub-sound.js")).checkScrubSound,
       (await import("./armature-branches.js")).checkArmatureBranches,
       (await import("./recognition.js")).checkRecognition,
       (await import("./tint.js")).checkTint,
       (await import("./free-transform.js")).checkFreeTransform,
       (await import("./shape-envelope.js")).checkShapeEnvelope,
+      (await import("./library-transfer.js")).checkLibraryTransfer,
       (await import("./guide-style.js")).checkGuideStyle,
+      (await import("./publish-audio.js")).checkPublishAudio,
+      (await import("./motion-plus.js")).checkMotionPlus,
+      (await import("./pen-join.js")).checkPenJoin,
       (await import("./history.js")).checkHistory,
       (await import("./find-replace.js")).checkFindReplace,
       (await import("./perspective.js")).checkPerspective,

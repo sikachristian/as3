@@ -207,6 +207,7 @@ function choose(t) {
     .querySelectorAll("[data-tool]")
     .forEach((el) => el.classList.toggle("active", el.dataset.tool === t));
   $("surface").style.cursor = t === "select" ? "default" : "crosshair";
+  if (pen) drawPathHandles();
 }
 document
   .querySelectorAll("[data-tool]")
@@ -1922,10 +1923,146 @@ function penMatrix() {
   const p = pen.owner ?? {};
   return placementMatrix(pose(p, frame), p);
 }
+// Only remove a placement when its exposure and stroke can be represented
+// by the receiving path. Keep the source definition available in the Library.
+const penPlacementFields = new Set([
+  "symbol",
+  "name",
+  "layerName",
+  "x",
+  "y",
+  "alpha",
+  "show",
+  "scaleX",
+  "scaleY",
+  "rotation",
+  "pivotX",
+  "pivotY",
+  "shearX",
+  "shearY",
+  "folder",
+  "locked",
+  "hidden",
+]);
+function penCandidate(p) {
+  const d = symbol(p);
+  if (
+    !d.anchors ||
+    d.penClosed ||
+    !d.openPath ||
+    p.locked ||
+    p.hidden ||
+    d.linkage ||
+    !Object.keys(p).every((k) => penPlacementFields.has(k)) ||
+    items.some((q) => q.mask === p.name || usesBone(q, p.name))
+  )
+    return;
+  const v = pose(p, frame);
+  const m = placementMatrix(v, p);
+  if (v.visible && Number.isFinite(m.inverse().a)) return m;
+}
+function matchingStroke(a, b) {
+  if (
+    (a.alpha ?? 1) !== (b.alpha ?? 1) ||
+    JSON.stringify(a.show) !== JSON.stringify(b.show)
+  )
+    return false;
+  const x = symbol(a),
+    y = symbol(b);
+  return [
+    "outline",
+    "lineColor",
+    "lineOpacity",
+    "lineJoin",
+    "lineCap",
+    "miterLimit",
+    "lineScaleMode",
+    "pattern",
+  ].every((k) => x[k] === y[k]);
+}
+function resumePen(p, fromStart) {
+  stop();
+  selected = items.indexOf(p);
+  const nodes = clone(symbol(p).anchors);
+  pen = {
+    owner: p,
+    nodes,
+    fromStart,
+    index: fromStart ? 0 : nodes.length - 1,
+    closed: false,
+    adding: true,
+  };
+  refresh();
+}
+function joiningNodes(p, fromStart, matrix) {
+  const other = symbol(p).anchors;
+  const path = mappedNodes(other, penMatrix().inverse().multiply(matrix));
+  for (const [i, node] of path.entries()) node.smooth = other[i].smooth;
+  // Reverse the second contour when both selected ends have the same
+  // orientation. Incoming and outgoing controls swap roles in that case.
+  if (fromStart === !!pen.fromStart) {
+    path.reverse();
+    for (const n of path) [n.left, n.right] = [n.right, n.left];
+  }
+  const [before, after] = pen.fromStart ? [path, pen.nodes] : [pen.nodes, path];
+  const tip = before.at(-1),
+    next = after[0];
+  if (Math.hypot(tip.at[0] - next.at[0], tip.at[1] - next.at[1]) < 1e-6) {
+    return before.slice(0, -1).concat(
+      { ...tip, right: next.right, smooth: false },
+      after.slice(1),
+    );
+  }
+  return before.concat(after);
+}
+function joinPen(p, fromStart, matrix) {
+  pen.nodes = joiningNodes(p, fromStart, matrix);
+  pen.index = pen.fromStart ? 0 : pen.nodes.length - 1;
+  commitPen(p);
+}
+function penContacts(svg) {
+  const owner = pen.owner;
+  if (!pen.adding || (owner && !penCandidate(owner))) return;
+  for (const p of items) {
+    if (p === owner) continue;
+    const m = penCandidate(p);
+    if (!m || (owner && !matchingStroke(owner, p))) continue;
+    for (const start of [true, false]) {
+      const n = symbol(p).anchors.at(start ? 0 : -1);
+      const pt = m.transformPoint({ x: n.at[0], y: n.at[1] });
+      const dot = document.createElementNS(svg.namespaceURI, "circle");
+      dot.setAttribute("cx", pt.x);
+      dot.setAttribute("cy", pt.y);
+      dot.setAttribute("r", 5);
+      dot.setAttribute("fill", owner ? "#ffb65f" : "#65e897");
+      dot.style.cursor = owner ? "alias" : "crosshair";
+      const title = document.createElementNS(svg.namespaceURI, "title");
+      title.textContent =
+        (owner ? "Join " : "Continue ") +
+        p.name +
+        (start ? " · start" : " · end");
+      dot.setAttribute("aria-label", title.textContent);
+      dot.append(title);
+      dot.onpointermove = (e) => {
+        e.stopPropagation();
+        if (owner) {
+          const preview = joiningNodes(p, start, m);
+          svg.querySelector("path").setAttribute("d", penPath(preview, false));
+        }
+      };
+      dot.onpointerdown = (e) => {
+        e.stopPropagation();
+        if (owner) joinPen(p, start, m);
+        else resumePen(p, start);
+      };
+      svg.append(dot);
+    }
+  }
+}
 function penOverlay(svg) {
   const { nodes, index, closed } = pen;
-  if (!nodes.length) return;
   svg.setAttribute("viewBox", $("joints").getAttribute("viewBox"));
+  if (!nodes.length) return penContacts(svg);
   const group = document.createElementNS(svg.namespaceURI, "g");
   group.setAttribute("transform", penMatrix().toString());
   svg.append(group);
@@ -1988,6 +2125,7 @@ function penOverlay(svg) {
   nodes.forEach((n, i) =>
     dot(n.at, i, "anchor", "Pen anchor", i === index ? "#65e897" : "#ffffff"),
   );
+  if (pen.owner) penContacts(svg);
 }
 function penLocal(e, snap = true) {
   const { x, y } = penMatrix().inverse().transformPoint(point(e, snap));
@@ -1996,8 +2134,9 @@ function penLocal(e, snap = true) {
 function penDown(e, i, part) {
   if (i === undefined && !pen.adding) return choose("select");
   if (pen.adding && pen.owner && part === "anchor") {
-    if (i === 0) return closePen();
-    if (i === pen.nodes.length - 1) return choose("select");
+    if (i === (pen.fromStart ? pen.nodes.length - 1 : 0)) return closePen();
+    if (i === (pen.fromStart ? 0 : pen.nodes.length - 1))
+      return choose("select");
   }
   const start = penLocal(e);
   if (!Number.isFinite(start[0]))
@@ -2005,9 +2144,12 @@ function penDown(e, i, part) {
   $("surface").setPointerCapture(e.pointerId);
   pen.drag = { before: clone(pen.nodes), index: pen.index, start, part };
   if (i === undefined) {
-    const prev = pen.nodes.at(-1);
+    const prev = pen.nodes.at(pen.fromStart ? 0 : -1);
     if (prev && e.shiftKey) constrainPen(start, prev.at);
-    i = pen.nodes.push(penNode(start)) - 1;
+    if (pen.fromStart) {
+      pen.nodes.unshift(penNode(start));
+      i = 0;
+    } else i = pen.nodes.push(penNode(start)) - 1;
   }
   pen.index = i;
   drawPathHandles();
@@ -2027,11 +2169,13 @@ function penMove(e) {
     if (pen.adding && nodes.length) {
       const at = penLocal(e);
       if (!Number.isFinite(at[0])) return;
-      if (e.shiftKey) constrainPen(at, nodes.at(-1).at);
-      drawPathHandles();
+      if (e.shiftKey) constrainPen(at, nodes.at(pen.fromStart ? 0 : -1).at);
+      const preview = pen.fromStart
+        ? [penNode(at), ...nodes]
+        : [...nodes, penNode(at)];
       $("pathHandles")
         .querySelector("path")
-        .setAttribute("d", penPath([...nodes, penNode(at)], false));
+        .setAttribute("d", penPath(preview, false));
     }
     return;
   }
@@ -2044,7 +2188,7 @@ function penMove(e) {
       n[key] = before[index][key].map((x, i) => x + local[i] - start[i]);
   } else {
     if (e.shiftKey) constrainPen(local, n.at);
-    const key = part ?? "right";
+    const key = part ?? (pen.fromStart ? "left" : "right");
     n[key] = local;
     n.smooth = !e.altKey && (!part || before[index].smooth);
     if (n.smooth)
@@ -2061,8 +2205,16 @@ function penUp() {
   if (gesture.part && !gesture.moved) return showInspector();
   if (pen.nodes.length > 1) commitPen();
 }
-function commitPen() {
-  checkpoint("Edit pen path");
+function commitPen(join) {
+  checkpoint(join ? "Join Pen paths" : "Edit pen path");
+  if (join) {
+    detachSoundLayer(join);
+    const index = items.indexOf(join);
+    items.splice(index, 1);
+    for (const folder of root.layerFolders ?? [])
+      if (folder.at > index) folder.at--;
+    selected = items.indexOf(pen.owner);
+  }
   const { nodes, closed } = pen;
   if (!pen.owner) {
     const id = "pen" + crypto.randomUUID().slice(0, 6);
@@ -2083,6 +2235,8 @@ function commitPen() {
       openPath: true,
     };
   }
+  if (pen.adding && assetRefs(pen.owner.symbol).length > 1)
+    pen.owner.symbol = duplicateDefinition(pen.owner.symbol);
   storePen(symbol(pen.owner), nodes, closed);
   refresh();
 }
@@ -2174,16 +2328,15 @@ function penControls(box, p, d) {
       refresh();
     });
   } else {
-    button(
-      box,
-      "Continue path",
-      () => {
-        pen.adding = true;
-        pen.index = pen.nodes.length - 1;
-        refresh();
-      },
-      pen.adding,
-    );
+    for (const fromStart of [false, true])
+      button(
+        box,
+        fromStart ? "Continue from start" : "Continue path",
+        () => resumePen(p, fromStart),
+        pen.adding && !!pen.fromStart === fromStart,
+      ).title = fromStart
+        ? "Extend the first anchor"
+        : "Extend the last anchor";
     button(box, "Close Pen path", closePen);
   }
   button(box, "Add anchor", () =>
@@ -3867,6 +4020,8 @@ function freeBoneArt(at) {
 }
 const boneTargets = [];
 function beginBone(e) {
+  // Keep the browser from starting a native selection drag on SVG artwork.
+  e.preventDefault();
   if (frame !== 1) return note("Draw bones on frame 1.");
   const at = point(e, false);
   // Some browsers deliver the next press to the surface after capture
@@ -6360,26 +6515,71 @@ function presetLibrary(box, kind, source, validate, apply) {
   ];
   sync();
 }
-// A preset stores only transform channels. Leave artwork, visibility and rig
-// references on the destination instead of copying source instance state.
+// Keep the six positional values in their original order for existing XML
+// and browser presets. Optional fields carry the newer animation channels.
 const channels = ["x", "y", "rotation", "scaleX", "scaleY", "alpha"];
+const planeChannels = ["shearX", "shearY", "tiltX", "tiltY", "depth"];
+const motionChannels = [...channels, ...planeChannels];
+let copiedMotion;
 function motionSource(p) {
   const times = Object.keys(p.keys ?? {}).map(Number);
   if (times.length < 2 || !times.some((n) => p.keys[n].tween)) return null;
-  return times.map((n) => {
-    const v = pose(p, n);
-    return {
+  // Arc-length timing is regenerated from authored positions at the
+  // destination. Copying the evaluated waypoint would rove it twice.
+  const source = { ...p, rovingSpans: undefined };
+  const colored = p.colorEffect || times.some((n) => p.keys[n].colorEffect);
+  return times.map((n, i) => {
+    const v = pose(source, n);
+    const key = {
       at: n - times[0],
       values: channels.map((k) => v[k]),
       tween: !!v.tween,
       ease: v.ease ?? "linear",
       bendX: v.bendX ?? 0,
       bendY: v.bendY ?? 0,
-      curves: v.curves ?? {},
-      channels: v.channels?.filter((key) => channels.includes(key)),
+      curves: Object.fromEntries(
+        Object.entries(v.curves ?? {}).filter(([k]) =>
+          motionChannels.includes(k),
+        ),
+      ),
+      channels: v.channels?.filter((key) => motionChannels.includes(key)),
       split: v.split,
+      rove: v.rove,
     };
+    for (const k of planeChannels) if (k in v) key[k] = v[k];
+    if (colored)
+      key.colorEffect = v.colorEffect ?? {
+        mode: "none",
+        values: [100, 100, 100, 100, 0, 0, 0, 0],
+      };
+    if (!i && p.perspective) {
+      const [x, y] = transformPoint(p);
+      key.perspective = {
+        ...p.perspective,
+        x: p.perspective.x - x,
+        y: p.perspective.y - y,
+      };
+    }
+    return key;
   });
+}
+function motionTransfer(box, p) {
+  const source = motionSource(p);
+  const copy = button(box, "Copy motion", () => {
+    copiedMotion = clone(source);
+    paste.disabled = false;
+    note("Motion copied. Select a destination layer and frame.");
+  });
+  copy.disabled = !source;
+  const paste = button(box, "Paste motion", (event) => {
+    applyMotion(p, copiedMotion, event);
+    refresh();
+  });
+  paste.disabled = !copiedMotion;
+  paste.title = "Shift-click to end at the current position";
+  presetLibrary(box, "Motion", source, validMotion, (data, event) =>
+    applyMotion(p, data, event),
+  );
 }
 // Built-in examples use the same editable motion keys as custom presets.
 // The miniature is independent of playback, history and the document canvas.
@@ -6497,6 +6697,25 @@ function validEase(value) {
       }))
   );
 }
+function validMotionColor(style) {
+  return (
+    ["none", "tint", "alpha", "brightness", "advanced"].includes(style?.mode) &&
+    Array.isArray(style.values) &&
+    style.values.length === 8 &&
+    style.values.every(Number.isFinite) &&
+    (style.mode === "none" ||
+      style.mode === "advanced" ||
+      Number.isFinite(style.amount)) &&
+    (style.mode !== "tint" || /^#[a-f0-9]{6}$/i.test(style.color))
+  );
+}
+function validMotionCamera(camera) {
+  return (
+    [camera?.x, camera?.y, camera?.distance].every(Number.isFinite) &&
+    camera.distance >= 1 &&
+    typeof camera.global === "boolean"
+  );
+}
 function validMotion(data) {
   return (
     Array.isArray(data) &&
@@ -6510,6 +6729,13 @@ function validMotion(data) {
         (!i || key.at > data[i - 1].at) &&
         typeof key.tween === "boolean" &&
         (key.split === undefined || typeof key.split === "boolean") &&
+        (key.rove === undefined || typeof key.rove === "boolean") &&
+        planeChannels.every(
+          (k) => key[k] === undefined || Number.isFinite(key[k]),
+        ) &&
+        (key.colorEffect === undefined || validMotionColor(key.colorEffect)) &&
+        (key.perspective === undefined ||
+          (!i && validMotionCamera(key.perspective))) &&
         Array.isArray(key.values) &&
         key.values.length === channels.length &&
         key.values.every(Number.isFinite) &&
@@ -6517,13 +6743,13 @@ function validMotion(data) {
         Number.isFinite(key.bendY) &&
         (key.channels === undefined ||
           (Array.isArray(key.channels) &&
-            key.channels.every((k) => channels.includes(k)))) &&
+            key.channels.every((k) => motionChannels.includes(k)))) &&
         validEase(key.ease) &&
         key.curves &&
         typeof key.curves === "object" &&
         !Array.isArray(key.curves) &&
         Object.entries(key.curves).every(
-          ([k, v]) => channels.includes(k) && (v === "" || validEase(v)),
+          ([k, v]) => motionChannels.includes(k) && (v === "" || validEase(v)),
         ),
     )
   );
@@ -6540,12 +6766,31 @@ function applyMotion(p, data, event) {
     (layer) => !layer.locked && !layer.hidden,
   );
   if (!targets.length) return note("Select a visible, unlocked layer.");
+  if (
+    (data[0].perspective || data.some((key) => key.colorEffect)) &&
+    targets.some((layer) => {
+      const d = symbol(layer);
+      return d.field || d.button || d.stateButton;
+    })
+  )
+    return note("Choose artwork or a MovieClip for color or 3D motion.");
   checkpoint("Apply motion");
   for (const target of targets) placeMotion(target, clone(data), event, last);
 }
 function placeMotion(p, data, event, last) {
   const origin = pose(p, frame),
     reference = event.shiftKey ? data.at(-1) : data[0];
+  if (data[0].perspective && !p.perspective) {
+    const [x, y] = transformPoint(p);
+    const camera = data[0].perspective;
+    p.perspective = {
+      x: x + camera.x,
+      y: y + camera.y,
+      distance: camera.distance,
+      global: camera.global,
+    };
+  }
+  const extras = planeChannels.filter((k) => data.some((key) => k in key));
   const keys = {};
   for (const [index, key] of data.entries()) {
     const target = {
@@ -6557,11 +6802,15 @@ function placeMotion(p, data, event, last) {
       curves: key.curves,
       channels: key.channels,
       split: key.split,
+      rove: key.rove,
       visible: true,
     };
     for (const [i, channel] of channels.entries()) {
       target[channel] = origin[channel] + (key.values[i] - reference.values[i]);
     }
+    for (const k of extras)
+      target[k] = (origin[k] ?? 0) + ((key[k] ?? 0) - (reference[k] ?? 0));
+    if (key.colorEffect) target.colorEffect = key.colorEffect;
     target.alpha = Math.min(1, Math.max(0, target.alpha));
     keys[key.at] = target;
   }
@@ -8577,9 +8826,7 @@ function inspect() {
     refresh();
   });
   builtInMotion(box, p);
-  presetLibrary(box, "Motion", motionSource(p), validMotion, (data, event) =>
-    applyMotion(p, data, event),
-  );
+  motionTransfer(box, p);
   button(box, "Copy pose", () => {
     copiedPose = clone(v);
     refresh();
@@ -10248,6 +10495,116 @@ const assetPath = (id) => scene.symbols[id].libraryPath ?? "";
 const assetRefs = (id) => Object.values(scene.symbols).flatMap(
   (d) => (d.children ?? []).filter((p) => p.symbol === id),
 );
+// Author-time Library transfer (CS6 pp. 260–261). Capture just the reachable
+// definitions. Each paste creates an independent graph with fresh IDs.
+let libraryClipboard;
+function remapAsset(d, symbol, sound) {
+  for (const p of d.children ?? []) {
+    p.symbol = symbol(p.symbol);
+    const skin = p.ik?.skin;
+    if (skin && skin.source !== "@solid") skin.source = symbol(skin.source);
+  }
+  if (d.bitmapFill) d.bitmapFill.source = symbol(d.bitmapFill.source);
+  for (const cue of Object.values(d.cues ?? {}).flat())
+    if (cue.id) cue.id = sound(cue.id);
+}
+function copyAsset(id, status) {
+  const symbols = new Map(), sounds = new Map(), cache = new Map();
+  function capture(key) {
+    if (symbols.has(key)) return key;
+    const d = clone(scene.symbols[key]);
+    if (d.videoSource || d.linkage || d.scripts || Object.keys(d.actions ?? {}).length)
+      throw Error("Embed linked video and remove class links and frame scripts before copying.");
+    symbols.set(key, d);
+    if (d.bitmap) cache.set(d.bitmap, images.get(d.bitmap));
+    for (const data of d.video ?? []) cache.set(data, images.get(data));
+    remapAsset(d, capture, (name) => {
+      const audio = scene.sounds?.[name];
+      if (!audio?.bytes) throw Error("Restore the missing sound before copying.");
+      sounds.set(name, clone(audio));
+      return name;
+    });
+    return key;
+  }
+  try {
+    capture(id);
+    // Release the previous paste handler and its captured media.
+    $("acceptTransfer").onclick = null;
+    libraryClipboard = { id, symbols, sounds, cache };
+    $("assetPaste").disabled = false;
+    status("Copied " + assetLabel(id) + ". Paste in Organize in this or another open project.");
+  } catch (error) {
+    status(error.message);
+  }
+}
+$("libraryCopy").onclick = () => {
+  $("libraryMenu").close();
+  copyAsset(librarySource, note);
+};
+$("assetCopy").onclick = () => copyAsset(assetList.value, (message) => {
+  $("assetMessage").textContent = message;
+});
+function takenNames() {
+  const names = new Set();
+  for (const id of Object.keys(scene.symbols)) names.add(assetPath(id) + "/" + assetLabel(id));
+  for (const asset of Object.values(scene.sounds ?? {})) names.add("/" + asset.name);
+  return names;
+}
+$("assetPaste").onclick = () => {
+  const { id, symbols, sounds, cache } = libraryClipboard;
+  const proposed = takenNames(), rows = [], keys = new Map(), audioKeys = new Map();
+  $("transferNames").replaceChildren();
+  $("transferStatus").textContent = "";
+  function row(source, folder, original, sound) {
+    const key = crypto.randomUUID();
+    (sound ? audioKeys : keys).set(source, key);
+    const label = document.createElement("label"), input = document.createElement("input");
+    const prefix = folder + "/";
+    label.append((sound ? "Sound · " : "") + (folder && prefix) + original, input);
+    input.maxLength = 120;
+    const base = original.replaceAll("/", "∕").slice(0, 110);
+    let title = base, n = 1;
+    while (proposed.has(prefix + title)) title = base + " copy " + n++;
+    input.value = title;
+    proposed.add(prefix + title);
+    $("transferNames").append(label);
+    rows.push({ source, key, prefix, input, sound });
+  }
+  for (const [key, d] of symbols) row(key, d.libraryPath ?? "", d.title ?? key, false);
+  for (const [key, asset] of sounds) row(key, "", asset.name, true);
+  $("acceptTransfer").onclick = () => {
+    const used = takenNames(), additions = {}, audio = {};
+    for (const { source, key, prefix, input, sound } of rows) {
+      const title = input.value.trim();
+      if (!title || title.includes("/") || used.has(prefix + title)) {
+        input.focus();
+        $("transferStatus").textContent = "Choose a unique name without slashes in each folder.";
+        return;
+      }
+      used.add(prefix + title);
+      if (sound) {
+        audio[key] = { ...clone(sounds.get(source)), name: title };
+      } else {
+        const d = additions[key] = { ...clone(symbols.get(source)), title };
+        remapAsset(d, (k) => keys.get(k), (k) => audioKeys.get(k));
+      }
+    }
+    if (new Blob([serializeProject(), JSON.stringify([additions, audio])]).size > 64 * 1024 * 1024) {
+      $("transferStatus").textContent = "These assets exceed the 64 MiB project limit.";
+      return;
+    }
+    checkpoint("Paste library symbol");
+    for (const [data, image] of cache) images.set(data, image);
+    Object.assign(scene.symbols, additions);
+    if (sounds.size) Object.assign(scene.sounds ??= {}, audio);
+    $("transferDialog").close();
+    refresh();
+    assetScope.selectedIndex = 0;
+    organizeAssets(keys.get(id));
+    $("assetMessage").textContent = "Pasted an independent copy with its dependencies.";
+  };
+  $("transferDialog").showModal();
+};
 function libraryAssets() {
   return Object.keys(scene.symbols).filter((id) =>
     !scene.symbols[id].inlineArt && !recursive(id));
@@ -10297,6 +10654,7 @@ function sampleAsset() {
 function selectAsset() {
   $("assetMessage").textContent = "";
   const id = assetList.value;
+  $("assetCopy").disabled = !id;
   $("assetDetails").hidden = !id;
   if (!id) {
     $("assetMessage").textContent = "No symbols in this folder.";
@@ -14675,7 +15033,7 @@ async function compile(publish, debug) {
   const response = await fetch("/compile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...doc, legacy: undefined, debug }),
+    body: JSON.stringify({ ...doc, legacy: undefined, debug, audioProfiles: publish ? doc.audioProfiles : undefined }),
   });
   const body = await response.text();
   if (!response.ok) {
@@ -14721,13 +15079,53 @@ async function compile(publish, debug) {
   iframe.srcdoc = body.replace("<title>", '<meta name="as3-preview"><title>');
 }
 $("test").onclick = () => compile(false);
+let pendingAudioProfiles;
+function publishSettings() {
+  const sounds = Object.entries(scene.sounds ?? {});
+  $("publishSound").hidden = !sounds.length;
+  const fields = $("publishProfiles");
+  fields.replaceChildren();
+  pendingAudioProfiles = clone(doc.audioProfiles ?? {event:"source",stream:"source",assets:{}});
+  const profiles = pendingAudioProfiles;
+  function field(name, key, asset) {
+    const label = document.createElement("label");
+    label.textContent = name;
+    const select = document.createElement("select");
+    if (asset) select.add(new Option("Use document settings", ""));
+    select.add(new Option("Keep source", "source"));
+    select.add(new Option("MP3 · Mono · 22.05 kHz · 48 kbps", "voice"));
+    select.add(new Option("MP3 · Stereo · 44.1 kHz · 128 kbps", "balanced"));
+    select.add(new Option("MP3 · Stereo · 44.1 kHz · 192 kbps", "high"));
+    select.setAttribute("aria-label", name);
+    const target = asset ? profiles.assets : profiles;
+    select.value = Object.hasOwn(target,key) ? target[key] : "";
+    select.onchange = () => {
+      if (select.value) Object.defineProperty(target,key,{value:select.value,enumerable:true,configurable:true});
+      else delete target[key];
+    };
+    label.append(select);
+    fields.append(label);
+  }
+  field("Event audio", "event", false);
+  field("Stream audio", "stream", false);
+  for (const [id, sound] of sounds) field("Override " + sound.name, id, true);
+}
 $("publish").onclick = () => {
+  publishSettings();
   stop();
   $("publishName").textContent = doc.name;
   $("publishDialog").showModal();
 };
 $("publishForm").onsubmit = () => {
   $("publishDialog").close();
+  const settings = pendingAudioProfiles;
+  const next = settings.event === "source" && settings.stream === "source" &&
+    !Object.keys(settings.assets).length ? undefined : settings;
+  if (JSON.stringify(next) !== JSON.stringify(doc.audioProfiles)) {
+    checkpoint("Set publish audio");
+    doc.audioProfiles = next;
+    refresh();
+  }
   compile(true);
 };
 

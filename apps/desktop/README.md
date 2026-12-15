@@ -574,3 +574,23 @@ Use the document inspector on the main timeline. **Duplicate scene** creates ind
 ## Annotate frames
 
 Select a frame on a layer, choose Label, Comment or Anchor, and enter text. Press Tab to apply. Comments stay in the project. Anchors become named frame destinations in the movie. Drag to move a marker or hold Alt/Option while dragging to copy. A copied anchor gets a unique suffix. Frame ranges carry markers through retiming, cut, paste and reverse. Browser-history navigation and XFL preservation of layer markers are unavailable.
+
+## Continue and join Pen paths
+
+With an open Pen path selected, edit anchors and choose **Continue path** or **Continue from start**. Green endpoints resume a path. Orange endpoints indicate another compatible path you can join. The receiving path determines the final stroke scale. Joining requires visible, unlocked, static paths with matching strokes, opacity and exposure. Masks, rigged objects and linked classes are excluded.
+
+## Transfer motion
+
+Choose **Copy motion** on the tweened source and **Paste motion** at the target frame. Shift-click Paste motion to anchor the end instead. This transfers the full keyed motion, including skew, 3D channels, authored color effects, individual roving keys and compatible easing curves. Transform and alpha values use offsets. An existing destination camera takes precedence. Rigging and guide bindings stay with the original layer.
+
+## Copy symbols between projects
+
+Use **Copy symbol** from a Library item's context menu or **Organize**. Open the destination project in the same Studio tab and choose **Organize → Paste…**. Review the suggested names for nested dependencies before pasting. A single undo removes the transfer. The copy is independent, so changing the source later does not update it.
+
+Embedded images and video, bitmap fills, rig skins and referenced cue sounds travel with the copy. External video links, class links, scripted symbols, missing sounds and transfers over 64 MiB are rejected.
+
+## Compress sound for standalone HTML
+
+In **Publish → Sound compression** choose defaults for Event and Stream sounds. Event covers triggered sounds, including Start. Individual recordings can override both defaults. **Keep source** leaves the original bytes in the HTML. MP3 options are 48 kbps mono at 22.05 kHz, or 128 and 192 kbps stereo at 44.1 kHz. Conversion uses local FFmpeg with libmp3lame. If one recording uses both modes with different settings, the published movie carries both versions. They share one playback identity for Start and Stop.
+
+The project retains original sound data. These choices affect HTML publishing only. WAV, MP4, MOV and WebM export use their own mix and encoder settings.

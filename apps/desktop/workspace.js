@@ -296,7 +296,7 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
   work.classList.remove("sizing"),
 );
 const groups = [
-  ["Pen", /^(Edit anchors|Finish Pen|Continue path|Close Pen path|Reopen path|Convert to corner|Convert to smooth|Split handles|Add anchor|Delete anchor|Fill path|Remove path fill)$/],
+  ["Pen", /^(Edit anchors|Finish Pen|Continue path|Continue from start|Close Pen path|Reopen path|Convert to corner|Convert to smooth|Split handles|Add anchor|Delete anchor|Fill path|Remove path fill)$/],
   ["Paint Bucket", /^(Bucket |Gap size|Lock sampled fill)/],
   ["Ink Bottle", /^Ink Bottle /],
   ["Eraser", /^(Eraser |Restore erased areas)/],

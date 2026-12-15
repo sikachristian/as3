@@ -473,7 +473,7 @@ export interface Keyframe extends Partial<Transform>, JointPose, PlaneTransform 
   tween?: boolean;
   rove?: boolean;
   ease?: Easing;
-  curves?: Partial<Record<Channel, Easing | "">>;
+  curves?: Partial<Record<Channel | keyof PlaneTransform, Easing | "">>;
   bendX?: number;
   bendY?: number;
   hints?: [number | null, number | null][];

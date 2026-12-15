@@ -1,3 +1,4 @@
+import { publishAudio } from "../../tools/publish-audio.js";
 import { importVideo } from "../../tools/import-video.js";
 import { fontFiles, families, fontSheet, embeddedFonts } from "./fonts.js";
 import { proxyArchive } from "./archive.js";
@@ -22,12 +23,13 @@ function example(name) {
   return { name, scene, actions, main: read("src/Main.as") };
 }
 
-async function compile({ scene, main, actions, sources = {}, debug }) {
+async function compile({ scene, main, actions, sources = {}, debug, audioProfiles }) {
   const folder = fs.mkdtempSync(".tools/job-");
   try {
     const root = scene.symbols[scene.root];
     root.scripts = {};
     validateScene(scene);
+    if (audioProfiles) await publishAudio(scene, audioProfiles, folder);
     for (const src of [main, ...Object.values(actions)])
       assert(
         typeof src === "string" && !/\binclude\b|\[\s*Embed\b/i.test(src),

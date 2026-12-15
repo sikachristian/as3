@@ -78,6 +78,14 @@ export async function checkBoneTool(page, upload, click, download) {
       Math.hypot(point[0] - expected[0], point[1] - expected[1]) < 1.6,
       JSON.stringify({ point, expected }),
     );
+  await page.evaluate(() => {
+    window.gestureEvents = [];
+    for (const name of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture", "gotpointercapture", "dragstart"])
+      document.addEventListener(name, e => {
+        if (e.type === "pointerdown") window.gestureEvents = [];
+        window.gestureEvents.push([name, e.target.id || e.target.tagName, e.clientX, e.clientY]);
+      }, true);
+  });
   const gesture = async (from, to, mode = "") => {
     await page.evaluate(() => new Promise(resolve =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -96,6 +104,7 @@ export async function checkBoneTool(page, upload, click, download) {
     await move(to);
     if (mode === "extend") {
       const state = await page.evaluate(() => ({
+        events: window.gestureEvents,
         note: document.getElementById("note").textContent,
         tool: document.querySelector("[data-tool].active")?.dataset.tool,
         line: document.querySelector("#joints line")?.outerHTML,
