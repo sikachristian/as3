@@ -181,6 +181,12 @@ export async function checkVideo(page, upload, click, download) {
   await select("linked.webm");
   await page.getByText(/Linked linked.webm/).waitFor();
   assert.deepEqual(await color(), [true, false]);
+  // Check both ends of a linked clip and scrub back before saving.
+  for (const n of [12, 1]) {
+    await page.fill("#frame", String(n));
+    await page.press("#frame", "Tab");
+    assert.deepEqual(await color(), [n === 1, n === 12]);
+  }
   const save = async () =>
     JSON.parse(await readFile(await (await download("save")).path(), "utf8"));
   const videoOf = (data) =>

@@ -5812,6 +5812,8 @@ $("videoFile").onchange = async (e) => {
         (i / fps + media.duration) / 2,
       );
       await sought;
+      // Chromium can signal seeked before the decoded surface is drawable.
+      await new Promise(requestAnimationFrame);
       ctx.drawImage(media, 0, 0);
       const data = canvas.toDataURL().split(",")[1];
       size += data.length + 3;
