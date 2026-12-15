@@ -12,6 +12,7 @@ const $ = (id) => document.getElementById(id);
 const [station, form, ink] = await (await fetch("/examples")).json();
 const clone = structuredClone;
 let path = [],
+  contexts = [],
   actions,
   doc,
   scene,
@@ -29,7 +30,7 @@ let path = [],
 const note = (message) => ($("note").textContent = message);
 const symbol = (p) => scene.symbols[p.symbol];
 const current = () => items[selected];
-const snapshot = () => clone({ doc, selected, frame, path });
+const snapshot = () => clone({ doc, selected, frame, path, contexts });
 function checkpoint() {
   past.push(snapshot());
   past = past.slice(-100);
@@ -44,7 +45,7 @@ function bind() {
 }
 function history(from, to) {
   to.push(snapshot());
-  ({ doc, selected, frame, path } = from.pop());
+  ({ doc, selected, frame, path, contexts } = from.pop());
   bind();
   refresh();
 }
@@ -74,6 +75,7 @@ async function openProject(data) {
   $("search").value = "";
   doc = clone(data);
   path = [doc.scene.root];
+  contexts = [];
   bind();
   selected = -1;
   frame = 1;
@@ -513,7 +515,7 @@ function jointOverlay() {
           end.stopPropagation();
           svg.onpointermove = svg.onpointerup = svg.onpointercancel = null;
           if (end.type === "pointercancel") {
-            ({ doc, selected, frame, path } = before);
+            ({ doc, selected, frame, path, contexts } = before);
             bind();
           } else {
             past.push(before);
@@ -535,8 +537,38 @@ function bounds(p, v = resolvedPoses()[items.indexOf(p)]) {
   matrix.e = matrix.f = 0;
   return { ...v, w, h, matrix, x: delta.x, y: delta.y };
 }
+// Store the exact parent instance and playhead for each in-place edit.
+function contextStack() {
+  const levels = [];
+  for (let i = path.length - 1; contexts[i]; i--) levels.unshift(contexts[i]);
+  return levels;
+}
+function contextMatrix() {
+  const m = new DOMMatrix();
+  for (const level of contextStack())
+    m.multiplySelf(new DOMMatrix(level.matrix));
+  return m;
+}
+function editInPlace() {
+  const p = current(),
+    v = resolvedPoses()[selected];
+  const m = new DOMMatrix()
+    .translate(offset("width"), offset("height"))
+    .multiply(placementMatrix(v, p));
+  if (!Number.isFinite(m.inverse().a))
+    return note("A flattened instance cannot be edited in place.");
+  contexts[path.length] = {
+    name: p.name,
+    frame,
+    selected,
+    x: offset("width"),
+    y: offset("height"),
+    matrix: [m.a, m.b, m.c, m.d, m.e, m.f],
+  };
+  navigate([...path, p.symbol]);
+}
 function offset(axis) {
-  return path.length === 1
+  return path.length === 1 || contexts[path.length - 1]
     ? 0
     : Math.round(scene[axis] / (root.autoBounds ? 2 : 4));
 }
@@ -561,6 +593,11 @@ function layout() {
     width: scene.width * scale + "px",
     height: scene.height * scale + "px",
   });
+  const m = contextMatrix();
+  m.e *= scale;
+  m.f *= scale;
+  $("overlays").style.transform = m.toString();
+  $("overlays").classList.toggle("inPlace", !!contexts[path.length - 1]);
   $("guide").style.backgroundSize = scale * 8 + "px " + scale * 8 + "px";
 }
 new ResizeObserver(() => {
@@ -581,8 +618,9 @@ function paint() {
       : [frame];
   for (const f of frames) {
     const copy = canvasScene();
-    copy.root = path.at(-1);
-    const def = copy.symbols[copy.root];
+    const levels = contextStack();
+    copy.root = path.at(-1 - levels.length);
+    const def = copy.symbols[path.at(-1)];
     for (const p of def.children)
       if (!p.sync)
         p.start =
@@ -592,10 +630,17 @@ function paint() {
       images,
       project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
     }).then((player) => {
-      player.root.x = offset("width");
-      player.root.y = offset("height");
-      player.root.stop();
-      player.root.enter(f);
+      let active = player.root;
+      active.x = levels[0]?.x ?? offset("width");
+      active.y = levels[0]?.y ?? offset("height");
+      active.stop();
+      for (const level of levels) {
+        active.enter(level.frame);
+        for (const sibling of active.children)
+          if (sibling.name !== level.name) sibling.alpha *= 0.28;
+        active = active.getChildByName(level.name);
+      }
+      active.enter(f);
       player.resize();
       players.push(player);
     });
@@ -1446,6 +1491,8 @@ function inspect() {
   if (!d.field && !d.button)
     button(box, "Edit symbol", () => navigate([...path, p.symbol])).className =
       "wide";
+  if (!d.field && !d.button && !p.hidden && v.visible)
+    button(box, "Edit in place", editInPlace).className = "wide";
   button(box, "Make unique", () => {
     checkpoint();
     p.symbol = duplicateDefinition(p.symbol);
@@ -1515,7 +1562,8 @@ $("surface").ondrop = (e) => {
 };
 $("surface").ondblclick = () => {
   const p = current();
-  if (p && !symbol(p).button && !symbol(p).field) navigate([...path, p.symbol]);
+  if (p && !symbol(p).button && !symbol(p).field) editInPlace();
+  else if (!p && contexts[path.length - 1]) navigate(path.slice(0, -1));
 };
 function place(id, save = true, x = 32, y = 32) {
   if (save) checkpoint();
@@ -1864,9 +1912,11 @@ function timeline() {
 }
 function navigate(next) {
   stop();
+  const parent = next.length < path.length && contexts[next.length];
+  contexts = contexts.slice(0, next.length);
   path = next;
-  selected = -1;
-  frame = 1;
+  selected = parent ? parent.selected : -1;
+  frame = parent ? parent.frame : 1;
   bind();
   choose("select");
   refresh();
@@ -1920,7 +1970,10 @@ function refresh() {
     );
     el.disabled = index === path.length - 1;
   });
-  $("surface").classList.toggle("isolated", path.length > 1);
+  $("surface").classList.toggle(
+    "isolated",
+    path.length > 1 && !contexts[path.length - 1],
+  );
   $("surface").classList.toggle("centerOrigin", !!root.autoBounds);
   $("name").value = doc.name;
   const soundCue = root.cues?.[frame];
@@ -2447,15 +2500,15 @@ $("play").onclick = () => {
 function point(e) {
   const rect = $("surface").getBoundingClientRect(),
     unit = $("snap").checked ? 8 : 1;
+  const local = contextMatrix()
+    .inverse()
+    .transformPoint({
+      x: ((e.clientX - rect.left) * scene.width) / rect.width,
+      y: ((e.clientY - rect.top) * scene.height) / rect.height,
+    });
   return {
-    x:
-      Math.round(((e.clientX - rect.left) * scene.width) / rect.width / unit) *
-        unit -
-      offset("width"),
-    y:
-      Math.round(((e.clientY - rect.top) * scene.height) / rect.height / unit) *
-        unit -
-      offset("height"),
+    x: Math.round(local.x / unit) * unit - offset("width"),
+    y: Math.round(local.y / unit) * unit - offset("height"),
   };
 }
 $("surface").onpointerdown = (e) => {

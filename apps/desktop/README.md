@@ -18,7 +18,7 @@ Only run projects and scripts you trust. Test Movie uses a sandboxed iframe with
 
 ## Work with symbols
 
-1. Select a placement and press F8. Choose MovieClip and Create to wrap the placement with a child named `content`. The wrapper retains its instance name. Double-click the instance on stage or use **Edit symbol** to open the shared definition. The crosshair marks its local origin. The breadcrumb returns to the parent. Edit its frame count, add children and write Actions on its own frames. A script on a nested timeline resolves instance names inside that timeline.
+1. Select a placement and press F8. Choose MovieClip and Create to wrap the placement with a child named `content`. The wrapper retains its instance name. Double-click the instance on stage or choose **Edit in place** to work against the dimmed parent scene. Choose **Edit symbol** for an isolated view. The crosshair marks its local origin. The breadcrumb returns to the parent. Edit its frame count, add children and write Actions on its own frames. A script on a nested timeline resolves instance names inside that timeline.
 2. Drag a library entry onto the stage to position another linked instance, or click the entry for default placement. **Duplicate** copies the placement, including keys, at its existing position. Move it with X and Y. **Make unique** copies its definition and keeps nested references linked. Search and **Library name** affect display names. **Instance** changes the identifier used by AS3. **Swap symbol** preserves that identifier and the placement animation. Ancestors are excluded to prevent recursive symbol trees.
 3. Use **Playback** to choose independent MovieClip playback or Graphic loop, play once or single frame. **First frame** sets the starting offset. Graphic playback follows the parent. Use MovieClip mode for frame scripts.
 4. Use **Raise layer** and **Lower layer** for stacking. Lock blocks stage selection and direct key edits. Hide affects the editor. Publish hidden layers controls export. Use blank keys or AS3 `visible` for animated visibility. Choose a sibling rectangle, circle or ellipse in **Mask layer** to clip vector art. The mask can have its own keys. Native form elements remain above the canvas.
@@ -187,3 +187,8 @@ Right-click a layer name and choose Make guide. The crosshair marker shows which
 ### Drag and drop in AS3
 
 During a drag, read `token.dropTarget` to identify the topmost artwork under the pointer, excluding the moving token and its descendants. The last target remains available after `stopDrag()`. For all matching descendants of a container, call `container.getObjectsUnderPoint(new Point(stage.mouseX, stage.mouseY))`. Results are ordered back to front in stage coordinates. This player has a single document and no cross-domain display loading.
+
+
+### Edit symbols in context
+
+Double-click an unlocked visible instance with the Select tool. The selected instance stays in its parent position while siblings dim. Draw or drag in the nested coordinate system, including inside rotated and scaled instances. Double-click empty space to step back one level or choose a breadcrumb. The editor returns to the original parent frame. Changes affect every instance of the definition. Zero-scale instances can be opened with Edit symbol in isolation.

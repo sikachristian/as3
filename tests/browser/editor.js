@@ -135,6 +135,34 @@ export async function editor(origin, map) {
     await page.dispatchEvent("#surface", "drop");
     const surface = page.locator("#surface");
     await surface.dblclick();
+    await draw("circle", 400, 80, 24, 24);
+    await draw("rect", 80, 80, 128, 64);
+    await click("convert");
+    await click("makeClip");
+    await prop("Rotation", 90);
+    await prop("Scale X %", 0);
+    const inPlace = page.getByText("Edit in place", { exact: true });
+    await inPlace.click();
+    assert.match(await page.innerText("#note"), /flattened/);
+    await prop("Scale X %", 100);
+    await frame(7);
+    await inPlace.click();
+    await draw("rect", 64, 112, -16, 32);
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "32",
+    );
+    assert.equal(
+      await page.getByLabel("Y", { exact: true }).inputValue(),
+      "16",
+    );
+    await inPlace.click();
+    assert.equal(await page.locator("#crumbs button").count(), 3);
+    await surface.dblclick();
+    await surface.dblclick();
+    assert.equal(await page.inputValue("#frame"), "7");
+    await click("projects");
+    await click("blank");
     for (const tool of [
       "rect",
       "circle",

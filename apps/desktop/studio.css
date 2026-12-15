@@ -772,3 +772,27 @@ pre:empty {
 .layerRange .layerHead {
   background: #355265;
 }
+
+#overlays {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+  z-index: 4;
+}
+#overlays.inPlace:after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 44%,
+      var(--cyan) 44% 56%,
+      transparent 56%
+    ),
+    linear-gradient(transparent 44%, var(--cyan) 44% 56%, transparent 56%);
+}
