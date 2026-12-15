@@ -3063,6 +3063,16 @@ function tweenShape(from, end, u) {
     };
   return shape;
 }
+// Directed arcs count full revolutions in addition to reaching the
+// authored end angle. Keep the sign of an exact half turn in nearest mode.
+export function rotationDistance(delta, spin) {
+  const arc = delta % 360;
+  if (spin.direction === "none") return 0;
+  if (spin.direction === "nearest")
+    return Math.abs(arc) <= 180 ? arc : arc - Math.sign(arc) * 360;
+  const sign = spin.direction === "cw" ? 1 : -1;
+  return sign * (((arc * sign + 360) % 360) + spin.turns * 360);
+}
 export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
@@ -3102,6 +3112,7 @@ export function pose(p, f) {
       if (f !== a) {
         delete value.channels;
         delete value.split;
+        delete value.spin;
       }
       if (from.shape) {
         value.shape = { ...from.shape };
@@ -3129,7 +3140,11 @@ export function pose(p, f) {
           // joint returns to its authored rest position.
           const fallback = extraTransforms.includes(k) || (translation && slides.includes(k))
             ? p[k] ?? 0 : value[k];
-          value[k] += ((keys[right][k] ?? fallback) - value[k]) * progress;
+          const delta = (keys[right][k] ?? fallback) - value[k];
+          const distance = k === "rotation" && start.spin
+            ? rotationDistance(delta, start.spin)
+            : delta;
+          value[k] += distance * progress;
           if (k === "x" || k === "y") {
             const bend = k === "x" ? start.bendX : start.bendY;
             value[k] += 4 * progress * (1 - progress) * (bend ?? 0);
@@ -3181,7 +3196,10 @@ export function graphicFrame(p, frame, total) {
   // frame can be offset within it, but looping always wraps to the in point.
   const [begin, end] = (p.sync && p.videoTrim) || [1, total];
   const first = Math.max(begin, Math.min(end, p.start ?? begin));
-  if (p.sync === "single") return first;
+  if (p.sync === "single") {
+    const held = p.drawings && Object.keys(p.drawings).findLast(n => n <= frame);
+    return held ? Math.max(begin, Math.min(end, p.drawings[held])) : first;
+  }
   const source = first + Math.max(0, graphicElapsed(p, frame));
   return p.sync === "once"
     ? Math.min(end, source)

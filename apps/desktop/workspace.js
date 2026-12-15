@@ -311,7 +311,7 @@ const groups = [
 
   [
     "Pivot & motion",
-    /pivot|pose\b|easing|motion|curve|time [0-9]+|value [0-9]+|bend [XY]|clear key/i,
+    /pivot|tween rotation|extra turns|pose\b|easing|motion|curve|time [0-9]+|value [0-9]+|bend [XY]|clear key/i,
   ],
   [
     "Bitmap fill",
@@ -344,7 +344,7 @@ const groups = [
   ["Input", /entry mode|max characters/i],
   ["Button", /caption|^over$|^down$|hit padding/i],
   ["Shape keys", /shape key|key shape|key fill|contour|shape hint/i],
-  ["Playback", /playback|pick frame|first frame|poses|video in|video out|reset video trim|source range/i],
+  ["Playback", /playback|pick frame|key drawing|remove drawing key|first frame|poses|video in|video out|reset video trim|source range/i],
   ["Symbol", /edit symbol|edit in place|unique|break apart/i],
   ["Export", /SVG|PNG|Sprite sheet|CreateJS|WebM|MP4|Export WAV|Video export|SWF|XFL|FLA|publish hidden/i],
   [

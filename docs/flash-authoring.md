@@ -4,6 +4,8 @@ This is a test plan for the final Flash-branded generation. Adobe dates the chan
 
 Page numbers below refer to the printed pages of [Adobe Flash Professional CC Help, June 12, 2015](https://helpx.adobe.com/pdf/flash_reference.pdf#page=7). Adobe may redirect this URL to newer documentation. Check the edition and footer before using a downloaded copy. The manual includes older tutorials and deprecated material. A section heading alone does not establish that a command shipped in 2015.
 
+[Studio regression tests by feature](#authoring-regression-evidence)
+
 ## How to run the comparison
 
 Use original test art and local media. Make matching 640 × 360 documents at 24 fps with 96 frames, two scenes and a nested eight-frame graphic. Use separate copies for ActionScript 3, HTML5 Canvas and WebGL where applicable. For timing tests, generate a four-second clip with a visible frame counter and a short audio click on each second. Include a second clip at 30 fps and a stereo recording with distinguishable left and right signals.
@@ -152,3 +154,24 @@ Every box starts open. For each case, record the reference build, OS, target, co
 - [ ] **P04** Export still images and a numbered sequence with transparent regions and hidden layers. Compare alpha, color, crop, frame order and output count after independent reimport.
 - [ ] **P05** Compare Test Movie with the exported SWF, Canvas and WebGL versions where supported. Inspect nested timing, guide omission, masks, buttons and sound. Record any target-specific fallback.
 - [ ] **P06** Move each self-contained output to a clean folder, disable external access and replay. Inspect missing dependencies, bundled libraries and asset paths. Document required external services separately.
+
+## Authoring regression evidence
+
+The IDs below refer to the test plan above. They locate related Studio tests. A green test establishes the listed Studio behavior. Each comparison against an Adobe build still needs a recorded reference version and matching project. Features from later Flash releases and Studio-specific exports are included here to keep the distinction visible.
+
+| Cases | Studio checks | Comparison still needed |
+|---|---|---|
+| W03, W05–06 | [Rulers and guides](../tests/browser/ruler-guides.js), [History](../tests/browser/history.js), [Find and replace](../tests/browser/find-replace.js) | Gesture coverage, recorded commands and scene boundaries |
+| D01–07 | [Merge Drawing](../tests/browser/merge-drawing.js), [Pen joins](../tests/browser/pen-join.js), [edge and vertex drags](../tests/browser/pull-path.js) | Mixed fills, cutout ovals and tolerance at different zoom levels |
+| D08–14 | [Brush](../tests/browser/brush.js), [eraser](../tests/browser/eraser.js), [paint and gap handling](../tests/browser/paint-tools.js), [recognition](../tests/browser/recognition.js) | Physical pen pressure and tilt, brush footprints and shape recognition thresholds |
+| C01–05 | [Swatches](../tests/browser/swatches.js), [gradient stops](../tests/browser/gradient-stops.js), [bitmap fill](../tests/browser/bitmap-fill.js), [stroke widths](../tests/browser/width-tool.js) | Gradient interpolation and asymmetric widths |
+| C06–08 | [Selection](../tests/browser/stage-selection.js), [Free Transform](../tests/browser/free-transform.js), [envelope](../tests/browser/shape-envelope.js), [boolean operations](../tests/browser/booleans.js) | Deformation of compound objects, gradients and bitmap fills |
+| C09–11 | [Tint](../tests/browser/tint.js), [relief filters](../tests/browser/bevel.js), [projected layers](../tests/browser/perspective.js) | Filter pixels, global camera and projected hit testing |
+| L01–06 | [Image sequences](../tests/browser/image-sequence.js), [bitmap tracing](../tests/browser/trace-bitmap.js), [PSD](../tests/browser/psd.js), [SVG](../tests/browser/svg-import.js), [outlines](../tests/browser/text-outlines.js) | Native Illustrator import, Photoshop effects and font substitution |
+| L07–14 | [Organizer](../tests/browser/library-organizer.js), [symbols](../tests/browser/symbols.js), [nine-slice](../tests/browser/nine-slice.js), [transfer](../tests/browser/library-transfer.js), [SVG export](../tests/browser/svg-export.js) | External library updates and format-specific loss |
+| T01–08 | [Frame ranges](../tests/browser/ranges.js), [onion skin](../tests/browser/onion-layers.js), [annotations](../tests/browser/frame-markers.js), [scene order](../tests/browser/scene-order.js), [exposures](../tests/browser/exposures.js) | Long timelines, masking across nested folders and cue continuity at scene cuts |
+| A01–11 | [Guide styling](../tests/browser/guide-style.js), [roving](../tests/browser/roving.js), [property curves](../tests/browser/multi-ease.js), [motion transfer](../tests/browser/motion-plus.js), [drawing keys](../tests/browser/drawing-keys.js) | Arc-length sampling, motion origin and curve handles at matching subframes |
+| A12–18 | [Shape hints](../tests/browser/hints.js), [shape interpolation](../tests/browser/shape-more.js), [Bone tool](../tests/browser/bone-tool.js), [branches](../tests/browser/armature-branches.js), [pose timing](../tests/browser/pose-timing.js) | Native IK constraints, spring response and arbitrary mesh weights |
+| S01–10 | [Sound layers](../tests/browser/sound-layers.js), [scrub](../tests/browser/scrub-sound.js), [envelopes](../tests/browser/envelope.js), [button states](../tests/browser/button-sounds.js), [compression](../tests/browser/publish-audio.js) | Latency on physical hardware, sample alignment after MP3 compression and repeated seeks |
+| V01–10 | [Controls](../tests/browser/video-controls.js), [cue points](../tests/browser/video-cues.js), [trims](../tests/browser/video-trim.js), [range](../tests/browser/movie-range.js), [stereo WebM](../tests/browser/webm-audio.js) | Legacy component behavior, linked media and script-driven stopping |
+| P01–06 | [Sprite sheets](../tests/browser/sprites.js), [CreateJS](../tests/browser/createjs.js), [GIF](../tests/browser/gif.js), [WAV](../tests/browser/wav-export.js) | Target-specific interactivity, original SWF display lists and WebGL publishing |

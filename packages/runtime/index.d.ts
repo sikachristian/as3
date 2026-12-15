@@ -466,6 +466,7 @@ interface Shears {
   shearY?: number;
 }
 export interface Keyframe extends Partial<Transform>, JointPose, PlaneTransform {
+  spin?: { direction: "cw" | "ccw" | "nearest" | "none"; turns: number };
   colorEffect?: InstanceColor;
   channels?: (Channel | keyof PlaneTransform)[];
   split?: boolean;
@@ -534,6 +535,7 @@ export interface Placement extends Partial<Transform>, JointPose, PlaneTransform
   track?: [Channel, number, number, number, number, "quad" | "linear"];
   start?: number;
   sync?: "single" | "loop" | "once";
+  drawings?: Record<number, number>;
   syncOffsets?: Record<number, number>;
   ik?: {
     a: number;
@@ -560,6 +562,7 @@ export interface Placement extends Partial<Transform>, JointPose, PlaneTransform
     lowerOffset?: number;
   };
 }
+export function rotationDistance(delta: number, spin: NonNullable<Keyframe["spin"]>): number;
 export function pose(p: Placement, frame: number): Transform & Keyframe;
 export function graphicElapsed(p: Placement, frame: number): number;
 export function graphicFrame(

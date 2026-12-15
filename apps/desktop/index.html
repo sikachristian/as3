@@ -195,7 +195,7 @@
           <label><input id="snap" type="checkbox" checked /> Snap <span id="snapSize">8</span></label
           ><label><input id="grid" type="checkbox" checked /> Grid</label
           ><button id="rulerOptions" title="Rulers, guides and grid settings">Rulers</button
-          ><button id="onion">Onion skin</button
+          ><button id="onion" title="Onion skin · Right-click for colors, opacity and spacing">Onion skin</button
           ><select id="onionSize" aria-label="Onion range">
             <option value="1">±1</option>
             <option value="2" selected>±2</option>
@@ -319,12 +319,12 @@
               Video…
             </button>
             <input hidden type="file" id="videoFile" accept="video/*,.flv,.f4v" />
-            <button id="importImage" title="Import PNG, JPEG or a numbered image sequence">Image…</button
+            <button id="importImage" title="Import PNG, JPEG, animated GIF or a numbered image sequence">Image…</button
             ><input
               hidden
               type="file"
               id="imageFile" multiple
-              accept="image/png,image/jpeg"
+              accept="image/png,image/jpeg,image/gif,.gif"
             /><button id="convert">Symbol F8</button>
           </div>
           <label
@@ -553,6 +553,19 @@
           <button type="button" data-close>Cancel</button>
           <button class="primary" id="importPair">Import</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="onionDialog" class="taskWindow" aria-label="Onion skin settings">
+      <form method="dialog" id="onionForm">
+        <div class="bar"><b>Onion skin settings</b><button type="button" data-close aria-label="Close onion settings">×</button></div>
+        <label><input type="checkbox" id="onionTint"> Tint neighboring drawings</label>
+        <label>Earlier color <input type="color" id="onionBefore"></label>
+        <label>Later color <input type="color" id="onionAfter"></label>
+        <label>Nearest opacity % <input type="number" min="1" max="100" required id="onionAlpha"></label>
+        <label>Opacity drop per frame % <input type="number" min="0" max="100" required id="onionDrop"></label>
+        <label>Show every N frames <input type="number" min="1" max="100" required id="onionStep"></label>
+        <label><input type="checkbox" id="onionKeys"> Key drawings only</label>
+        <div class="dialogActions"><button type="button" id="onionReset">Defaults</button><button type="button" data-close>Cancel</button><button class="primary" id="onionApply">Apply</button></div>
       </form>
     </dialog>
     <dialog id="rulerDialog" class="taskWindow" aria-label="Rulers and guides">

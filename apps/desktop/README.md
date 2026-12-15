@@ -594,3 +594,25 @@ Embedded images and video, bitmap fills, rig skins and referenced cue sounds tra
 In **Publish → Sound compression** choose defaults for Event and Stream sounds. Event covers triggered sounds, including Start. Individual recordings can override both defaults. **Keep source** leaves the original bytes in the HTML. MP3 options are 48 kbps mono at 22.05 kHz, or 128 and 192 kbps stereo at 44.1 kHz. Conversion uses local FFmpeg with libmp3lame. If one recording uses both modes with different settings, the published movie carries both versions. They share one playback identity for Start and Stop.
 
 The project retains original sound data. These choices affect HTML publishing only. WAV, MP4, MOV and WebM export use their own mix and encoder settings.
+
+## Key individual drawings inside a tween
+
+Use a multi-frame artwork symbol for a set of mouths, hands or expressions. Select the instance on a parent frame, choose **Playback → Key drawing**, then pick a thumbnail. The instance switches to Graphic single-frame playback. The chosen drawing holds until the next drawing key. **First frame** controls the initial drawing before the first key. Existing motion continues uninterrupted.
+
+A diamond identifies the drawing change on the timeline. Drag a standalone drawing key to move it within the layer, or hold Option/Alt and drag to copy. Choose **Remove drawing key** to restore the preceding hold. Ordinary **Pick frame** edits the instance’s starting frame. Video clips retain their separate trim controls.
+
+## Set a rotation direction and turn count
+
+Select a tween's starting key and set **Tween rotation**. Auto uses the authored angles. Nearest follows the shorter arc. Clockwise and Counterclockwise follow the chosen direction and add **Extra turns** before reaching the end angle. None holds the starting angle until the next key. A position-only key leaves the rotation interval intact. Path orientation and shape keys use their own controls.
+
+## Color onion skins
+
+Right-click **Onion skin** to choose earlier and later tints, set the nearest opacity, and reduce opacity with distance. The drop is measured in percentage points per frame. Set the step to 2 to display every other frame. **Key drawings only** restricts the preview to exposure starts, drawing keys and keyframes on unlocked layers. These settings stay with the project and do not affect exported artwork.
+
+## Import animated GIFs
+
+Select **Image…** in the Library and open one GIF in a browser with WebCodecs ImageDecoder. Studio composites the source frames, stores each drawing as a Library bitmap and places a Graphic on the current timeline. Edit the symbol to change its exposures. Original pixels remain bitmap artwork. Use Trace Bitmap if you need vector contours.
+
+Set the document frame rate before import. An animation whose timestamps match the document cadence within GIF’s hundredth-second precision gets one exposure per drawing. Other animations use accumulated frame delays sampled at document frame starts. Very short drawings can remain only in the Library. Extending a fractional looping cycle beyond the sampled timeline may shift phase. Zero delays default to 100 ms.
+
+Limits are 48 MiB per GIF, 1,200 drawings, 128 million source pixels in total, 2,000 timeline frames and a 64 MiB estimated project size.

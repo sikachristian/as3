@@ -22,6 +22,7 @@ import {
   frameLabels,
   createPlayer,
   pose,
+  rotationDistance,
   decodeBitmap,
   placementMatrix,
   sliceRegions,
@@ -4998,15 +4999,49 @@ $("onionSize").onchange = () => {
   $("onion").classList.add("active");
   paint();
 };
+const onionDefaults = {
+  tint:false, before:"#007cff", after:"#ff375f", alpha:30, drop:0, step:1, keys:false,
+};
+function onionFields(settings) {
+  for (const key of Object.keys(onionDefaults)) {
+    const input = $("onion" + key[0].toUpperCase() + key.slice(1));
+    if (input.type === "checkbox") input.checked = settings[key];
+    else input.value = settings[key];
+  }
+}
+$("onion").oncontextmenu = e => {
+  e.preventDefault();
+  onionFields(doc.onion ?? onionDefaults);
+  $("onionDialog").showModal();
+};
+$("onionReset").onclick = () => onionFields(onionDefaults);
+$("onionForm").onsubmit = () => {
+  checkpoint("Set onion skin display");
+  doc.onion = {
+    tint: $("onionTint").checked, before: $("onionBefore").value,
+    after: $("onionAfter").value, alpha: $("onionAlpha").valueAsNumber,
+    drop: $("onionDrop").valueAsNumber, step: $("onionStep").valueAsNumber,
+    keys: $("onionKeys").checked,
+  };
+  $("onion").classList.add("active");
+  refresh();
+};
 function drawOnions(player, active, copy, source, first, last) {
   const output = $("ghosts");
   output.width = source.width;
   output.height = source.height;
   const g = output.getContext("2d");
-  g.globalAlpha = 0.3;
+  const settings = doc.onion ?? onionDefaults;
+  const tint = settings.tint && new OffscreenCanvas(source.width,source.height).getContext("2d");
   for (const child of active.children) child.visible = !child.placement.locked;
   for (let n = first; n <= last; n++) {
-    if (n === frame) continue;
+    const distance = Math.abs(n - frame);
+    if (!distance || distance % settings.step) continue;
+    if (settings.keys && !active.children.some(({placement:p}) =>
+      !p.locked && (p.keys?.[n] || p.drawings?.[n] || n === (p.show?.[0] ?? 1)))) continue;
+    const opacity = settings.alpha - (distance - 1) * settings.drop;
+    if (opacity <= 0) continue;
+    g.globalAlpha = opacity / 100;
     active.enter(n);
     for (const child of active.children) {
       const p = child.placement;
@@ -5016,7 +5051,14 @@ function drawOnions(player, active, copy, source, first, last) {
         );
     }
     player.redraw();
-    g.drawImage(source, 0, 0);
+    if (tint) {
+      tint.globalCompositeOperation = "copy";
+      tint.drawImage(source, 0, 0);
+      tint.globalCompositeOperation = "source-in";
+      tint.fillStyle = n < frame ? settings.before : settings.after;
+      tint.fillRect(0, 0, source.width, source.height);
+      g.drawImage(tint.canvas, 0, 0);
+    } else g.drawImage(source, 0, 0);
   }
   player.destroy();
 }
@@ -5936,7 +5978,7 @@ function options(title, initial, choices, apply) {
   label.append(select);
   $("properties").append(label);
 }
-async function framePicker(grid, p, start) {
+async function framePicker(grid, p, start, keyed = false) {
   const copy = canvasScene();
   copy.root = p.symbol;
   const d = copy.symbols[p.symbol],
@@ -5968,10 +6010,13 @@ async function framePicker(grid, p, start) {
         text,
         () => {
           checkpoint("Pick graphic frame");
-          p.start = i;
+          if (keyed) {
+            p.sync = "single";
+            (p.drawings ??= {})[frame] = i;
+          } else p.start = i;
           refresh();
         },
-        i === (p.start ?? 1),
+        i === (keyed ? graphicFrame(p, frame, d.frames) : p.start ?? 1),
       );
       if (p.sync && p.videoTrim)
         tile.disabled = i < p.videoTrim[0] || i > p.videoTrim[1];
@@ -5985,9 +6030,9 @@ async function framePicker(grid, p, start) {
       tile.prepend(thumb);
     }
     if (start > 1)
-      button(grid, "Earlier", () => framePicker(grid, p, start - 9));
+      button(grid, "Earlier", () => framePicker(grid, p, start - 9, keyed));
     if (start + 9 <= d.frames)
-      button(grid, "Later", () => framePicker(grid, p, start + 9));
+      button(grid, "Later", () => framePicker(grid, p, start + 9, keyed));
   } finally {
     player.destroy();
   }
@@ -6127,7 +6172,23 @@ function propertyGraph(box, p, times) {
   const marks = times.filter(relevant);
   if (marks[0] !== first || marks.at(-1) !== last) return;
   const factor = ["scaleX", "scaleY", "alpha"].includes(channel) ? 100 : 1;
-  const read = (t) => pose(p, t)[channel] * factor;
+  // Display a continuous angle through full revolutions. Edits still
+  // write the authored angle, so reapplying a turn never doubles it.
+  const raw = (t) => pose(p, t)[channel] * factor;
+  const offsets = new Map([[first, 0]]);
+  if (channel === "rotation") {
+    let offset = 0;
+    for (let i = 1; i < marks.length; i++) {
+      const from = marks[i - 1], to = marks[i], spin = p.keys[from].spin;
+      if (spin && spin.direction !== "none") {
+        const delta = raw(to) - raw(from);
+        offset += rotationDistance(delta, spin) - delta;
+      }
+      offsets.set(to, offset);
+    }
+  }
+  const read = (t) =>
+    raw(t) + (offsets.size === 1 ? 0 : offsets.get(marks.findLast((n) => n <= t)));
   const limit = (value) =>
     channel === "alpha" ? Math.max(0, Math.min(100, value)) : value;
   const bend = { x: "bendX", y: "bendY" }[channel];
@@ -6135,7 +6196,8 @@ function propertyGraph(box, p, times) {
     const key = p.keys[t];
     return {
       at: t,
-      value: read(t),
+      value: raw(t),
+      spin: channel === "rotation" ? key.spin : undefined,
       curve: key.curves?.[channel] || key.ease || "linear",
       bend: key[bend] ?? 0,
     };
@@ -6247,6 +6309,7 @@ function propertyGraph(box, p, times) {
   function write(t, source, ratio) {
     const key = put(t, source.value);
     if (t === last) return;
+    if (channel === "rotation") key.spin = source.spin;
     key.curves = { ...key.curves, [channel]: clone(source.curve) };
     if (bend) key[bend] = source.bend * ratio;
   }
@@ -6307,7 +6370,10 @@ function propertyGraph(box, p, times) {
   };
   const exists = marks.includes(frame);
   button(box, "Add motion key", () =>
-    editInspector(() => put(frame, read(frame))),
+    editInspector(() => {
+      const key = put(frame, raw(frame));
+      if (channel === "rotation") splitSpin(p, key);
+    }),
   ).disabled = exists;
   button(box, "Delete motion key", () =>
     editInspector(() => remove(frame)),
@@ -6342,6 +6408,64 @@ function propertyGraph(box, p, times) {
     !copiedProperty;
   button(box, "Paste curve to fit range", () => paste(true)).disabled =
     !copiedProperty || copiedProperty.high === copiedProperty.low;
+}
+// A newly keyed angle lies partway through the original unwrapped arc.
+// Distribute its turns instead of replaying them at the new boundary.
+function splitSpin(p, key) {
+  const times = Object.keys(p.keys).map(Number).filter((t) =>
+    !p.keys[t].channels || p.keys[t].channels.includes("rotation"));
+  const left = times.findLast((t) => t < frame);
+  const right = times.find((t) => t > frame);
+  const start = p.keys[left];
+  if (!start?.spin || !right || key.spin) return;
+  const spin = start.spin;
+  if (spin.direction === "none" || spin.direction === "nearest") {
+    key.spin = { ...spin };
+    return;
+  }
+  const origin = pose(p, left).rotation;
+  const delta = rotationDistance(pose(p, right).rotation - origin, spin);
+  const travel = key.rotation - origin;
+  const part = (degrees) => ({
+    direction: degrees < 0 ? "ccw" : "cw",
+    turns: Math.floor(Math.abs(degrees) / 360),
+  });
+  start.spin = part(travel);
+  key.spin = part(delta - travel);
+}
+function spinControls(box, p, key, span) {
+  if (key.shape || p.orientPath || p.locked || p.hidden) return;
+  if (key.channels && !key.channels.includes("rotation")) return;
+  if (!span || span.at(-1) === frame) {
+    const message = document.createElement("small");
+    message.className = "wide";
+    message.textContent = "Tween rotation needs a visible end key.";
+    box.append(message);
+    return;
+  }
+  options(
+    "Tween rotation",
+    key.spin?.direction ?? "auto",
+    {
+      auto: "Auto · authored angles",
+      nearest: "Nearest",
+      cw: "Clockwise",
+      ccw: "Counterclockwise",
+      none: "None",
+    },
+    (direction) => {
+      if (direction === "auto") delete key.spin;
+      else key.spin = { direction, turns: key.spin?.turns ?? 0 };
+    },
+  );
+  if (["cw", "ccw"].includes(key.spin?.direction)) {
+    const count = field("Extra turns", key.spin.turns, (n) => {
+      const turns = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.round(n)));
+      key.spin = { ...key.spin, turns };
+    }, "number");
+    count.min = 0;
+    count.step = 1;
+  }
 }
 function motionChannel() {
   options(
@@ -6545,6 +6669,7 @@ function motionSource(p) {
       channels: v.channels?.filter((key) => motionChannels.includes(key)),
       split: v.split,
       rove: v.rove,
+      spin: v.spin,
     };
     for (const k of planeChannels) if (k in v) key[k] = v[k];
     if (colored)
@@ -6730,6 +6855,9 @@ function validMotion(data) {
         typeof key.tween === "boolean" &&
         (key.split === undefined || typeof key.split === "boolean") &&
         (key.rove === undefined || typeof key.rove === "boolean") &&
+        (key.spin === undefined ||
+          (["cw", "ccw", "nearest", "none"].includes(key.spin?.direction) &&
+            Number.isSafeInteger(key.spin.turns) && key.spin.turns >= 0)) &&
         planeChannels.every(
           (k) => key[k] === undefined || Number.isFinite(key[k]),
         ) &&
@@ -6803,6 +6931,7 @@ function placeMotion(p, data, event, last) {
       channels: key.channels,
       split: key.split,
       rove: key.rove,
+      spin: key.spin,
       visible: true,
     };
     for (const [i, channel] of channels.entries()) {
@@ -7802,6 +7931,12 @@ function orderScenes(list, index, step, command) {
   stop();
   checkpoint(command);
   for (const p of items) {
+    if (p.drawings) {
+      const drawings = events(p.drawings);
+      for (const { start, first } of parts)
+        drawings[first] = graphicFrame({ ...p, sync: "single" }, start, symbol(p).frames);
+      p.drawings = drawings;
+    }
     if (p.frameMarkers) p.frameMarkers = events(p.frameMarkers, true);
     if (p.sync && p.sync !== "single") {
       const offsets = events(p.syncOffsets ?? {});
@@ -8845,6 +8980,7 @@ function inspect() {
   if (span) propertyGraph(box, p, span);
   if (p.keys?.[frame]?.tween) {
     const key = p.keys[frame];
+    spinControls(box, p, key, span);
     options(
       "Easing",
       Array.isArray(key.ease) ? "custom" : key.ease ?? "linear",
@@ -9148,6 +9284,19 @@ function inspect() {
       button(box, "Pick frame", () =>
         framePicker(grid, p, 1 + 9 * Math.floor(((p.start ?? 1) - 1) / 9)),
       ).className = "wide";
+      if (!d.video && !p.locked) {
+        button(box, "Key drawing", () => {
+          const current = graphicFrame(p, frame, d.frames);
+          framePicker(grid, p, 1 + 9 * Math.floor((current - 1) / 9), true);
+        }).title = "Select a drawing to hold from this frame. Switches to single-frame Graphic playback.";
+        if (p.drawings?.[frame])
+          button(box, "Remove drawing key", () => {
+            checkpoint("Remove drawing key");
+            delete p.drawings[frame];
+            if (!Object.keys(p.drawings).length) delete p.drawings;
+            refresh();
+          });
+      }
       box.append(grid);
     }
     field(
@@ -9310,14 +9459,16 @@ function reverseFrames(p, start, end) {
     p.show ||
     times[0] !== start ||
     times.some(
-      (f, i) => !p.keys[f].visible || (i > 0 && !p.keys[times[i - 1]].tween),
+      (f, i) => !p.keys[f].visible || p.keys[f].spin?.direction === "none" ||
+        (i > 0 && !p.keys[times[i - 1]].tween),
     )
   )
     return captureFrames(p, start, end, true);
   const result = {};
+  let rotationStart;
   times.forEach((f, i) => {
     const key = pose(p, f);
-    for (const name of ["ease", "curves", "bendX", "bendY"]) delete key[name];
+    for (const name of ["ease", "curves", "bendX", "bendY", "spin"]) delete key[name];
     delete key.hints;
     delete key.shapeBlend;
     key.tween = i > 0;
@@ -9335,6 +9486,21 @@ function reverseFrames(p, start, end) {
             reverseEase(ease),
           ]),
         );
+    }
+    // Position-only keys don't interrupt the rotation interval.
+    if (!key.channels || key.channels.includes("rotation")) {
+      if (rotationStart?.spin) {
+        const { direction, turns } = rotationStart.spin;
+        key.spin = {
+          direction: { cw: "ccw", ccw: "cw" }[direction] ?? direction,
+          turns,
+        };
+        if (rotationStart !== p.keys[times[i - 1]]) {
+          const curve = rotationStart.curves?.rotation || rotationStart.ease || "linear";
+          (key.curves ??= {}).rotation = reverseEase(curve);
+        }
+      }
+      rotationStart = p.keys[f];
     }
     result[end - f] = key;
   });
@@ -9386,12 +9552,29 @@ function pasteLayer(p, layer, end, keys, start) {
     delete copy.track;
     copy.name = "item" + crypto.randomUUID().slice(0, 8);
     delete copy.frameMarkers;
+    delete copy.drawings;
     copy.keys = { 1: { visible: false } };
     replaceFrames(copy, frame, end, clone(keys));
     items.splice(++selected, 0, copy);
     p = copy;
   }
+  if (layer.drawings && layer.sync === "single") {
+    p.sync = "single";
+    drawingRange(p, frame, end, n => graphicFrame(layer, start + n, symbol(layer).frames));
+  }
   writeMarkers(p, frame, end, marks);
+}
+function drawingRange(p, a, b, source) {
+  const defs = symbol(p), table = { ...p.drawings };
+  if (b < root.frames) table[b+1] = graphicFrame(p, b+1, defs.frames);
+  let previous;
+  for (let n = a; n <= b; n++) {
+    const value = source(n - a);
+    if (value !== previous) table[n] = value;
+    else delete table[n];
+    previous = value;
+  }
+  p.drawings = table;
 }
 function transformFrames() {
   const layers = selectedRows.length
@@ -9486,6 +9669,8 @@ function frameOperation(op) {
       return note("Select the full keyed span of each motion guide.");
     checkpoint("Reverse frames");
     for (const layer of layers) {
+      if (layer.drawings && layer.sync === "single")
+        drawingRange(layer, a, b, n => graphicFrame(layer, b - n, symbol(layer).frames));
       writeMarkers(layer, a, b, markerRange(layer, a, b).map(([n,m]) => [b-a-n,m]));
       if (layer.motionPath) {
         // The first key controls guide timing across the entire span.
@@ -9568,6 +9753,7 @@ function motionCommand(command) {
   const key = pose(p, frame);
   delete key.channels;
   p.keys[frame] = { ...key, tween: true, split: true };
+  splitSpin(p, p.keys[frame]);
   refresh();
 }
 $("addPropertyKey").onclick = () => {
@@ -9582,6 +9768,7 @@ $("addPropertyKey").onclick = () => {
   });
   if (key.channels && !key.channels.includes(property))
     key.channels.push(property);
+  if (property === "rotation") splitSpin(p, key);
   refresh();
 };
 function frameMenu(event, p, i, f) {
@@ -9647,7 +9834,8 @@ function keyControls(row, p, i) {
       }
     };
     const markOnly = !p.keys?.[f] && (f !== 1 || p.keys);
-    if (markOnly && !p.frameMarkers?.[f]) continue;
+    const drawing = p.sync === "single" && p.drawings?.[f];
+    if (markOnly && !drawing && !p.frameMarkers?.[f]) continue;
     cell.classList.add("keyHandle");
     cell.onpointerdown = (event) => {
       stop();
@@ -9700,6 +9888,16 @@ function keyControls(row, p, i) {
         dragged = true;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
+        if (markOnly && drawing) {
+          if (target !== i || p.drawings[dest])
+            return note("Choose a frame without a drawing key on this layer.");
+          checkpoint("Retime drawing");
+          if (!copy) delete p.drawings[f];
+          p.drawings[dest] = drawing;
+          selected = i;
+          frame = dest;
+          return refresh();
+        }
         if (markOnly) {
           const layer = items[target];
           if (layer.locked || layer.frameMarkers?.[dest])
@@ -10428,6 +10626,10 @@ function timeline() {
           if (p.keys?.[f]?.split) cell.classList.add("motionSplit");
           if (p.keys?.[f]?.channels) cell.textContent = "◇";
           if (selectedRows.includes(i) && keySelection.includes(f)) cell.classList.add("keySelected");
+          if (p.sync === "single" && p.drawings?.[f]) {
+            cell.textContent = "◆";
+            cell.setAttribute("aria-description", "Drawing " + p.drawings[f]);
+          }
           if (!v.visible) cell.classList.add("blank");
           if (v.tween || p.track) cell.classList.add("motion");
         }
@@ -12100,6 +12302,7 @@ function removeFrame() {
   }
   const before = (f) => (f > frame ? f - 1 : f);
   for (const p of items) {
+    if (p.drawings) remove(p.drawings);
     if (p.syncOffsets) remove(p.syncOffsets);
     if (p.keys) remove(p.keys);
     if (p.frameMarkers) remove(p.frameMarkers);
@@ -12384,6 +12587,7 @@ function insert(mode) {
   if (mode === "extend") {
     root.frames++;
     for (const p of items) {
+      if (p.drawings) shiftAfter(p.drawings);
       if (p.syncOffsets) shiftAfter(p.syncOffsets);
       if (p.keys) shiftAfter(p.keys);
       if (p.frameMarkers) shiftAfter(p.frameMarkers);
@@ -15311,6 +15515,144 @@ async function readImage(file) {
   return { bitmap, image: await decodeBitmap(bitmap) };
 }
 
+// GIF timestamps are in microseconds. Sample the frame visible at each
+// document tick, never round a frame delay before accumulating the next.
+function gifExposures(drawings, fps, repeats, available) {
+  // GIF can only encode integer centiseconds. Recognize a constant-rate
+  // export by checking every cumulative boundary against that resolution.
+  // At 24 fps the 3rd boundary is 130 ms instead of 125 ms, for example.
+  const stops = drawings.map(d => d.end * fps);
+  if (stops.every((end, i) => Math.abs(end - (i+1)*1e6) <= 5000*fps))
+    for (let i=0; i<stops.length; i++) stops[i] = (i+1)*1e6;
+  const period = stops.at(-1);
+  const loop = repeats === Infinity;
+  let frames = Math.ceil((period * (loop ? 1 : repeats + 1)) / 1e6);
+  // A fractional number of document frames in a looping GIF accumulates
+  // phase. Sample through the existing timeline or until both clocks align.
+  if (loop && period % 1e6) {
+    const limit = Math.round(period);
+    let a = limit,
+      b = 1e6;
+    while (b) [a, b] = [b, a % b];
+    frames = Math.min(limit / a, Math.max(frames, available));
+  }
+  if (frames > 2000) throw Error("GIF exceeds 2,000 timeline frames.");
+  const children = [];
+  let index = 0,
+    previous = -1;
+  for (let n = 0; n < frames; n++) {
+    const time = (n * 1e6) % period;
+    if (time < previous) index = 0;
+    previous = time;
+    while (time >= stops[index]) index++;
+    const { symbol, title } = drawings[index];
+    if (children.at(-1)?.symbol === symbol) children.at(-1).show[1]++;
+    else
+      children.push({
+        symbol,
+        name: "drawing" + (n + 1),
+        layerName: title,
+        show: [n + 1, n + 1],
+      });
+  }
+  return { frames, children, registration: { sync: loop ? "loop" : "once" } };
+}
+async function importGif(file) {
+  if (!window.ImageDecoder)
+    throw Error("GIF import requires WebCodecs ImageDecoder.");
+  if (file.size > 48 * 1024 * 1024) throw Error("Choose a GIF under 48 MiB.");
+  const timeline = root,
+    start = frame,
+    fps = scene.fps;
+  const data = await file.arrayBuffer();
+  const bytes = new DataView(data);
+  const w = bytes.getUint16(6, true),
+    h = bytes.getUint16(8, true);
+  if (!w || !h || Math.max(w, h) > 8192 || w * h > 32000000)
+    throw Error("Choose a GIF under 8,192 px per side and 32 megapixels.");
+  const decoder = new ImageDecoder({
+    data,
+    type: "image/gif",
+    preferAnimation: true,
+  });
+  const pending = new Map();
+  try {
+    await decoder.tracks.ready;
+    const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
+    if (frameCount > 1200 || frameCount * w * h > 128000000)
+      throw Error(
+        "Choose at most 1,200 GIF drawings and 128 megapixels total.",
+      );
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.globalCompositeOperation = "copy";
+    const drawings = [],
+      defs = {};
+    let end = 0,
+      size = JSON.stringify(doc).length;
+    for (let i = 0; i < frameCount; i++) {
+      // The native decoder returns a complete presentation frame including
+      // transparency, subrectangles and restore-background/previous disposal.
+      const { image } = await decoder.decode({ frameIndex: i });
+      try {
+        ctx.drawImage(image, 0, 0);
+        // Unspecified GIF delays use 100 ms. Keep explicit 10 ms frames.
+        end += image.duration || 100000;
+      } finally {
+        image.close();
+      }
+      const bitmap = canvas.toDataURL().split(",")[1];
+      size += bitmap.length;
+      if (size > 64 * 1024 * 1024)
+        throw Error("GIF frames exceed the 64 MiB project limit.");
+      if (!pending.has(bitmap) && !images.has(bitmap))
+        pending.set(bitmap, await decodeBitmap(bitmap));
+      const symbol = "image" + crypto.randomUUID().slice(0, 10);
+      const title = file.name + " · " + (i + 1);
+      defs[symbol] = {
+        kind: "bitmap",
+        title,
+        libraryPath: file.name,
+        bitmap,
+        w,
+        h,
+        frames: 1,
+      };
+      drawings.push({ symbol, title, end });
+    }
+    if (timeline !== root || fps !== scene.fps || start !== frame)
+      throw Error("Timeline changed during import. Reopen the GIF.");
+    const graphic = gifExposures(
+      drawings,
+      fps,
+      repetitionCount,
+      root.frames - start + 1,
+    );
+    const last = start + graphic.frames - 1;
+    if (last > (root.stateButton ? 4 : 2000))
+      throw Error("The GIF does not fit from this frame.");
+    const id = "animation" + crypto.randomUUID().slice(0, 10);
+    defs[id] = { title: file.name, w, h, ...graphic };
+    checkpoint("Import GIF");
+    Object.assign(scene.symbols, defs);
+    for (const [key, image] of pending) images.set(key, image);
+    pending.clear();
+    root.frames = Math.max(root.frames, last);
+    place(id, false, 0, 0, start);
+    note(
+      "Imported GIF · " +
+        frameCount +
+        " drawings · " +
+        graphic.frames +
+        " frames.",
+    );
+  } finally {
+    decoder.close();
+    for (const image of pending.values()) image.close();
+  }
+}
 function sequenceDialog(files) {
   const list = files.map((file) => {
     const match = /^(.*?)(\d+)\.(?:png|jpe?g)$/i.exec(file.name);
@@ -15560,6 +15902,8 @@ $("imageFile").onchange = async (e) => {
   e.target.value = "";
   try {
     if (files.length > 1) return sequenceDialog(files);
+    if (file.type === "image/gif" || /\.gif$/i.test(file.name))
+      return await importGif(file);
     if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
       throw Error("Image exceeds local project size limit.");
     const { bitmap, image } = await readImage(file);
