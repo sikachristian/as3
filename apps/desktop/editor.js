@@ -803,6 +803,52 @@ function shiftAfter(data) {
       delete data[f];
     }
 }
+function removeFrame() {
+  if (root.frames === 1) return;
+  checkpoint();
+  function remove(data) {
+    delete data[frame];
+    for (const n of Object.keys(data))
+      if (+n > frame) {
+        data[n - 1] = data[n];
+        delete data[n];
+      }
+  }
+  const before = (f) => (f > frame ? f - 1 : f);
+  for (const p of items) {
+    if (p.keys) remove(p.keys);
+    if (p.show) {
+      const [a, b] = p.show;
+      if (a === frame && b === frame) {
+        delete p.show;
+        p.keys = { 1: { visible: false } };
+      } else p.show = [before(a), b === frame ? b - 1 : before(b)];
+    }
+    if (p.track) {
+      const [key, a, b, from, to] = p.track;
+      p.track[1] = before(a);
+      p.track[2] = b === frame ? b - 1 : before(b);
+      if (p.track[1] === p.track[2]) {
+        p[key] = a === frame ? to : from;
+        delete p.track;
+      }
+    }
+  }
+  remove(actions);
+  if (root.cues) remove(root.cues);
+  for (const name in root.labels) {
+    if (root.labels[name] === frame) delete root.labels[name];
+    else root.labels[name] = before(root.labels[name]);
+  }
+  root.frames--;
+  for (const d of Object.values(scene.symbols))
+    for (const p of d.children ?? []) {
+      if (symbol(p) === root && p.start) p.start = before(p.start);
+    }
+  frame = Math.min(frame, root.frames);
+  refresh();
+}
+$("cutFrame").onclick = removeFrame;
 function clearKey() {
   const p = current();
   if (!p?.keys?.[frame] || p.locked) return;
@@ -869,7 +915,8 @@ document.onkeydown = (e) => {
   const mode = { F5: "extend", F6: "key", F7: "empty", F8: "convert" }[e.key];
   if (mode) {
     e.preventDefault();
-    if (mode === "key" && e.shiftKey) clearKey();
+    if (mode === "extend" && e.shiftKey) removeFrame();
+    else if (mode === "key" && e.shiftKey) clearKey();
     else insert(mode);
   }
 };

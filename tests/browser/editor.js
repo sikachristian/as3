@@ -145,6 +145,8 @@ export async function editor(origin, map) {
     await page.getByText("Edit symbol", { exact: true }).click();
     await page.click('[title="hand · 1"]');
     await prop("Rotation", -15);
+    await click("cutFrame");
+    await click("undo");
     await page.getByText("Edit symbol", { exact: true }).click();
     assert.equal(await page.getByLabel("Symbol name").inputValue(), "needle");
     await page.locator("#crumbs button").first().click();
@@ -153,6 +155,16 @@ export async function editor(origin, map) {
       await page.locator(".track:first-child button").nth(26).innerText(),
       "♪",
     );
+    await click("undo");
+    await click("cutFrame");
+    assert.equal(
+      await page.locator(".track:first-child button").nth(24).innerText(),
+      "♪",
+    );
+    await click("undo");
+    await frame(25);
+    await click("cutFrame");
+    assert.equal(await page.inputValue("#label"), "");
     await click("undo");
     await frame(27);
     await click("extend");
@@ -163,6 +175,27 @@ export async function editor(origin, map) {
     await click("open");
     page.once("dialog", (d) => d.accept());
     await upload({ scene: { version: 2, symbols: {} } });
+    const small = (
+      await (await page.request.get(origin + "/examples")).json()
+    )[1];
+    const placement = small.scene.symbols.app.children[0];
+    placement.track = ["x", 1, 2, 20, 60, "linear"];
+    placement.show = [1, 2];
+    await upload(small);
+    await page.click('[title="titleField · 1"]');
+    await click("cutFrame");
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "60",
+    );
+    await click("undo");
+    await frame(2);
+    await click("cutFrame");
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "20",
+    );
+    await click("projects");
     await click("blank");
     await set(page.locator("#name"), "Motion");
     await prop("Width", 810);
@@ -273,6 +306,8 @@ export async function editor(origin, map) {
       await page.getByLabel("Y", { exact: true }).inputValue(),
       "90",
     );
+    await click("cutFrame");
+    await click("undo");
     await click("onion");
     await click("grid");
     await click("snap");
@@ -384,6 +419,10 @@ export async function editor(origin, map) {
     await click("extend");
     assert.equal(await page.inputValue("#frame"), "2");
     await click("undo");
+    await page.keyboard.press("Shift+F5");
+    assert.equal(await page.inputValue("#label"), "complete");
+    await click("cutFrame");
+    await click("undo");
     await page.screenshot({ path: "coverage/studio.png" });
     await click("importImage");
     const uploadImage = (buffer) =>
@@ -435,6 +474,7 @@ export async function editor(origin, map) {
     await offline.context().setOffline(false);
     await click("projects");
     await click("ink");
+    await click("cutFrame");
     const app = await download("publish");
     await app.saveAs("coverage/Ink.html");
     const ink = await browser.newPage({
