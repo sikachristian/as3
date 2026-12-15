@@ -88,6 +88,7 @@ export async function editor(origin, map) {
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
+      ["workshop", "Symbol workshop"],
     ]) {
       await click(id);
       await page.waitForSelector("#work:visible");

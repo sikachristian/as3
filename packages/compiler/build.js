@@ -176,7 +176,10 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
     "Unsupported dependency " + name,
   );
 for (const [, member] of code.matchAll(/Language\.(\w+)/g))
-  assert.equal(member, "closure", "Unsupported Royale helper " + member);
+  assert(
+    ["closure", "is", "as"].includes(member),
+    "Unsupported Royale helper " + member,
+  );
 fs.mkdirSync("build/site");
 write(
   "build/site/project.js",

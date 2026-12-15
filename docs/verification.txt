@@ -4,6 +4,7 @@
 
 All four modes and three controls verified with offline pixel checks
 Reach IK, timeline and AS3 reset verified offline
+Typed library instances created, dragged and cleared offline
 Chrome 159.0.8154.59
 packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
 apps/figma/export.js lines 100% statements 100% functions 100% branches 100%
@@ -16,4 +17,4 @@ packages/scene/validate.js lines 100% statements 100% functions 100% branches 10
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%
-Export SHA256 96b0b9b3c402934e6c0c2e45925f88f34e38e844c951c1a3721aa9ceed096feb
+Export SHA256 5886f2198f89cccaba9de2c243feb9e9bb863ba1faf8fab4746c866d6498c9fc

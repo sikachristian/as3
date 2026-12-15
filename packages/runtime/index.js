@@ -1014,6 +1014,20 @@ function linkDocument(link, timers, scene, libraryClass) {
   );
   const bound = new WeakMap();
   const Language = {
+    is(value, Type) {
+      if (value == null) return false;
+      if (Type === Object) return true;
+      if (Type === Number) return typeof value === "number";
+      if (Type === String) return typeof value === "string";
+      if (Type === Boolean) return typeof value === "boolean";
+      return value instanceof Type;
+    },
+    as(value, Type, coerce = false) {
+      if (value == null) return null;
+      if (Language.is(value, Type)) return value;
+      if (coerce) throw new TypeError("AS3 type coercion failed");
+      return null;
+    },
     closure(fn, owner) {
       if (!bound.has(owner)) bound.set(owner, new Map());
       const methods = bound.get(owner);

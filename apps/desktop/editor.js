@@ -84,7 +84,7 @@ async function openProject(data) {
     "Select a layer or drag on the stage to draw. Click a library item to place it.",
   );
 }
-for (const id of ["timing", "reach"])
+for (const id of ["timing", "reach", "workshop"])
   $(id).onclick = async () => openProject(await (await fetch("/" + id)).json());
 $("ink").onclick = () => openProject(ink);
 $("station").onclick = () => openProject(station);

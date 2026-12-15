@@ -1,0 +1,198 @@
+{
+  "name": "Symbol workshop",
+  "main": "package {\n import flash.display.MovieClip;\n import flash.events.MouseEvent;\n import flash.geom.Rectangle;\n public class Main extends MovieClip {\n  private var count:int=0;\n  private var active:Token;\n  public function Main() {}\n  private function spawn(event:MouseEvent):void {\n   if(count>=8)return;\n   var tile:Token=new Token();\n   tile.x=100+count%4*136;\n   tile.y=count<4?155:260;\n   addChild(tile);\n   tile.addEventListener(MouseEvent.MOUSE_DOWN,grab);\n   count++;\n  }\n  private function grab(event:MouseEvent):void {\n   if (!(event.currentTarget is Token)) return;\n   active=event.currentTarget as Token;\n   setChildIndex(active,numChildren-1);\n   active.startDrag(false,new Rectangle(54,120,532,182));\n   stage.addEventListener(MouseEvent.MOUSE_UP,drop);\n  }\n  private function drop(event:MouseEvent):void {\n   active.stopDrag();\n   stage.removeEventListener(MouseEvent.MOUSE_UP,drop);\n  }\n  private function clearBoard(event:MouseEvent):void {\n   if(count>0)removeChildren(2);\n   count=0;\n  }\n }\n}",
+  "scene": {
+    "version": 1,
+    "width": 640,
+    "height": 420,
+    "root": "app",
+    "fps": 24,
+    "symbols": {
+      "app": {
+        "frames": 1,
+        "children": [
+          {
+            "name": "addButton",
+            "symbol": "add",
+            "x": 30,
+            "y": 348
+          },
+          {
+            "name": "resetButton",
+            "symbol": "reset",
+            "x": 216,
+            "y": 348
+          }
+        ],
+        "art": [
+          [
+            "rect",
+            0,
+            0,
+            640,
+            420,
+            "#141c29"
+          ],
+          [
+            "text",
+            30,
+            43,
+            21,
+            "Symbol workshop",
+            "#e9f4fc"
+          ],
+          [
+            "text",
+            30,
+            70,
+            13,
+            "Create up to eight linked tokens. Drag them to rearrange.",
+            "#a3b7c5"
+          ],
+          [
+            "circle",
+            100,
+            155,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            236,
+            155,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            372,
+            155,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            508,
+            155,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            100,
+            260,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            236,
+            260,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            372,
+            260,
+            42,
+            "#1d2b3d"
+          ],
+          [
+            "circle",
+            508,
+            260,
+            42,
+            "#1d2b3d"
+          ]
+        ]
+      },
+      "add": {
+        "frames": 1,
+        "button": "Add token",
+        "w": 170,
+        "h": 46,
+        "ink": "#0f1924",
+        "fill": "#87e4ce",
+        "size": 16
+      },
+      "reset": {
+        "frames": 1,
+        "button": "Clear",
+        "w": 170,
+        "h": 46,
+        "ink": "#0f1924",
+        "fill": "#e1ebef",
+        "size": 16
+      },
+      "token": {
+        "frames": 48,
+        "title": "Token",
+        "linkage": "Token",
+        "w": 72,
+        "h": 72,
+        "left": -36,
+        "top": -36,
+        "children": [
+          {
+            "name": "core",
+            "symbol": "stone",
+            "x": -36,
+            "y": -36
+          },
+          {
+            "name": "orbit",
+            "symbol": "satellite",
+            "track": [
+              "rotation",
+              1,
+              48,
+              0,
+              352.5,
+              "linear"
+            ]
+          }
+        ]
+      },
+      "stone": {
+        "frames": 1,
+        "title": "Core",
+        "kind": "circle",
+        "w": 72,
+        "h": 72,
+        "art": [
+          [
+            "circle",
+            36,
+            36,
+            36,
+            "#d8fff9"
+          ]
+        ],
+        "fill": "#d8fff9",
+        "gradient": "radial",
+        "endColor": "#37aaa8"
+      },
+      "satellite": {
+        "frames": 1,
+        "title": "Orbit",
+        "w": 14,
+        "h": 14,
+        "left": -7,
+        "top": -32,
+        "art": [
+          [
+            "circle",
+            0,
+            -25,
+            7,
+            "#172f42"
+          ]
+        ]
+      }
+    }
+  },
+  "actions": {
+    "1": "import flash.events.MouseEvent;\nstop();\naddButton.addEventListener(MouseEvent.CLICK,spawn);\nresetButton.addEventListener(MouseEvent.CLICK,clearBoard);"
+  }
+}

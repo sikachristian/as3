@@ -122,3 +122,5 @@ panelCopy.y = 60;
 addChild(panelCopy);
 panelCopy.gotoAndStop(1);
 ```
+
+Open **Symbol workshop** from Animation Labs and choose Test Movie. Add tokens and drag them around, then Clear. In Actions, the Main class uses new Token(), the AS3 is and as operators and bounded dragging. Every orb has its own nested animation.

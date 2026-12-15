@@ -370,6 +370,28 @@ export async function exercise(coverage) {
           const receiver = {};
           const again = ({ org }) => {
             const { closure } = org.apache.royale.utils.Language;
+            const lang = org.apache.royale.utils.Language;
+            if (
+              !lang.is(0, Number) ||
+              !lang.is(false, Boolean) ||
+              !lang.is("", String) ||
+              !lang.is([], Object) ||
+              lang.is(null, Object)
+            )
+              throw Error("type tests");
+            if (
+              lang.as(null, Array) !== null ||
+              lang.as([1], Array)[0] !== 1 ||
+              lang.as({}, Array) !== null
+            )
+              throw Error("safe cast");
+            let rejected = false;
+            try {
+              lang.as({}, Array, true);
+            } catch (e) {
+              rejected = e instanceof TypeError;
+            }
+            if (!rejected) throw Error("strict cast");
             function probe() {
               return this;
             }

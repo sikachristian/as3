@@ -87,6 +87,7 @@ export function studio() {
       const files = {
         "/": "apps/desktop/index.html",
         "/timing": "examples/Timing Lab.as3studio",
+        "/workshop": "examples/Symbol workshop.as3studio",
         "/reach": "examples/Reach.as3studio",
         "/studio.css": "apps/desktop/studio.css",
         "/editor.js": "apps/desktop/editor.js",

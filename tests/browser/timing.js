@@ -133,6 +133,35 @@ export async function timing(post) {
     await page.screenshot({ path: "coverage/Reach.png" });
     assert.deepEqual(errors, []);
     console.log("Reach IK, timeline and AS3 reset verified offline");
+    const workshop = await post(
+      JSON.parse(readFileSync("examples/Symbol workshop.as3studio", "utf8")),
+    );
+    const workshopHtml = await workshop.text();
+    assert(workshop.ok, workshopHtml.slice(0, 600));
+    writeFileSync("coverage/Symbol workshop.html", workshopHtml);
+    await page.setViewportSize({ width: 640, height: 420 });
+    await page.goto(pathToFileURL("coverage/Symbol workshop.html").href);
+    const red = (x, y) =>
+      page
+        .locator("canvas")
+        .evaluate(
+          (el, [x, y]) => el.getContext("2d").getImageData(x, y, 1, 1).data[0],
+          [x, y],
+        );
+    for (let i = 0; i < 3; i++)
+      await page.getByText("Add token").evaluate((el) => el.click());
+    assert((await red(100, 155)) > 170);
+    await page.mouse.move(100, 155);
+    await page.mouse.down();
+    await page.mouse.move(500, 248, { steps: 8 });
+    await page.mouse.up();
+    assert((await red(100, 155)) < 65);
+    assert((await red(500, 248)) > 170);
+    await page.screenshot({ path: "coverage/Symbol workshop.png" });
+    await page.getByText("Clear").evaluate((el) => el.click());
+    assert((await red(500, 248)) < 65);
+    assert.deepEqual(errors, []);
+    console.log("Typed library instances created, dragged and cleared offline");
   } finally {
     await browser.close();
   }
