@@ -69,6 +69,7 @@ async function openProject(data) {
     if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
   images = cache;
   copiedPose = null;
+  frameClipboard = null;
   $("linkedKit").checked = false;
   $("search").value = "";
   doc = clone(data);
@@ -1512,7 +1513,124 @@ function place(id, save = true, x = 32, y = 32) {
   refresh();
 }
 // Flash CS6, Frames and keyframes. Keep source keys intact until drop.
-let keySelection = [];
+let keySelection = [],
+  frameClipboard;
+const interval = (a, b) =>
+  Array.from({ length: Math.abs(b - a) + 1 }, (_, j) => Math.min(a, b) + j);
+function selectFrames(numbers) {
+  keySelection = numbers;
+  const row = $("rows").children[selected + 1];
+  for (const [n, cell] of Array.from(row.children).entries())
+    cell.classList.toggle("keySelected", numbers.includes(n));
+}
+function selectSpan() {
+  const keys = [
+    1,
+    ...Object.keys(current().keys ?? {}).map(Number),
+    root.frames + 1,
+  ];
+  selectFrames(
+    interval(
+      keys.findLast((n) => n <= frame),
+      keys.find((n) => n > frame) - 1,
+    ),
+  );
+}
+// Keep complete tween intervals editable. Sample split intervals at each
+// authoring frame so an edit cannot distort the unselected half.
+function captureFrames(p, start, end, reverse = false) {
+  const keys = {};
+  const times = Object.keys(p.keys ?? {}).map(Number);
+  let previous;
+  for (let n = start; n <= end; n++) {
+    const v = pose(p, n);
+    const next = times.find((k) => k > n);
+    const complete =
+      !reverse && !p.track && v.tween && p.keys[n] && next <= end;
+    const at = reverse ? end - n : n - start;
+    if (!complete) v.tween = false;
+    const signature = JSON.stringify(v);
+    if (reverse || signature !== previous || p.keys?.[n]) keys[at] = clone(v);
+    previous = signature;
+    if (complete) n = next - 1;
+  }
+  return keys;
+}
+function replaceFrames(p, start, end, keys) {
+  const before = captureFrames(p, 1, start - 1),
+    after = captureFrames(p, end + 1, root.frames);
+  const result = {};
+  function add(base, values) {
+    for (const [index, value] of Object.entries(values))
+      result[base + Number(index)] = value;
+  }
+  add(1, before);
+  add(start, keys);
+  add(end + 1, after);
+  delete p.track;
+  delete p.show;
+  p.keys = result;
+}
+function frameOperation(op) {
+  stop();
+  const p = current();
+  if (op === "paste") {
+    if (!frameClipboard) return note("Copy frames first.");
+    const { layer, keys, length } = frameClipboard;
+    if (!symbol(layer) || recursive(layer.symbol))
+      return note("Cannot paste a missing or recursive symbol.");
+    const end = frame + length - 1;
+    if (p?.locked || end > (root.stateButton ? 4 : 2000))
+      return note("Choose an unlocked destination with enough frames.");
+    checkpoint();
+    root.frames = Math.max(root.frames, end);
+    if (p && p.symbol === layer.symbol)
+      replaceFrames(p, frame, end, clone(keys));
+    else {
+      if (p) replaceFrames(p, frame, end, { 0: { visible: false } });
+      const copy = clone(layer);
+      delete copy.mask;
+      delete copy.ik;
+      delete copy.show;
+      delete copy.track;
+      copy.name = "item" + crypto.randomUUID().slice(0, 8);
+      copy.keys = { 1: { visible: false } };
+      replaceFrames(copy, frame, end, clone(keys));
+      items.splice(++selected, 0, copy);
+    }
+    return refresh();
+  }
+  if (!p || p.locked) return note("Select an unlocked layer.");
+  if (op === "span") return selectSpan();
+  if (op === "all") return selectFrames(interval(1, root.frames));
+  const range = keySelection.length ? keySelection : [frame];
+  const a = Math.min(...range),
+    b = Math.max(...range);
+  if (range.length !== b - a + 1)
+    return note("Choose a contiguous range with Shift-click.");
+  if (op === "reverse") {
+    if (!(a === 1 || p.keys?.[a]) || !p.keys?.[b])
+      return note("Reverse requires keys at both ends.");
+    checkpoint();
+    replaceFrames(p, a, b, captureFrames(p, a, b, true));
+  } else {
+    frameClipboard = {
+      layer: clone(p),
+      keys: captureFrames(p, a, b),
+      length: b - a + 1,
+    };
+    note("Copied " + (b - a + 1) + " frames.");
+    if (op === "copy") return;
+    checkpoint();
+    replaceFrames(p, a, b, { 0: { visible: false } });
+  }
+  refresh();
+}
+$("frameOps").onchange = (e) => {
+  const op = e.target.value;
+  e.target.value = "";
+  frameOperation(op);
+};
 function keyControls(row, p, i) {
   const cells = [...row.children];
   const mark = () =>
@@ -1521,16 +1639,13 @@ function keyControls(row, p, i) {
     );
   for (let f = 1; f < cells.length; f++) {
     const cell = cells[f];
-    if (!p.keys?.[f] && (f !== 1 || p.keys)) continue;
-    cell.classList.add("keyHandle");
+
     const click = cell.onclick;
     cell.onclick = (event) => {
       const group = selected === i && keySelection.length;
       if (group && event.shiftKey) {
         const anchor = keySelection[0];
-        keySelection = Object.keys(p.keys ?? { 1: true })
-          .map(Number)
-          .filter((n) => n >= Math.min(anchor, f) && n <= Math.max(anchor, f));
+        keySelection = interval(anchor, f);
         mark();
       } else if (group && (event.ctrlKey || event.metaKey)) {
         keySelection = keySelection.includes(f)
@@ -1539,15 +1654,19 @@ function keyControls(row, p, i) {
         mark();
       } else {
         click();
-        keySelection = [f];
-        $("rows").children[i + 1].children[f].classList.add("keySelected");
+        if (event.detail === 2) selectSpan();
+        else selectFrames([f]);
       }
     };
+    if (!p.keys?.[f] && (f !== 1 || p.keys)) continue;
+    cell.classList.add("keyHandle");
     cell.onpointerdown = (event) => {
       stop();
       cell.setPointerCapture(event.pointerId);
       const chosen =
-        selected === i && keySelection.includes(f) ? keySelection : [f];
+        selected === i && keySelection.includes(f)
+          ? keySelection.filter((n) => p.keys?.[n] || n === f)
+          : [f];
       let dest = f;
       cell.onpointermove = (move) => {
         const width = cell.getBoundingClientRect().width;

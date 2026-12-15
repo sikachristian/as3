@@ -167,3 +167,7 @@ Choose Button in the F8 dialog. Double-click the new symbol. Edit the face on Up
 ### Start with an empty symbol
 
 Choose ＋ in Library or press Command-F8 or Ctrl-F8. Name the MovieClip, Graphic or Button and choose Create. Draw relative to the centered registration crosshair. Return through the breadcrumb to place instances. Right-click a library entry to edit its definition or duplicate it without placing it. Nested symbols stay linked and a copy starts without an AS3 class linkage.
+
+### Edit frame sequences
+
+Double-click a cell for its span or Shift-click another cell to select a range. Use Frames… to select the entire layer, cut, copy, paste or reverse. Reverse requires keys at both ends. Complete copied tweens retain their interpolation. Reversals and partial tweens use sampled poses to preserve the original timing. Cut blanks the interval. Paste starts at the playhead and replaces that interval, extending regular timelines when necessary. Paste with no layer selected to add a layer. For different symbols, Studio blanks the destination interval and adds the copied artwork on its own timed layer. Paste one layer at a time. Parent actions and sound cues stay in place.
