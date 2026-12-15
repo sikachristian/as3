@@ -189,6 +189,66 @@ export async function checkSoundFrames(page, upload, click, download) {
     layer: inserted.children[4].name,
   });
   await click("projects");
+  // A drawing, anchor and cue may occupy a single timeline cell. Moving
+  // that cell must keep all three aligned, with or without a transform key.
+  for (const keyed of [false, true]) {
+    const linked = structuredClone(project);
+    const timeline = linked.scene.symbols.app;
+    linked.scene.symbols.box.frames = 4;
+    timeline.children = [
+      {
+        name: "lead",
+        symbol: "box",
+        sync: "single",
+        drawings: { 3: 2, 9: 4 },
+        frameMarkers: {
+          3: { type: "anchor", text: "arrival" },
+          8: { type: "comment", text: "hold" },
+        },
+        ...(keyed
+          ? { keys: { 1: { visible: true }, 3: { x: 5, visible: true } } }
+          : {}),
+      },
+    ];
+    timeline.cues = { 3: tail };
+    await upload(linked);
+    await drag("lead", 3, "lead", 5);
+    const movedCell = await read();
+    const layer = movedCell.children[0];
+    assert.deepEqual(layer.drawings, { 5: 2, 9: 4 });
+    assert.equal(layer.frameMarkers[3], undefined);
+    assert.deepEqual(layer.frameMarkers[5], {
+      type: "anchor",
+      text: "arrival",
+    });
+    assert.deepEqual(movedCell.cues, { 5: tail });
+    if (keyed) assert.equal(layer.keys[5].x, 5);
+    await click("undo");
+    await drag("lead", 3, "lead", 8);
+    await message(/unmarked/);
+    await drag("lead", 3, "lead", 9);
+    await message(/without a drawing key/);
+    await drag("lead", 3, "lead", 5, true);
+    const dup = await read();
+    assert.deepEqual(dup.children[0].drawings, { 3: 2, 5: 2, 9: 4 });
+    assert.equal(dup.children[0].frameMarkers[5].text, "arrival_copy1");
+    assert.equal(dup.children[0].frameMarkers[3].text, "arrival");
+    assert.deepEqual(dup.cues, { 3: tail, 5: tail });
+    await click("projects");
+
+    if (keyed) {
+      // Move across a second drawing key that has no matching transform key.
+      timeline.children[0].drawings[5] = 3;
+      await upload(linked);
+      await cell("lead", 3).click();
+      await cell("lead", 5).click({ modifiers: ["Shift"] });
+      await drag("lead", 3, "lead", 5);
+      const overlap = await read();
+      assert.deepEqual(overlap.children[0].drawings, { 5: 2, 7: 3, 9: 4 });
+      assert.deepEqual(overlap.cues, { 5: tail });
+      await click("projects");
+    }
+  }
   const button = structuredClone(project);
   const btn = button.scene.symbols.app;
   btn.stateButton = true;

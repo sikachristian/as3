@@ -9947,6 +9947,7 @@ function keyControls(row, p, i) {
       const span = picked ? keySelection : [f];
       const sources = picked ? selectedRows : [i];
       const marked = span.filter((n) => p.frameMarkers?.[n]);
+      const drawings = p.sync === "single" ? span.filter((n) => p.drawings?.[n]) : [];
       const sounds = frameSounds(p, span);
       const rectangle = held || sources.length > 1 || (markOnly && span.length > 1);
       let dest = f,
@@ -9964,7 +9965,7 @@ function keyControls(row, p, i) {
         if (target < 0) target = i;
         const moving =
           target === i && !rectangle
-            ? [...chosen, ...marked, ...sounds.map(([n]) => n)] : span;
+            ? [...chosen, ...marked, ...drawings, ...sounds.map(([n]) => n)] : span;
         const width = framePitch(cell);
         const delta = Math.round((move.clientX - event.clientX) / width);
         dest =
@@ -9998,7 +9999,10 @@ function keyControls(row, p, i) {
         if (!rectangle && markOnly && drawing) {
           if (target !== i || p.drawings[dest])
             return note("Choose a frame without a drawing key on this layer.");
+          if (marked.length && p.frameMarkers[dest])
+            return note("Choose an unmarked destination.");
           checkpoint("Retime drawing");
+          retimeMarkers(p, marked, offset, copy);
           if (!copy) clearSounds(sounds);
           placeSounds(sounds, p, offset);
           if (!copy) delete p.drawings[f];
@@ -10069,7 +10073,16 @@ function keyControls(row, p, i) {
             (n) => p.frameMarkers[n + offset] && (copy || !marked.includes(n + offset)),
           )
         ) return note("Choose an unmarked destination.");
+        if (
+          drawings.some(
+            (n) => p.drawings[n + offset] && (copy || !drawings.includes(n + offset)),
+          )
+        ) return note("Choose a frame without a drawing key on this layer.");
         checkpoint("Retime keyframes");
+        // Snapshot before deleting any keys so overlapping moves preserve each drawing.
+        const values = drawings.map((n) => p.drawings[n]);
+        if (!copy) for (const n of drawings) delete p.drawings[n];
+        for (const [j, n] of drawings.entries()) p.drawings[n + offset] = values[j];
         if (!copy) clearSounds(sounds);
         placeSounds(sounds, p, offset);
         retimeMarkers(p, marked, offset, copy);
