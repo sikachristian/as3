@@ -16,6 +16,10 @@ import {
 } from "./player.js";
 const $ = (id) => document.getElementById(id);
 const [station, form, ink] = await (await fetch("/examples")).json();
+const typefaces = new Set(await (await fetch("/fonts.json")).json());
+function loadTypeface({ font, weight = "600" }) {
+  return document.fonts.load(weight + ' 18px "' + font + '"');
+}
 const clone = structuredClone;
 let path = [],
   contexts = [],
@@ -114,6 +118,8 @@ let images;
 let archiveEntry = null, projectSession = 0;
 async function openProject(data, entry = null) {
   const cache = new Map();
+  const text = Object.values(data.scene.symbols).filter((d) => typefaces.has(d.font));
+  if (text.length) await Promise.all(text.map(loadTypeface));
   for (const d of Object.values(data.scene.symbols))
     if (d.kind === "video") {
       if (d.videoSource) {
@@ -2153,6 +2159,12 @@ function options(title, initial, choices, apply) {
   label.className = "wide";
   for (const [key, name] of Object.entries(choices))
     select.add(new Option(name, key));
+  if (title === "Typeface") {
+    const group = document.createElement("optgroup");
+    group.label = "Google Fonts · Most popular";
+    for (const name of typefaces) group.append(new Option(name, name));
+    select.append(group);
+  }
   select.setAttribute("aria-label", title);
   select.value = initial;
   select.onchange = () => {
@@ -3403,6 +3415,13 @@ function inspect() {
     field("Hit padding", d.hit ?? 0, (n) => (d.hit = Math.max(0, n)), "number");
   }
   if (d.field || d.button) {
+    const typography = (key) => (value) => {
+      d[key] = value;
+      if (typefaces.has(d.font))
+        loadTypeface(d).then(() => {
+          if (current() && symbol(current()) === d) paint();
+        });
+    };
     options(
       "Typeface",
       d.font ?? "system-ui",
@@ -3412,13 +3431,13 @@ function inspect() {
         "sans-serif": "Sans serif",
         monospace: "Monospace",
       },
-      (v) => (d.font = v),
+      typography("font"),
     );
     options(
       "Weight",
       d.weight ?? "600",
       { 400: "Regular", 600: "Semibold", 700: "Bold" },
-      (v) => (d.weight = v),
+      typography("weight"),
     );
     field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
     field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");

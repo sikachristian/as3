@@ -156,6 +156,7 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    await (await import("./fonts.js")).checkFonts(page);
     await (await import("./xfl-more.js")).checkXflMore(page);
     await (await import("./format.js")).checkFormatting(page, upload, click);
     await (await import("./stage-menu.js")).checkStageMenu(page, upload, click);

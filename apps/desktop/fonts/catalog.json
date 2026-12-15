@@ -1,0 +1,1152 @@
+[
+  {
+    "family": "Roboto",
+    "rank": 2,
+    "faces": {
+      "100 900": "roboto-100.woff2"
+    },
+    "license": "roboto.txt",
+    "source": [
+      "ofl/roboto/Roboto[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Open Sans",
+    "rank": 3,
+    "faces": {
+      "300 800": "opensans-300.woff2"
+    },
+    "license": "opensans.txt",
+    "source": [
+      "ofl/opensans/OpenSans[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Google Sans",
+    "rank": 4,
+    "faces": {
+      "400 700": "googlesans-400.woff2"
+    },
+    "license": "googlesans.txt",
+    "source": [
+      "ofl/googlesans/GoogleSans[GRAD,opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Inter",
+    "rank": 5,
+    "faces": {
+      "100 900": "inter-100.woff2"
+    },
+    "license": "inter.txt",
+    "source": [
+      "ofl/inter/Inter[opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Montserrat",
+    "rank": 7,
+    "faces": {
+      "100 900": "montserrat-100.woff2"
+    },
+    "license": "montserrat.txt",
+    "source": [
+      "ofl/montserrat/Montserrat[wght].ttf"
+    ]
+  },
+  {
+    "family": "Poppins",
+    "rank": 8,
+    "faces": {
+      "700": "poppins-700.woff2",
+      "400": "poppins-400.woff2",
+      "600": "poppins-600.woff2"
+    },
+    "license": "poppins.txt",
+    "source": [
+      "ofl/poppins/Poppins-Bold.ttf",
+      "ofl/poppins/Poppins-Regular.ttf",
+      "ofl/poppins/Poppins-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Lato",
+    "rank": 9,
+    "faces": {
+      "700": "lato-700.woff2",
+      "400": "lato-400.woff2",
+      "600": "lato-600.woff2"
+    },
+    "license": "lato.txt",
+    "source": [
+      "ofl/lato/Lato-Bold.ttf",
+      "ofl/lato/Lato-Regular.ttf",
+      "ofl/lato/Lato-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Noto Sans JP",
+    "rank": 10,
+    "faces": {
+      "100 900": "notosansjp-100.woff2"
+    },
+    "license": "notosansjp.txt",
+    "source": [
+      "ofl/notosansjp/NotoSansJP[wght].ttf"
+    ]
+  },
+  {
+    "family": "Arimo",
+    "rank": 13,
+    "faces": {
+      "400 700": "arimo-400.woff2"
+    },
+    "license": "arimo.txt",
+    "source": [
+      "ofl/arimo/Arimo[wght].ttf"
+    ]
+  },
+  {
+    "family": "Roboto Condensed",
+    "rank": 15,
+    "faces": {
+      "100 900": "robotocondensed-100.woff2"
+    },
+    "license": "robotocondensed.txt",
+    "source": [
+      "ofl/robotocondensed/RobotoCondensed[wght].ttf"
+    ]
+  },
+  {
+    "family": "Roboto Mono",
+    "rank": 17,
+    "faces": {
+      "100 700": "robotomono-100.woff2"
+    },
+    "license": "robotomono.txt",
+    "source": [
+      "ofl/robotomono/RobotoMono[wght].ttf"
+    ]
+  },
+  {
+    "family": "Noto Sans",
+    "rank": 19,
+    "faces": {
+      "100 900": "notosans-100.woff2"
+    },
+    "license": "notosans.txt",
+    "source": [
+      "ofl/notosans/NotoSans[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Oswald",
+    "rank": 20,
+    "faces": {
+      "200 700": "oswald-200.woff2"
+    },
+    "license": "oswald.txt",
+    "source": [
+      "ofl/oswald/Oswald[wght].ttf"
+    ]
+  },
+  {
+    "family": "DM Sans",
+    "rank": 21,
+    "faces": {
+      "100 1000": "dmsans-100.woff2"
+    },
+    "license": "dmsans.txt",
+    "source": [
+      "ofl/dmsans/DMSans[opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Playfair Display",
+    "rank": 23,
+    "faces": {
+      "400 900": "playfairdisplay-400.woff2"
+    },
+    "license": "playfairdisplay.txt",
+    "source": [
+      "ofl/playfairdisplay/PlayfairDisplay[wght].ttf"
+    ]
+  },
+  {
+    "family": "Nunito",
+    "rank": 24,
+    "faces": {
+      "200 1000": "nunito-200.woff2"
+    },
+    "license": "nunito.txt",
+    "source": [
+      "ofl/nunito/Nunito[wght].ttf"
+    ]
+  },
+  {
+    "family": "Raleway",
+    "rank": 25,
+    "faces": {
+      "100 900": "raleway-100.woff2"
+    },
+    "license": "raleway.txt",
+    "source": [
+      "ofl/raleway/Raleway[wght].ttf"
+    ]
+  },
+  {
+    "family": "Nunito Sans",
+    "rank": 26,
+    "faces": {
+      "200 1000": "nunitosans-200.woff2"
+    },
+    "license": "nunitosans.txt",
+    "source": [
+      "ofl/nunitosans/NunitoSans[YTLC,opsz,wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Roboto Slab",
+    "rank": 27,
+    "faces": {
+      "100 900": "robotoslab-100.woff2"
+    },
+    "license": "robotoslab.txt",
+    "source": [
+      "apache/robotoslab/RobotoSlab[wght].ttf"
+    ]
+  },
+  {
+    "family": "Manrope",
+    "rank": 28,
+    "faces": {
+      "200 800": "manrope-200.woff2"
+    },
+    "license": "manrope.txt",
+    "source": [
+      "ofl/manrope/Manrope[wght].ttf"
+    ]
+  },
+  {
+    "family": "Rubik",
+    "rank": 31,
+    "faces": {
+      "300 900": "rubik-300.woff2"
+    },
+    "license": "rubik.txt",
+    "source": [
+      "ofl/rubik/Rubik[wght].ttf"
+    ]
+  },
+  {
+    "family": "Outfit",
+    "rank": 32,
+    "faces": {
+      "100 900": "outfit-100.woff2"
+    },
+    "license": "outfit.txt",
+    "source": [
+      "ofl/outfit/Outfit[wght].ttf"
+    ]
+  },
+  {
+    "family": "Plus Jakarta Sans",
+    "rank": 33,
+    "faces": {
+      "200 800": "plusjakartasans-200.woff2"
+    },
+    "license": "plusjakartasans.txt",
+    "source": [
+      "ofl/plusjakartasans/PlusJakartaSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "Merriweather",
+    "rank": 34,
+    "faces": {
+      "300 900": "merriweather-300.woff2"
+    },
+    "license": "merriweather.txt",
+    "source": [
+      "ofl/merriweather/Merriweather[opsz,wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Kanit",
+    "rank": 35,
+    "faces": {
+      "700": "kanit-700.woff2",
+      "400": "kanit-400.woff2",
+      "600": "kanit-600.woff2"
+    },
+    "license": "kanit.txt",
+    "source": [
+      "ofl/kanit/Kanit-Bold.ttf",
+      "ofl/kanit/Kanit-Regular.ttf",
+      "ofl/kanit/Kanit-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Noto Sans KR",
+    "rank": 36,
+    "faces": {
+      "100 900": "notosanskr-100.woff2"
+    },
+    "license": "notosanskr.txt",
+    "source": [
+      "ofl/notosanskr/NotoSansKR[wght].ttf"
+    ]
+  },
+  {
+    "family": "Ubuntu",
+    "rank": 37,
+    "faces": {
+      "700": "ubuntu-700.woff2",
+      "400": "ubuntu-400.woff2"
+    },
+    "license": "ubuntu.txt",
+    "source": [
+      "ufl/ubuntu/Ubuntu-Bold.ttf",
+      "ufl/ubuntu/Ubuntu-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Archivo",
+    "rank": 38,
+    "faces": {
+      "100 900": "archivo-100.woff2"
+    },
+    "license": "archivo.txt",
+    "source": [
+      "ofl/archivo/Archivo[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Work Sans",
+    "rank": 39,
+    "faces": {
+      "100 900": "worksans-100.woff2"
+    },
+    "license": "worksans.txt",
+    "source": [
+      "ofl/worksans/WorkSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "Figtree",
+    "rank": 40,
+    "faces": {
+      "300 900": "figtree-300.woff2"
+    },
+    "license": "figtree.txt",
+    "source": [
+      "ofl/figtree/Figtree[wght].ttf"
+    ]
+  },
+  {
+    "family": "Lora",
+    "rank": 41,
+    "faces": {
+      "400 700": "lora-400.woff2"
+    },
+    "license": "lora.txt",
+    "source": [
+      "ofl/lora/Lora[wght].ttf"
+    ]
+  },
+  {
+    "family": "JetBrains Mono",
+    "rank": 43,
+    "faces": {
+      "100 800": "jetbrainsmono-100.woff2"
+    },
+    "license": "jetbrainsmono.txt",
+    "source": [
+      "ofl/jetbrainsmono/JetBrainsMono[wght].ttf"
+    ]
+  },
+  {
+    "family": "Bebas Neue",
+    "rank": 44,
+    "faces": {
+      "400": "bebasneue-400.woff2"
+    },
+    "license": "bebasneue.txt",
+    "source": [
+      "ofl/bebasneue/BebasNeue-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Archivo Black",
+    "rank": 45,
+    "faces": {
+      "400": "archivoblack-400.woff2"
+    },
+    "license": "archivoblack.txt",
+    "source": [
+      "ofl/archivoblack/ArchivoBlack-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Quicksand",
+    "rank": 46,
+    "faces": {
+      "300 700": "quicksand-300.woff2"
+    },
+    "license": "quicksand.txt",
+    "source": [
+      "ofl/quicksand/Quicksand[wght].ttf"
+    ]
+  },
+  {
+    "family": "IBM Plex Sans",
+    "rank": 47,
+    "faces": {
+      "100 700": "ibmplexsans-100.woff2"
+    },
+    "license": "ibmplexsans.txt",
+    "source": [
+      "ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Barlow",
+    "rank": 48,
+    "faces": {
+      "700": "barlow-700.woff2",
+      "400": "barlow-400.woff2",
+      "600": "barlow-600.woff2"
+    },
+    "license": "barlow.txt",
+    "source": [
+      "ofl/barlow/Barlow-Bold.ttf",
+      "ofl/barlow/Barlow-Regular.ttf",
+      "ofl/barlow/Barlow-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Noto Sans TC",
+    "rank": 49,
+    "faces": {
+      "100 900": "notosanstc-100.woff2"
+    },
+    "license": "notosanstc.txt",
+    "source": [
+      "ofl/notosanstc/NotoSansTC[wght].ttf"
+    ]
+  },
+  {
+    "family": "Jost",
+    "rank": 50,
+    "faces": {
+      "100 900": "jost-100.woff2"
+    },
+    "license": "jost.txt",
+    "source": [
+      "ofl/jost/Jost[wght].ttf"
+    ]
+  },
+  {
+    "family": "Mulish",
+    "rank": 51,
+    "faces": {
+      "200 1000": "mulish-200.woff2"
+    },
+    "license": "mulish.txt",
+    "source": [
+      "ofl/mulish/Mulish[wght].ttf"
+    ]
+  },
+  {
+    "family": "Prompt",
+    "rank": 52,
+    "faces": {
+      "700": "prompt-700.woff2",
+      "400": "prompt-400.woff2",
+      "600": "prompt-600.woff2"
+    },
+    "license": "prompt.txt",
+    "source": [
+      "ofl/prompt/Prompt-Bold.ttf",
+      "ofl/prompt/Prompt-Regular.ttf",
+      "ofl/prompt/Prompt-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "PT Sans",
+    "rank": 53,
+    "faces": {
+      "700": "ptsans-700.woff2",
+      "400": "ptsans-400.woff2"
+    },
+    "license": "ptsans.txt",
+    "source": [
+      "ofl/ptsans/PT_Sans-Web-Bold.ttf",
+      "ofl/ptsans/PT_Sans-Web-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Saira",
+    "rank": 55,
+    "faces": {
+      "100 900": "saira-100.woff2"
+    },
+    "license": "saira.txt",
+    "source": [
+      "ofl/saira/Saira[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Source Sans 3",
+    "rank": 56,
+    "faces": {
+      "200 900": "sourcesans3-200.woff2"
+    },
+    "license": "sourcesans3.txt",
+    "source": [
+      "ofl/sourcesans3/SourceSans3[wght].ttf"
+    ]
+  },
+  {
+    "family": "Inconsolata",
+    "rank": 57,
+    "faces": {
+      "200 900": "inconsolata-200.woff2"
+    },
+    "license": "inconsolata.txt",
+    "source": [
+      "ofl/inconsolata/Inconsolata[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Cormorant Garamond",
+    "rank": 58,
+    "faces": {
+      "300 700": "cormorantgaramond-300.woff2"
+    },
+    "license": "cormorantgaramond.txt",
+    "source": [
+      "ofl/cormorantgaramond/CormorantGaramond[wght].ttf"
+    ]
+  },
+  {
+    "family": "Black Ops One",
+    "rank": 59,
+    "faces": {
+      "400": "blackopsone-400.woff2"
+    },
+    "license": "blackopsone.txt",
+    "source": [
+      "ofl/blackopsone/BlackOpsOne-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Space Grotesk",
+    "rank": 60,
+    "faces": {
+      "300 700": "spacegrotesk-300.woff2"
+    },
+    "license": "spacegrotesk.txt",
+    "source": [
+      "ofl/spacegrotesk/SpaceGrotesk[wght].ttf"
+    ]
+  },
+  {
+    "family": "Share Tech",
+    "rank": 61,
+    "faces": {
+      "400": "sharetech-400.woff2"
+    },
+    "license": "sharetech.txt",
+    "source": [
+      "ofl/sharetech/ShareTech-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Smooch Sans",
+    "rank": 62,
+    "faces": {
+      "100 900": "smoochsans-100.woff2"
+    },
+    "license": "smoochsans.txt",
+    "source": [
+      "ofl/smoochsans/SmoochSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "IBM Plex Mono",
+    "rank": 63,
+    "faces": {
+      "700": "ibmplexmono-700.woff2",
+      "400": "ibmplexmono-400.woff2",
+      "600": "ibmplexmono-600.woff2"
+    },
+    "license": "ibmplexmono.txt",
+    "source": [
+      "ofl/ibmplexmono/IBMPlexMono-Bold.ttf",
+      "ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+      "ofl/ibmplexmono/IBMPlexMono-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Google Sans Flex",
+    "rank": 65,
+    "faces": {
+      "1 1000": "googlesansflex-1.woff2"
+    },
+    "license": "googlesansflex.txt",
+    "source": [
+      "ofl/googlesansflex/GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Fira Sans",
+    "rank": 66,
+    "faces": {
+      "700": "firasans-700.woff2",
+      "400": "firasans-400.woff2",
+      "600": "firasans-600.woff2"
+    },
+    "license": "firasans.txt",
+    "source": [
+      "ofl/firasans/FiraSans-Bold.ttf",
+      "ofl/firasans/FiraSans-Regular.ttf",
+      "ofl/firasans/FiraSans-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Barlow Condensed",
+    "rank": 67,
+    "faces": {
+      "700": "barlowcondensed-700.woff2",
+      "400": "barlowcondensed-400.woff2",
+      "600": "barlowcondensed-600.woff2"
+    },
+    "license": "barlowcondensed.txt",
+    "source": [
+      "ofl/barlowcondensed/BarlowCondensed-Bold.ttf",
+      "ofl/barlowcondensed/BarlowCondensed-Regular.ttf",
+      "ofl/barlowcondensed/BarlowCondensed-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Titillium Web",
+    "rank": 68,
+    "faces": {
+      "700": "titilliumweb-700.woff2",
+      "400": "titilliumweb-400.woff2",
+      "600": "titilliumweb-600.woff2"
+    },
+    "license": "titilliumweb.txt",
+    "source": [
+      "ofl/titilliumweb/TitilliumWeb-Bold.ttf",
+      "ofl/titilliumweb/TitilliumWeb-Regular.ttf",
+      "ofl/titilliumweb/TitilliumWeb-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "PT Serif",
+    "rank": 69,
+    "faces": {
+      "700": "ptserif-700.woff2",
+      "400": "ptserif-400.woff2"
+    },
+    "license": "ptserif.txt",
+    "source": [
+      "ofl/ptserif/PT_Serif-Web-Bold.ttf",
+      "ofl/ptserif/PT_Serif-Web-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Zeyada",
+    "rank": 70,
+    "faces": {
+      "400": "zeyada-400.woff2"
+    },
+    "license": "zeyada.txt",
+    "source": [
+      "ofl/zeyada/Zeyada.ttf"
+    ]
+  },
+  {
+    "family": "Karla",
+    "rank": 71,
+    "faces": {
+      "200 800": "karla-200.woff2"
+    },
+    "license": "karla.txt",
+    "source": [
+      "ofl/karla/Karla[wght].ttf"
+    ]
+  },
+  {
+    "family": "Libre Baskerville",
+    "rank": 72,
+    "faces": {
+      "400 700": "librebaskerville-400.woff2"
+    },
+    "license": "librebaskerville.txt",
+    "source": [
+      "ofl/librebaskerville/LibreBaskerville[wght].ttf"
+    ]
+  },
+  {
+    "family": "Lobster Two",
+    "rank": 73,
+    "faces": {
+      "700": "lobstertwo-700.woff2",
+      "400": "lobstertwo-400.woff2"
+    },
+    "license": "lobstertwo.txt",
+    "source": [
+      "ofl/lobstertwo/LobsterTwo-Bold.ttf",
+      "ofl/lobstertwo/LobsterTwo-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Instrument Serif",
+    "rank": 74,
+    "faces": {
+      "400": "instrumentserif-400.woff2"
+    },
+    "license": "instrumentserif.txt",
+    "source": [
+      "ofl/instrumentserif/InstrumentSerif-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Inter Tight",
+    "rank": 75,
+    "faces": {
+      "100 900": "intertight-100.woff2"
+    },
+    "license": "intertight.txt",
+    "source": [
+      "ofl/intertight/InterTight[wght].ttf"
+    ]
+  },
+  {
+    "family": "Anton",
+    "rank": 76,
+    "faces": {
+      "400": "anton-400.woff2"
+    },
+    "license": "anton.txt",
+    "source": [
+      "ofl/anton/Anton-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Schibsted Grotesk",
+    "rank": 77,
+    "faces": {
+      "400 900": "schibstedgrotesk-400.woff2"
+    },
+    "license": "schibstedgrotesk.txt",
+    "source": [
+      "ofl/schibstedgrotesk/SchibstedGrotesk[wght].ttf"
+    ]
+  },
+  {
+    "family": "Fraunces",
+    "rank": 78,
+    "faces": {
+      "100 900": "fraunces-100.woff2"
+    },
+    "license": "fraunces.txt",
+    "source": [
+      "ofl/fraunces/Fraunces[SOFT,WONK,opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Noto Serif",
+    "rank": 79,
+    "faces": {
+      "100 900": "notoserif-100.woff2"
+    },
+    "license": "notoserif.txt",
+    "source": [
+      "ofl/notoserif/NotoSerif[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Heebo",
+    "rank": 80,
+    "faces": {
+      "100 900": "heebo-100.woff2"
+    },
+    "license": "heebo.txt",
+    "source": [
+      "ofl/heebo/Heebo[wght].ttf"
+    ]
+  },
+  {
+    "family": "Bricolage Grotesque",
+    "rank": 81,
+    "faces": {
+      "200 800": "bricolagegrotesque-200.woff2"
+    },
+    "license": "bricolagegrotesque.txt",
+    "source": [
+      "ofl/bricolagegrotesque/BricolageGrotesque[opsz,wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Noto Sans SC",
+    "rank": 82,
+    "faces": {
+      "100 900": "notosanssc-100.woff2"
+    },
+    "license": "notosanssc.txt",
+    "source": [
+      "ofl/notosanssc/NotoSansSC[wght].ttf"
+    ]
+  },
+  {
+    "family": "Roboto Flex",
+    "rank": 83,
+    "faces": {
+      "100 1000": "robotoflex-100.woff2"
+    },
+    "license": "robotoflex.txt",
+    "source": [
+      "ofl/robotoflex/RobotoFlex[GRAD,opsz,slnt,wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Fjalla One",
+    "rank": 84,
+    "faces": {
+      "400": "fjallaone-400.woff2"
+    },
+    "license": "fjallaone.txt",
+    "source": [
+      "ofl/fjallaone/FjallaOne-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Libre Franklin",
+    "rank": 85,
+    "faces": {
+      "100 900": "librefranklin-100.woff2"
+    },
+    "license": "librefranklin.txt",
+    "source": [
+      "ofl/librefranklin/LibreFranklin[wght].ttf"
+    ]
+  },
+  {
+    "family": "Public Sans",
+    "rank": 87,
+    "faces": {
+      "100 900": "publicsans-100.woff2"
+    },
+    "license": "publicsans.txt",
+    "source": [
+      "ofl/publicsans/PublicSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "EB Garamond",
+    "rank": 88,
+    "faces": {
+      "400 800": "ebgaramond-400.woff2"
+    },
+    "license": "ebgaramond.txt",
+    "source": [
+      "ofl/ebgaramond/EBGaramond[wght].ttf"
+    ]
+  },
+  {
+    "family": "Geist",
+    "rank": 89,
+    "faces": {
+      "100 900": "geist-100.woff2"
+    },
+    "license": "geist.txt",
+    "source": [
+      "ofl/geist/Geist[wght].ttf"
+    ]
+  },
+  {
+    "family": "Noto Color Emoji",
+    "rank": 90,
+    "faces": {
+      "400": "notocoloremoji-400.woff2"
+    },
+    "license": "notocoloremoji.txt",
+    "source": [
+      "ofl/notocoloremoji/NotoColorEmoji-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Changa One",
+    "rank": 91,
+    "faces": {
+      "400": "changaone-400.woff2"
+    },
+    "license": "changaone.txt",
+    "source": [
+      "ofl/changaone/ChangaOne-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Source Code Pro",
+    "rank": 94,
+    "faces": {
+      "200 900": "sourcecodepro-200.woff2"
+    },
+    "license": "sourcecodepro.txt",
+    "source": [
+      "ofl/sourcecodepro/SourceCodePro[wght].ttf"
+    ]
+  },
+  {
+    "family": "Sora",
+    "rank": 95,
+    "faces": {
+      "100 800": "sora-100.woff2"
+    },
+    "license": "sora.txt",
+    "source": [
+      "ofl/sora/Sora[wght].ttf"
+    ]
+  },
+  {
+    "family": "Dancing Script",
+    "rank": 96,
+    "faces": {
+      "400 700": "dancingscript-400.woff2"
+    },
+    "license": "dancingscript.txt",
+    "source": [
+      "ofl/dancingscript/DancingScript[wght].ttf"
+    ]
+  },
+  {
+    "family": "Josefin Sans",
+    "rank": 98,
+    "faces": {
+      "100 700": "josefinsans-100.woff2"
+    },
+    "license": "josefinsans.txt",
+    "source": [
+      "ofl/josefinsans/JosefinSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "Noto Serif JP",
+    "rank": 99,
+    "faces": {
+      "200 900": "notoserifjp-200.woff2"
+    },
+    "license": "notoserifjp.txt",
+    "source": [
+      "ofl/notoserifjp/NotoSerifJP[wght].ttf"
+    ]
+  },
+  {
+    "family": "Assistant",
+    "rank": 100,
+    "faces": {
+      "200 800": "assistant-200.woff2"
+    },
+    "license": "assistant.txt",
+    "source": [
+      "ofl/assistant/Assistant[wght].ttf"
+    ]
+  },
+  {
+    "family": "Caveat",
+    "rank": 101,
+    "faces": {
+      "400 700": "caveat-400.woff2"
+    },
+    "license": "caveat.txt",
+    "source": [
+      "ofl/caveat/Caveat[wght].ttf"
+    ]
+  },
+  {
+    "family": "Cairo",
+    "rank": 102,
+    "faces": {
+      "200 1000": "cairo-200.woff2"
+    },
+    "license": "cairo.txt",
+    "source": [
+      "ofl/cairo/Cairo[slnt,wght].ttf"
+    ]
+  },
+  {
+    "family": "Urbanist",
+    "rank": 103,
+    "faces": {
+      "100 900": "urbanist-100.woff2"
+    },
+    "license": "urbanist.txt",
+    "source": [
+      "ofl/urbanist/Urbanist[wght].ttf"
+    ]
+  },
+  {
+    "family": "DM Serif Display",
+    "rank": 104,
+    "faces": {
+      "400": "dmserifdisplay-400.woff2"
+    },
+    "license": "dmserifdisplay.txt",
+    "source": [
+      "ofl/dmserifdisplay/DMSerifDisplay-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Instrument Sans",
+    "rank": 106,
+    "faces": {
+      "400 700": "instrumentsans-400.woff2"
+    },
+    "license": "instrumentsans.txt",
+    "source": [
+      "ofl/instrumentsans/InstrumentSans[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Newsreader",
+    "rank": 107,
+    "faces": {
+      "200 800": "newsreader-200.woff2"
+    },
+    "license": "newsreader.txt",
+    "source": [
+      "ofl/newsreader/Newsreader[opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Bitter",
+    "rank": 110,
+    "faces": {
+      "100 900": "bitter-100.woff2"
+    },
+    "license": "bitter.txt",
+    "source": [
+      "ofl/bitter/Bitter[wght].ttf"
+    ]
+  },
+  {
+    "family": "Source Serif 4",
+    "rank": 111,
+    "faces": {
+      "200 900": "sourceserif4-200.woff2"
+    },
+    "license": "sourceserif4.txt",
+    "source": [
+      "ofl/sourceserif4/SourceSerif4[opsz,wght].ttf"
+    ]
+  },
+  {
+    "family": "Lexend",
+    "rank": 112,
+    "faces": {
+      "100 900": "lexend-100.woff2"
+    },
+    "license": "lexend.txt",
+    "source": [
+      "ofl/lexend/Lexend[wght].ttf"
+    ]
+  },
+  {
+    "family": "Dosis",
+    "rank": 113,
+    "faces": {
+      "200 800": "dosis-200.woff2"
+    },
+    "license": "dosis.txt",
+    "source": [
+      "ofl/dosis/Dosis[wght].ttf"
+    ]
+  },
+  {
+    "family": "Merriweather Sans",
+    "rank": 114,
+    "faces": {
+      "300 800": "merriweathersans-300.woff2"
+    },
+    "license": "merriweathersans.txt",
+    "source": [
+      "ofl/merriweathersans/MerriweatherSans[wght].ttf"
+    ]
+  },
+  {
+    "family": "Hind Siliguri",
+    "rank": 115,
+    "faces": {
+      "700": "hindsiliguri-700.woff2",
+      "400": "hindsiliguri-400.woff2",
+      "600": "hindsiliguri-600.woff2"
+    },
+    "license": "hindsiliguri.txt",
+    "source": [
+      "ofl/hindsiliguri/HindSiliguri-Bold.ttf",
+      "ofl/hindsiliguri/HindSiliguri-Regular.ttf",
+      "ofl/hindsiliguri/HindSiliguri-SemiBold.ttf"
+    ]
+  },
+  {
+    "family": "Alfa Slab One",
+    "rank": 116,
+    "faces": {
+      "400": "alfaslabone-400.woff2"
+    },
+    "license": "alfaslabone.txt",
+    "source": [
+      "ofl/alfaslabone/AlfaSlabOne-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Fredoka",
+    "rank": 118,
+    "faces": {
+      "300 700": "fredoka-300.woff2"
+    },
+    "license": "fredoka.txt",
+    "source": [
+      "ofl/fredoka/Fredoka[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Bungee",
+    "rank": 119,
+    "faces": {
+      "400": "bungee-400.woff2"
+    },
+    "license": "bungee.txt",
+    "source": [
+      "ofl/bungee/Bungee-Regular.ttf"
+    ]
+  },
+  {
+    "family": "Cabin",
+    "rank": 120,
+    "faces": {
+      "400 700": "cabin-400.woff2"
+    },
+    "license": "cabin.txt",
+    "source": [
+      "ofl/cabin/Cabin[wdth,wght].ttf"
+    ]
+  },
+  {
+    "family": "Nanum Gothic",
+    "rank": 121,
+    "faces": {
+      "700": "nanumgothic-700.woff2",
+      "400": "nanumgothic-400.woff2"
+    },
+    "license": "nanumgothic.txt",
+    "source": [
+      "ofl/nanumgothic/NanumGothic-Bold.ttf",
+      "ofl/nanumgothic/NanumGothic-Regular.ttf"
+    ]
+  }
+]

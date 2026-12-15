@@ -2267,3 +2267,17 @@ dialog.contextPopup:not([open]) {
 @media (prefers-reduced-motion: no-preference) {
   #tourLight { transition: all .26s var(--ease); }
 }
+
+/* Keep the frame controls on one row when the full labels will fit. */
+@media (min-width: 1341px) and (max-width: 1620px) {
+  #work .timeline > .bar {
+    gap: 2px;
+  }
+  #work .timeline > .bar :is(button, select, input):not(.switch, [type="checkbox"]) {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  #work .timeline > .bar #audio span {
+    display: none;
+  }
+}

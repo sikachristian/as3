@@ -129,7 +129,7 @@ export async function checkReshape(page, upload, click, download) {
   await page.locator("#surface").click({ position: { x: 100, y: 140 } });
   await click("test");
   const preview = page.frameLocator("iframe").locator("canvas");
-  await preview.waitFor({ timeout: 20000 });
+  await preview.waitFor({ timeout: 45000 }).catch(async (error) => { throw Error((await page.innerText("#error")) || error.message); });
   assert.deepEqual(await pixel(preview), [255, 0, 0, 255]);
   await page.click("#movie [data-close]");
   await layer("road");

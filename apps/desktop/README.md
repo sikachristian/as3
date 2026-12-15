@@ -18,6 +18,14 @@ Use the side panel icon to collapse the right dock. Drag the dock’s left edge 
 
 The editor follows the system’s reduced motion preference. The [Figma kit](https://www.figma.com/design/34nDU5oeDUniyByKo8peuR/AS3?node-id=15-4112) and [interactive examples](https://www.figma.com/proto/34nDU5oeDUniyByKo8peuR/AS3?node-id=19-4278) use ArcUI’s dark palette and compact controls. Inter and Lucide assets are bundled locally. See Inter-LICENSE.txt and Lucide-LICENSE.txt.
 
+## Google Fonts
+
+Select a text field or button, open **Properties**, then choose **Typeface → Google Fonts · Most popular**. The 100 families appear in popularity order. Choose Regular, Semibold or Bold under **Weight**. A family with fewer weights uses the closest browser match. The bundled faces are upright.
+
+Studio loads font files locally. Editable projects store the family and weight. **Test Movie** and **Publish** embed the families referenced by project symbols along with their licenses, so the HTML works offline. Large character sets can add several megabytes per family. The command-line build does not embed these fonts.
+
+The [catalog](fonts/catalog.json) records the first 100 families sorted by the [Google Fonts popularity field](https://fonts.google.com/metadata/fonts) on December 15, 2026. Google’s rank values have gaps. Each entry lists the original files from [google/fonts](https://github.com/google/fonts/tree/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65) and its local license. The fonts were converted to WOFF2 with FontTools, retaining the original character sets and variable weights where available.
+
 ## Create an animation
 
 1. Choose **New project**, enter a name, choose a stage preset and click **Create**. Edit the dimensions, background, frame count and fps in Properties.

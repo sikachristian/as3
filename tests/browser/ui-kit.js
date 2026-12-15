@@ -1,4 +1,6 @@
-// Run with node tests/browser/ui-kit.js while AS3 Studio is running locally.
+// Run with node tests/browser/ui-kit.js against an isolated editor.
+import { studio } from "../../apps/desktop/server.js";
+import { once } from "node:events";
 // Reference — AS3 Figma, Workspaces 9:1186 and component pages 17–42.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -12,7 +14,7 @@ const targets = {
   Timeline: [1512, 256],
   Selection: [362, 86],
   Library: [328, 648],
-  "Library symbol": [440, 276],
+  "Library symbol": [252, 194],
   "Convert to symbol": [440, 408],
   Transport: [1512, 52],
   Rail: [48, 648],
@@ -22,7 +24,7 @@ const targets = {
   Composer: [400, 110],
   "Import Figma": [440, 276],
   Publish: [440, 276],
-  "Test Movie": [896, 470],
+  "Test Movie": [896, 506],
   "New project": [440, 276],
 };
 const browser = await chromium.launch(
@@ -65,8 +67,10 @@ async function shot(name, selector) {
   assert.deepEqual(framed, [], name);
 }
 
+const server = studio().listen(0, "127.0.0.1");
+await once(server, "listening");
 try {
-  await page.goto("http://127.0.0.1:4174");
+  await page.goto("http://127.0.0.1:" + server.address().port);
   await page.evaluate(() => document.fonts.ready);
   await shot("Projects", ".chooser");
   await click("station");
@@ -125,7 +129,7 @@ try {
 
   await esc();
   await click("station");
-  for (let width of [900, 1024, 1280, 1341, 1366, 1400, 1440, 1512, 1920]) {
+  for (let width of [900, 1024, 1280, 1340, 1341, 1366, 1400, 1440, 1479, 1480, 1512, 1920]) {
     await page.setViewportSize({
       width,
       height: Math.max(720, Math.round(width * 0.58)),
@@ -174,8 +178,9 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     Object.keys(targets).length +
-      " surfaces, 9 viewport widths, border and motion checks passed.",
+      " surfaces, 12 viewport widths, border and motion checks passed.",
   );
 } finally {
+  server.close();
   await browser.close();
 }

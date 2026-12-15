@@ -1,3 +1,4 @@
+import { fontFiles, families, fontSheet, embeddedFonts } from "./fonts.js";
 import { proxyArchive } from "./archive.js";
 import { encodeMP4 } from "../../tools/export-mp4.js";
 import { generate } from "./agent.js";
@@ -61,11 +62,13 @@ async function compile({ scene, main, actions, sources = {}, debug }) {
       [resolve("packages/compiler/build.js"), "project"],
       { cwd: folder, env, timeout: 45000 },
     );
-    const bundle = fs
-      .readFileSync(folder + "/dist/bundle.js")
-      .toString("base64");
+    const fonts = embeddedFonts(scene);
+    const player = fs.readFileSync(folder + "/dist/bundle.js");
+    const bundle = fonts
+      ? Buffer.from("await Promise.all([...document.fonts].map(face=>face.load()));\n" + player).toString("base64")
+      : player.toString("base64");
     return (
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title><body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; font-src data:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title>' + fonts + '<body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
       (100 * scene.width) / scene.height +
       'vh)"></main><script type="module" src="data:text/javascript;base64,' +
       bundle +
@@ -134,7 +137,16 @@ export function studio(config) {
           .end(JSON.stringify(["station", "form", "ink"].map(example)));
         return;
       }
+      if (req.url === "/fonts.css") {
+        res.writeHead(200, { "Content-Type": "text/css" }).end(fontSheet);
+        return;
+      }
+      if (req.url === "/fonts.json") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(families));
+        return;
+      }
       const files = {
+        ...fontFiles,
         "/": "apps/desktop/index.html",
         "/timing": "examples/Timing Lab.as3studio",
         "/workshop": "examples/Symbol workshop.as3studio",
