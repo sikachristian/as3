@@ -106,7 +106,7 @@ The player supports nested timelines, named children, library class instances, G
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
 | XFL / FLA beta | A small XML subset for one scene with solid rectangles and sampled transforms. Studio can also open a supported XFL folder. Round trips through Adobe CS6 remain unverified. |
 
-**Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and [CS6 baseline](docs/CS6-baseline.md) for open gaps, including longer armatures and complex shape interpolation.
+**Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
 
 ## Build and embed
 
@@ -138,7 +138,7 @@ player.destroy();
 
 ## Contributing
 
-Start with a small reproducible project and the expected result. For compatibility work, include the relevant Adobe API or manual section, player version and a failing behavior test. Keep planned features in the [feature audit](docs/features.md) separate from verified behavior.
+Start with a small reproducible project and the expected result. For compatibility work, include the relevant Adobe API or manual section, player version and a failing behavior test. Distinguish planned features from behavior verified by tests.
 
 - [Desktop editor](apps/desktop) owns authoring, import, assistant and preview.
 - [Scene validation](packages/scene) checks shared symbol and placement data.

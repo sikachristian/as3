@@ -10,3 +10,10 @@ coverage/
 
 /Reference/
 /cash/
+
+# Local planning and reference audits
+/PRD.md
+/PRD.pdf
+/docs/Adobe-checklist.md
+/docs/CS6-baseline.md
+/docs/features.md

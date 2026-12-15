@@ -44,4 +44,4 @@ The compiler accepts a constrained Main class shape and simple single-line frame
 
 The [MovieClip API](https://airsdk.dev/reference/actionscript/3.0/flash/display/MovieClip.html), [symbol guide](https://helpx.adobe.com/animate/desktop/multimedia-and-video/symbols.html), [event model](https://airsdk.dev/reference/actionscript/3.0/flash/events/EventDispatcher.html) and [Timer API](https://airsdk.dev/reference/actionscript/3.0/flash/utils/Timer.html) inform the implementation. The [AS3 declarations](../packages/compiler/api/flash) list the compiler surface. Refer to [the editor guide](../apps/desktop/README.md) for authoring steps.
 
-Automated coverage measures the instrumented JavaScript. It does not count the number of Flash features delivered or establish semantic parity. [Open feature work](features.md) includes CS6 workflows and later changes in CC and Animate.
+Automated coverage measures the instrumented JavaScript. It does not count the number of Flash features delivered or establish semantic parity. Open feature work includes CS6 workflows and later changes in CC and Animate.
