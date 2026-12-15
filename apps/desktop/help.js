@@ -15,6 +15,7 @@ export function setupHelp(icon, stop) {
       "Stage tools",
       ["Select", "V"],
       ["Pen", "P"],
+      ["Brush", "B"],
       ["Pencil", "Y"],
       ["Toggle Merge Drawing", "J"],
     ],

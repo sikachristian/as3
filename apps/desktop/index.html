@@ -160,6 +160,7 @@
           </svg>
         </button>
         <button data-tool="pen" title="Pen (P)">✒</button>
+        <button data-tool="brush" title="Brush (B)">◒</button>
         <button data-tool="line" title="Line">╱</button>
         <button data-tool="rect" title="Rectangle">□</button
         ><button data-tool="ellipse" title="Oval Primitive">⬭</button
@@ -216,6 +217,10 @@
               <svg id="joints"></svg>
               <svg id="hints"></svg>
               <svg id="pathHandles"></svg>
+              <svg id="brushGhost" hidden>
+                <path id="brushPreview" />
+                <polygon id="brushCursor" fill="none" stroke="#111" stroke-width="1" vector-effect="non-scaling-stroke" />
+              </svg>
               <svg id="sketch" hidden>
                 <polyline
                   fill="none"
@@ -293,6 +298,8 @@
             <input type="checkbox" id="linkVideo" /> Link video instead of
             embedding
           </label>
+          <button id="libraryAudio" type="button">Import sound to Library…</button>
+          <input id="librarySoundFile" hidden type="file" accept=".mp3,.wav" />
           <details id="videoOptions">
             <summary>Video import options</summary>
             <label>Playback
@@ -609,6 +616,7 @@
     <dialog id="videoMarkers" class="taskWindow" aria-label="Video cue points">
       <div class="bar"><b>Video cue points</b><button data-close aria-label="Close">×</button></div>
       <p>Add markers at the playhead. Edit source frame, name and parameters (JSON object). Apply to save this instance’s markers.</p>
+      <ul id="embeddedMarkers" aria-label="Embedded markers" hidden></ul>
       <div id="markerRows"></div>
       <p id="markerStatus" role="status"></p>
       <label>Load Studio XML <input type="file" accept=".xml" id="loadMarkers" /></label>
@@ -700,6 +708,10 @@
             <option value="stream">Stream</option>
           </select></label
         >
+        <div id="soundRepeat">
+          <label><input type="checkbox" id="soundLoop" /> Loop continuously</label>
+          <label><input type="checkbox" id="soundExtend" /> Extend timeline to stream length</label>
+        </div>
         <label><input type="checkbox" id="sound-guide" /> Guide sound (editor only)</label>
         <label
           >Gain

@@ -303,6 +303,7 @@ export function connectCue(
     end: number;
     volume: number;
     plays: number;
+    loop?: boolean;
     pan?: number;
     envelope?: [number, number, number][];
   },
@@ -445,6 +446,7 @@ export interface Placement extends Partial<Transform>, JointPose {
   motionGuide?: string;
   orientPath?: boolean;
   reversePath?: boolean;
+  rovingPath?: boolean;
   motionPath?: [number, number, number][];
   hidden?: boolean;
   locked?: boolean;
@@ -493,6 +495,10 @@ export function contour(
   kind: "rect" | "ellipse" | "diamond",
 ): [number, number][];
 export function easeAt(mode: Easing, t: number): number;
+export function brushBoundary(clip: {
+  art: readonly (readonly unknown[])[];
+  matrix: [number, number, number, number, number, number];
+}): Path2D;
 export function paintPath(polys: [number, number][][]): Path2D;
 export function draw(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,

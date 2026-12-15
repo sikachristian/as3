@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { reveal } from "./inspector.js";
@@ -20,7 +21,7 @@ export async function checkVideoCues(page, upload, click, download) {
       symbols: {
         app: { frames: 4, art: [["rect", 0, 0, 96, 64, "#111111"]],
           children: [{ name: "footage", symbol: "clip", sync: "once" }] },
-        clip: { title: "Footage", kind: "video", frames: 3, video, w: 32, h: 32 },
+        clip: { embeddedCues: [{ frame: 3, time: 0.21, name: "Source event", type: "event", parameters: {} }], title: "Footage", kind: "video", frames: 3, video, w: 32, h: 32 },
       },
     },
     main: 'package { import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){ addEventListener("cuePoint", report); } private function report(e:Object):void {trace(e["info"]["name"]);} } }',
@@ -31,6 +32,7 @@ export async function checkVideoCues(page, upload, click, download) {
     await (await reveal(page, page.getByText("Video cue points…", {exact:true}))).click();
   };
   await open();
+  assert.match(await page.textContent("#embeddedMarkers"), /3 · Source event · event/);
   await click("addMarker");
   const rows = page.locator("#markerRows > div");
   const field = (name) => rows.last().getByLabel(name);
@@ -86,7 +88,7 @@ export async function checkVideoCues(page, upload, click, download) {
     const clip = player.root.footage;
     player.root.addEventListener("cuePoint", (e) => {
       log.push([e["info"]["name"], e.info.time, e.info.parameters.caption]);
-      if (log.length === 3) clip.gotoAndStop(3);
+      if (log.length === 4) clip.gotoAndStop(3);
     });
     try {
       for (let i = 0; i < 5; i++) player.step();
@@ -96,9 +98,26 @@ export async function checkVideoCues(page, upload, click, download) {
     return log;
   },saved.scene);
   assert.deepEqual(results, [
-    ["Middle", 0.1, undefined], ["A & B", 0.2, "<done>"],
-    ["Middle", 0.1, undefined], ["A & B", 0.2, "<done>"],
+    ["Middle", 0.1, undefined], ["Source event", 0.21, undefined], ["A & B", 0.2, "<done>"],
+    ["Middle", 0.1, undefined], ["Source event", 0.21, undefined], ["A & B", 0.2, "<done>"],
   ]);
-  await download("publish");
+  const movie = await download("publish");
+  const offline = await page.context().browser().newPage();
+  try {
+    const names = [];
+    const done = offline.waitForEvent("console", {
+      predicate: (message) => {
+        names.push(message.text());
+        return message.text() === "A & B";
+      },
+      timeout: 8000,
+    });
+    await movie.saveAs("coverage/cue-points.html");
+    await offline.goto(pathToFileURL("coverage/cue-points.html").href);
+    await done;
+    assert.deepEqual(names.slice(-3), ["Middle", "Source event", "A & B"]);
+  } finally {
+    await offline.close();
+  }
   await click("projects");
 }

@@ -1,3 +1,4 @@
+import { flvCues } from "./flv-cues.js";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -142,6 +143,7 @@ export async function importVideo(bytes, fps, audio) {
         "image2pipe",
       ]),
     );
+    if (format === "flv") result.embeddedCues = flvCues(bytes, fps, result.video.length);
     if (audio)
       result.sound = soundtrack(
         await decode([

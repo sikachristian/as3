@@ -1057,8 +1057,24 @@ function bitmapPaint(ctx, clip) {
   pattern.setTransform(matrix);
   return pattern;
 }
+export function brushBoundary({ art, matrix }) {
+  const path = maskPath({
+    def: { art },
+    children: [],
+    graphics: { paths: [] },
+    placement: {},
+    x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
+  });
+  const result = new Path2D();
+  result.addPath(path, new DOMMatrix(matrix));
+  return result;
+}
 function artwork(ctx, clip) {
   const d = clip.def;
+  if (d.brushClip) {
+    ctx.save();
+    ctx.clip(brushBoundary(d.brushClip));
+  }
   const paint = clip._tile
     ? bitmapPaint(ctx, clip)
     : d.gradient
@@ -1083,6 +1099,7 @@ function artwork(ctx, clip) {
     else ctx.stroke();
   }
   if (d.pattern) ctx.setLineDash([]);
+  if (d.brushClip) ctx.restore();
 }
 function maskPath(mask, wire = false) {
   const path = new Path2D();
@@ -2724,7 +2741,7 @@ function guidePose(v, p, frames, f) {
   const first = frames[0],
     end = frames.at(-1);
   const t = easeAt(
-    p.keys[first].ease,
+    p.rovingPath ? "linear" : p.keys[first].ease,
     Math.min(1, (f - first) / (end - first)),
   );
   const path = p.motionPath;
@@ -2851,6 +2868,16 @@ export function pose(p, f) {
       }
     }
     if (p.motionPath) guidePose(value, p, frames, f);
+    else if (p.orientPath && a) {
+      // Sample the same eased property curves as playback. At the endpoint
+      // use the incoming tangent so the held final frame keeps its heading.
+      const at = Math.min(f, frames.at(-1));
+      const source = { ...p, orientPath: false };
+      const left = pose(source, b ? at : at - 0.001);
+      const right = pose(source, b ? at + 0.001 : at);
+      const dx = right.x - left.x, dy = right.y - left.y;
+      if (dx || dy) value.rotation = (Math.atan2(dy, dx) * 180) / Math.PI;
+    }
   }
   return value;
 }
@@ -3242,6 +3269,33 @@ export function connectCue(source, output, cue, when, offset) {
     split.connect(node, channel);
     node.connect(mix, 0, channel);
     const level = Math.min(1, 1 + (channel ? pan : -pan));
+    if (cue.loop) {
+      // One cycle of control data repeats at the exact trim period. This
+      // bounds the automation graph even for an open-ended looping event.
+      const control = context.createBufferSource();
+      const size = Math.max(
+        1,
+        Math.min(4096, Math.round(context.sampleRate * span)),
+      );
+      control.buffer = context.createBuffer(1, size, context.sampleRate);
+      const data = control.buffer.getChannelData(0);
+      let next = 1;
+      for (let i = 0; i < size; i++) {
+        const f = i / size;
+        while (points[next][0] < f) next++;
+        const a = points[next - 1],
+          b = points[next];
+        const t = (f - a[0]) / (b[0] - a[0]);
+        data[i] = level * (a[channel + 1] * (1 - t) + b[channel + 1] * t);
+      }
+      node.gain.value = 0;
+      control.loop = true;
+      control.playbackRate.value = control.buffer.duration / span;
+      control.connect(node.gain);
+      control.start(when, (offset % span) * control.playbackRate.value);
+      source.addEventListener("ended", () => control.stop(), { once: true });
+      continue;
+    }
     for (let loop = Math.floor(offset / span); loop < cue.plays; loop++) {
       const start = loop * span - offset;
       let previous = points[0];
@@ -3471,13 +3525,13 @@ export async function createPlayer({
       return;
     }
     if (cue.mode === "start" && active.size) return;
-    startVoice(cue, 0, (cue.end - cue.start) * cue.plays);
+    startVoice(cue, 0, cue.loop ? undefined : (cue.end - cue.start) * cue.plays);
   }
   function startVoice(cue, offset, duration) {
     const active = voices.get(cue.id);
     const source = sound.createBufferSource();
     source.buffer = buffers.get(cue.id);
-    source.loop = cue.plays > 1;
+    source.loop = !!cue.loop || cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;
     connectCue(source, volume, cue, sound.currentTime, offset);
@@ -3515,7 +3569,7 @@ export async function createPlayer({
     const end = times.find((n) => n > from) ?? clip.totalFrames + 1;
     // Segment positions are seconds across the original trimmed repeats.
     // Keep the stream clock local, but seek the source and envelope together.
-    const [begin, finish] = cue.segment ?? [0, (cue.end - cue.start) * cue.plays];
+    const [begin, finish] = cue.segment ?? [0, cue.loop ? Infinity : (cue.end - cue.start) * cue.plays];
     const duration = Math.min((end - from) / scene.fps, finish - begin) - offset;
     if (duration <= 0) return;
     track.id = cue.id;
@@ -3563,6 +3617,7 @@ export async function createPlayer({
       streaming.push(stream);
     }
     let lastVideoFrame;
+    const markers = [...(def.embeddedCues ?? []), ...(p.videoCues ?? [])];
     clip.enter = (target, seek = false) => {
       const frame = target;
       if (!Number.isInteger(frame) || frame < 1 || frame > def.frames)
@@ -3574,12 +3629,12 @@ export async function createPlayer({
       clip._frame = frame;
       if (clip._video) {
         clip.bitmap = clip._video[frame - 1];
-        if (lastVideoFrame !== frame && p.videoCues) {
+        if (lastVideoFrame !== frame && markers.length) {
           lastVideoFrame = frame;
-          for (const point of p.videoCues) {
+          for (const point of markers) {
             if (point.frame !== frame) continue;
             const event = new Event("cuePoint", true);
-            event.info = { ...structuredClone(point), type: "actionscript", time: (frame - 1) / scene.fps };
+            event.info = { type: "actionscript", time: (frame - 1) / scene.fps, ...structuredClone(point) };
             depth++;
             try {
               clip.dispatchEvent(event);

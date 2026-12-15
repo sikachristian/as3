@@ -21,6 +21,7 @@ const paths = {
   "mouse-pointer-2":
     '<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z" />',
   pen: '<path d="M3 3 17 7 20 14 14 20 7 17Z M3 3 10 10 M14 20 20 14"/><circle cx="11.5" cy="11.5" r="2"/>',
+  brush: '<path d="M7 14 17 3a3 3 0 0 1 4 4L10 17M7 14c-5-1-2 5-6 6 5 3 11 1 9-3ZM13 8l3 3"/>',
   pencil:
     '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" />',
   slash: '<path d="M22 2 2 22" />',
@@ -119,6 +120,7 @@ for (const b of document.querySelectorAll("nav [data-tool]")) {
     select: "mouse-pointer-2",
     pen: "pen",
     pencil: "pencil",
+    brush: "brush",
     line: "slash",
     rect: "square",
     circle: "circle",
@@ -135,6 +137,7 @@ function stageTooltips() {
   const descriptions = {
     select: "Click an object to select it. Drag to move it.",
     pen: "Click to add a corner or drag for a curve. Click the first point to close or press Enter to finish.",
+    brush: "Paint with a round or angled brush. Set tip size, pressure and paint mode in Properties.",
     pencil: "Draw freehand with Ink, Smooth or Straighten in Properties. Shift locks the stroke horizontally or vertically.",
     line: "Drag to draw a line. Shift constrains the angle to 45° increments.",
     rect: "Drag to draw a rectangle. Shift makes a square. Alt draws from the center.",
@@ -272,6 +275,7 @@ $("timelineGrip").addEventListener("lostpointercapture", () =>
 );
 const groups = [
   ["Pen", /^(Edit anchors|Finish Pen|Continue path|Close Pen path|Reopen path|Convert to corner|Convert to smooth|Split handles|Add anchor|Delete anchor|Fill path|Remove path fill)$/],
+  ["Brush", /^(Brush |Paint mode|Tip shape|Tip angle|Tip thickness|Pen pressure|Pen tilt|Save brush|Remove brush|Rename brush)/],
   ["Pencil", /^(Pencil mode|Stroke color|Smoothing|Straightening)$/],
   ["PolyStar", /^(PolyStar style|Number of sides|Star point size|First point angle)$/],
   ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %)$/],

@@ -85,6 +85,10 @@ Hold Shift to constrain a line to 45° increments or draw a square or circle. Al
 
 Press **Enter** with the stage focused to play once or pause. **Home** rewinds, **End** jumps to the last frame, and comma and period step backward and forward. Right-click **Play** for these controls or to mute just the editor. A normal click plays continuously.
 
+Choose **Brush** (B) for a filled vector stroke. Choose a round or angled tip, adjust thickness and rotation, and enable pressure or tilt on supported tablets. **Fixed screen size** keeps the cursor diameter constant as you zoom. **Scale with stage** keeps the stroke size constant in document units. Name the brush and save it in the project.
+
+**Paint Normal** creates a layer above the artwork. **Paint Behind** puts it at the bottom. **Paint Fills** paints below the upper stroke layers. **Paint Selection** clips the stroke to a selected fill. **Paint Inside** uses the fill beneath the initial press, or paints behind the artwork when starting outside. Clipped brushes retain a snapshot of one fill at paint time.
+
 Choose **Pen** (P). Click to place corners or drag to draw cubic curves. Click the first point to close the path or press Enter to finish an open one. Select the drawing and choose **Edit anchors**. Drag a handle, split the pair for independent movement or convert between smooth and corner points. Click a segment to insert an anchor along its curve. **Continue path** extends from the last point. A closed outline can be filled or reopened. Joining two separate paths is still unsupported.
 
 Choose **Pencil → Ink** for the sampled line, **Smooth** to soften jitter or **Straighten** to fit connected straight segments. Set strength before drawing. Select an existing stroke and use **Smooth**, **Straighten** or **Optimize** to refine its path. Undo restores its previous geometry.
@@ -100,6 +104,10 @@ Go to a frame, choose **Audio…**, import a short WAV or MP3, and set the range
 Drag the trim markers on the waveform to set the in and out points. Click an envelope to add a point, drag it to adjust its time and channel level, or drag an interior point outside the waveform to remove it.
 
 Use **Play** in the sound editor to audition changes before assigning the cue. Switch between frames and seconds for trim values. Zoom magnifies the saved waveform up to 8×. Scroll horizontally to inspect a shorter interval. Set pan between −100 and 100 or select a channel, fade or custom envelope. Each custom point sets time and both channel levels as percentages. Use two to eight points in ascending order, starting at 0% and ending at 100%.
+
+Use **Import sound to Library** for WAV or MP3 files without assigning a cue. Drop a file or a library sound on the stage or a timeline cell to assign it. Studio remembers the sync mode within a project. Each timeline accepts one cue per frame. For simultaneous cues, put one sound in an independent MovieClip.
+
+Select **Extend timeline to stream length** for a finite Stream cue, or **Loop continuously** for repeated playback. An active stream ends at the next cue or the end of its timeline. Turn off continuous looping before splitting or extending a stream.
 
 To cut a Stream sound, position the playhead inside its duration and choose **Audio → Split stream here**. Select the new cue and use **Move cue** to move the second segment to an empty frame. The segment retains its original position in the trim, repeats and envelope. **Remove cue** keeps its source in the library. **Replace source** affects every use shown by the sound dialog. Studio rejects a shorter clip if an existing trim or cut would be invalid.
 
@@ -155,6 +163,10 @@ For a symbol with multiple frames, click Pick frame in Properties. Earlier and L
 
 Open **Reach** from Animation Labs and choose Test Movie. Drag the gold wrist to pose the arm. Play moves the wrist from A to B and back. Return to A stops at the home label. In the editor, change the wrist position on frame 25 or reverse the elbow on the shoulder layer. Open **Timing Lab** to compare an independent MovieClip against three synchronized Graphic modes.
 
+### Motion paths
+
+Choose **Edit motion path** on a tweened layer to drag its endpoints and bends directly on the stage. Shift-drag to move the entire path. Use **Always show motion paths** to compare layers. **Copy stroke as motion path** takes an open stroke from the stage. Choose the target tween and use **Paste motion path**. Orient the instance to the tangent, reverse the path or restore its keyed positions. **Rove motion keys** redistributes travel over the entire path by arc length. Individual keyframes cannot be marked as roving independently.
+
 ### Motion curves
 
 Select the starting key of a tween. Easing sets the default across channels. Choose a Motion channel, then override its Channel curve. Custom Bézier accepts two time and value pairs between zero and one. Drag either tangent handle on the graph to adjust the curve. Copy, paste or reverse the curve, or choose **Apply curve to all** to replace individual overrides. Each curve has one cubic segment. Choose Use tween easing to remove a channel override. Bend X and Y follow the progress of the respective axis.
@@ -172,6 +184,8 @@ Choose **Export MP4** next to Test Movie, or deselect everything on the main sta
 Studio renders one pass of the main timeline at its authored frame rate. It includes the background, respects Publish hidden layers and omits guides. Odd widths and heights gain one black pixel on the right or bottom for H.264. Use Publish for ActionScript, native text controls, buttons and other interactive behavior.
 
 Select a video instance and open **Video cue points** in Properties. **Add cue point** starts at the current source frame. Edit the frame, name and JSON parameters, then choose **Apply markers**. A marker belongs to one placement. Studio XML transfers these markers between placements. A shorter replacement leaves markers beyond the new duration inactive.
+
+FLV import also reads navigation and event cues from supported AMF0 metadata. These markers belong to the source and are listed separately. Replacing the source updates its embedded markers. Studio XML transfers your editable markers only. Unsupported tags are skipped.
 
 Test Movie and published HTML dispatch a bubbling `cuePoint` event as the video enters each marked frame. Repeating a held frame does not retrigger it. Put this listener in the document class and call `addEventListener("cuePoint", report)` from its constructor.
 
