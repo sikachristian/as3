@@ -17,7 +17,36 @@ export declare class Event {
 export declare class MouseEvent extends Event {
   static readonly CLICK: string;
 }
+export declare class Graphics {
+  clear(): void;
+  beginFill(color: number, alpha?: number): void;
+  endFill(): void;
+  lineStyle(thickness?: number, color?: number, alpha?: number): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  curveTo(cx: number, cy: number, x: number, y: number): void;
+  cubicCurveTo(
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    x: number,
+    y: number,
+  ): void;
+  drawRect(x: number, y: number, width: number, height: number): void;
+  drawRoundRect(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    ellipseWidth: number,
+    ellipseHeight?: number,
+  ): void;
+  drawCircle(x: number, y: number, radius: number): void;
+  drawEllipse(x: number, y: number, width: number, height: number): void;
+}
 export interface Clip {
+  readonly graphics: Graphics;
   addEventListener(
     type: string,
     fn: (event: Event) => void,

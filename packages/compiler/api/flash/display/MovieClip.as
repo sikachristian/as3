@@ -1,6 +1,7 @@
 package flash.display {
     import flash.events.Event;
     public class MovieClip {
+        public function get graphics():Graphics {throw "native";}
         public var x:Number;
         public var y:Number;
         public var name:String;

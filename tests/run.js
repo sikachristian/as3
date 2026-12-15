@@ -77,7 +77,23 @@ validateScene(nestedScene);
 delete nestedScene.symbols.station.children[1].sync;
 nestedScene.symbols.clock.labels = { hold: 1 };
 nestedScene.symbols.clock.actions = {
-  1: "stop(); hand.x = 36; hand.gotoAndStop(3);",
+  1: `stop(); hand.x = 36; hand.gotoAndStop(3);
+    graphics.clear();
+    graphics.beginFill(0x113355);
+    graphics.drawRect(10,10,20,20);
+    graphics.drawCircle(10,50,5);
+    graphics.drawRoundRect(0,65,30,20,4);
+    graphics.drawEllipse(20,40,9,8);
+    graphics.endFill();
+    graphics.lineStyle(2,0xff00ff);
+    graphics.moveTo(16,40);
+    graphics.lineTo(20,48);
+    graphics.curveTo(30,60,40,70);
+    graphics.cubicCurveTo(42,70,44,76,50,85);
+    graphics.lineStyle();
+    graphics.beginFill(0xff0000,0.5);
+    graphics.drawRect(12,35,5,4);
+    graphics.endFill();`,
   7: "stop(); hand.x = 52; hand.gotoAndStop(4);",
 };
 nestedScene.symbols.needle.actions = { 3: "stop(); tip.x=17;" };

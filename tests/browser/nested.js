@@ -30,7 +30,16 @@ export async function nested(map) {
       const { east, west } = player.root;
       east.gotoAndStop("hold");
       west.gotoAndStop(7);
+      player.resize();
+      const canvas = document.querySelector("canvas");
+      const pixel = Array.from(
+        canvas
+          .getContext("2d")
+          .getImageData(624 * devicePixelRatio, 98 * devicePixelRatio, 1, 1)
+          .data,
+      );
       const result = [
+        pixel,
         east.currentFrame,
         east.hand.x,
         east.hand.tip.alpha,
@@ -41,10 +50,32 @@ export async function nested(map) {
         east.hand.parent === east,
         east.hand.root === player.root,
       ];
+      east.graphics.clear();
+      east.graphics.lineStyle(0);
+      east.graphics.drawCircle(20, 20, 6);
+      player.resize();
+      if (
+        canvas
+          .getContext("2d")
+          .getImageData(624 * devicePixelRatio, 98 * devicePixelRatio, 1, 1)
+          .data[0] === 17
+      )
+        throw Error("clear");
       player.destroy();
       return result;
     });
-    assert.deepEqual(state, [1, 36, 0.75, 3, 7, 52, 4, true, true]);
+    assert.deepEqual(state, [
+      [17, 51, 85, 255],
+      1,
+      36,
+      0.75,
+      3,
+      7,
+      52,
+      4,
+      true,
+      true,
+    ]);
     map.merge(await page.evaluate(() => window.__coverage__));
   } finally {
     await browser.close();

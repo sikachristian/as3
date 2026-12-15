@@ -1,5 +1,98 @@
+function rgba(color, alpha) {
+  return (
+    "rgba(" +
+    [(color >> 16) & 255, (color >> 8) & 255, color & 255, alpha].join(",") +
+    ")"
+  );
+}
+export class Graphics {
+  constructor() {
+    this.clear();
+  }
+  clear() {
+    this.paths = [];
+    this.fill = null;
+    this.stroke = null;
+    this.active = null;
+    this.cx = this.cy = 0;
+  }
+  beginFill(color, alpha = 1) {
+    this.fill = rgba(color, alpha);
+    this.active = null;
+  }
+  endFill() {
+    this.fill = null;
+    this.active = null;
+  }
+  lineStyle(thickness = NaN, color = 0, alpha = 1) {
+    this.stroke = Number.isNaN(thickness)
+      ? null
+      : { color: rgba(color, alpha), width: thickness || 1 };
+    this.active = null;
+  }
+  _path() {
+    if (!this.active) {
+      const path = new Path2D();
+      path.moveTo(this.cx, this.cy);
+      this.active = path;
+      this.paths.push({ path, fill: this.fill, stroke: this.stroke });
+    }
+    return this.active;
+  }
+  moveTo(x, y) {
+    this._path().moveTo(x, y);
+    this.cx = x;
+    this.cy = y;
+  }
+  lineTo(x, y) {
+    this._path().lineTo(x, y);
+    this.cx = x;
+    this.cy = y;
+  }
+  curveTo(cx, cy, x, y) {
+    this._path().quadraticCurveTo(cx, cy, x, y);
+    this.cx = x;
+    this.cy = y;
+  }
+  cubicCurveTo(a, b, c, d, x, y) {
+    this._path().bezierCurveTo(a, b, c, d, x, y);
+    this.cx = x;
+    this.cy = y;
+  }
+  drawRect(x, y, w, h) {
+    this._path().rect(x, y, w, h);
+  }
+  drawRoundRect(x, y, w, h, ew, eh = ew) {
+    this._path().roundRect(x, y, w, h, { x: ew / 2, y: eh / 2 });
+  }
+  drawCircle(x, y, r) {
+    this.drawEllipse(x - r, y - r, r * 2, r * 2);
+  }
+  drawEllipse(x, y, w, h) {
+    const path = this._path();
+    path.moveTo(x + w, y + h / 2);
+    path.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    path.closePath();
+  }
+  _paint(ctx) {
+    for (const { path, fill, stroke } of this.paths) {
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill(path, "evenodd");
+      }
+      if (stroke) {
+        ctx.lineWidth = stroke.width;
+        ctx.strokeStyle = stroke.color;
+        ctx.lineJoin = ctx.lineCap = "round";
+        ctx.stroke(path);
+      }
+    }
+  }
+}
+
 // Function constructors are required by Royale's generated base calls.
 export function MovieClip() {
+  this.graphics = new Graphics();
   this.parent = null;
   this.name = "";
   this.placement = {};
@@ -258,6 +351,7 @@ function linkDocument(link) {
         !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.display.MovieClip",
+          "flash.display.Graphics",
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
@@ -275,7 +369,7 @@ function linkDocument(link) {
   };
   return link({
     goog,
-    flash: { display: { MovieClip }, events: { Event, MouseEvent } },
+    flash: { display: { MovieClip, Graphics }, events: { Event, MouseEvent } },
     org: { apache: { royale: { utils: { Language } } } },
   });
 }
@@ -525,6 +619,7 @@ export async function createPlayer({ container, project, autoplay = false }) {
       style.opacity = ctx.globalAlpha;
     }
     if (shown) for (const shape of clip.def.art ?? []) draw(ctx, shape);
+    if (shown) clip.graphics._paint(ctx);
     for (const child of clip.children) render(child, shown);
     ctx.restore();
   }
