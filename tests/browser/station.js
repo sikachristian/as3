@@ -240,6 +240,24 @@ export async function exercise(coverage) {
           if (rgb[0] !== 128 || rgb[2] !== 128) throw Error("midpoint color");
           changing.root.gotoAndStop(3);
           if (tile.hitTestPoint(4, 4, true)) throw Error("ellipse hit");
+          tile._shape = undefined;
+          Object.assign(tile.def, {
+            kind: "rect",
+            gradient: "linear",
+            fill: "#ff0000",
+            endColor: "#0000ff",
+            angle: 0,
+            outline: 4,
+            art: [["rect", 0, 0, 100, 100, "#ff0000"]],
+          });
+          changing.resize();
+          const pixel = (x) =>
+            morphContainer
+              .querySelector("canvas")
+              .getContext("2d")
+              .getImageData(x, 50, 1, 1).data;
+          if (pixel(10)[0] < 210 || pixel(90)[2] < 210 || pixel(0)[0] > 10)
+            throw Error("gradient and outline");
           changing.destroy();
           const other = await make();
           const multi = structuredClone(project.scene);

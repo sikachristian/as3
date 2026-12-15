@@ -565,11 +565,49 @@ function shapePath(clip) {
   path.closePath();
   return path;
 }
+function gradient(ctx, d, start) {
+  const x = d.w / 2,
+    y = d.h / 2;
+  let fill;
+  if (d.gradient === "radial")
+    fill = ctx.createRadialGradient(x, y, 0, x, y, Math.max(x, y));
+  else {
+    const angle = ((d.angle ?? 0) * Math.PI) / 180;
+    const dx = Math.cos(angle),
+      dy = Math.sin(angle),
+      extent = Math.abs(dx) * x + Math.abs(dy) * y;
+    fill = ctx.createLinearGradient(
+      x - dx * extent,
+      y - dy * extent,
+      x + dx * extent,
+      y + dy * extent,
+    );
+  }
+  fill.addColorStop(0, start);
+  fill.addColorStop(1, d.endColor ?? "#ffffff");
+  return fill;
+}
 function artwork(ctx, clip) {
+  const d = clip.def;
+  const paint = d.gradient
+    ? gradient(ctx, d, clip._shape?.fill ?? d.fill)
+    : undefined;
+  if (d.pattern === "dash") ctx.setLineDash([9, 6]);
+  if (d.pattern === "dot") ctx.setLineDash([0.1, 8]);
+  let path;
   if (clip._shape) {
-    ctx.fillStyle = clip._shape.fill;
-    ctx.fill(shapePath(clip));
-  } else for (const shape of clip.def.art ?? []) draw(ctx, shape);
+    ctx.fillStyle = paint ?? clip._shape.fill;
+    path = shapePath(clip);
+    ctx.fill(path);
+  } else for (const shape of d.art ?? []) draw(ctx, shape, paint);
+  if (d.outline) {
+    ctx.strokeStyle = d.lineColor ?? "#000000";
+    ctx.lineWidth = d.outline;
+    ctx.lineJoin = ctx.lineCap = "round";
+    if (path) ctx.stroke(path);
+    else ctx.stroke();
+  }
+  if (d.pattern) ctx.setLineDash([]);
 }
 function maskPath(mask) {
   const path = new Path2D();
@@ -768,13 +806,13 @@ function linkDocument(link, timers) {
   });
 }
 
-export function draw(ctx, [kind, x, y, a, b, color, radius = 0]) {
-  ctx.fillStyle = color;
+export function draw(ctx, [kind, x, y, a, b, color, radius = 0], paint) {
+  ctx.fillStyle = paint ?? color;
   if (kind === "stroke") {
     ctx.beginPath();
     ctx.lineWidth = b;
     ctx.lineJoin = ctx.lineCap = "round";
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = paint ?? color;
     ctx.moveTo(...a[0]);
     for (let i = 1; i < a.length - 1; i++)
       ctx.quadraticCurveTo(
@@ -793,7 +831,7 @@ export function draw(ctx, [kind, x, y, a, b, color, radius = 0]) {
     ctx.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === "circle") {
-    ctx.fillStyle = b;
+    ctx.fillStyle = paint ?? b;
     ctx.beginPath();
     ctx.arc(x, y, a, 0, Math.PI * 2);
     ctx.fill();

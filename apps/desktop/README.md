@@ -80,3 +80,5 @@ Draw a rectangle or circle and click **Shape key**. Choose the starting outline 
 ## Navigate scenes
 
 Select the document row. Move to the first frame of a section and give it a unique **Scene start** name. Use **Go to scene** to jump there. Clear the name to merge that section into its predecessor. The editor displays continuous frame numbers. AS3 uses scene-relative currentFrame, labels and jump destinations. For example, `gotoAndStop(2, "Credits");` opens frame two of Credits. Scenes share document layers, instance bindings and a single set of unique label names.
+
+Choose Paint style on a shape or drawn line for a two-color gradient. Linear angles are in degrees, starting left to right. Radial gradients start at the center. Set Outline above zero to edit its color and line style. Corner radius rounds rectangles. These settings belong to the shared symbol.

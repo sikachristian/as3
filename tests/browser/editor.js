@@ -254,6 +254,8 @@ export async function editor(origin, map) {
     await page.keyboard.press("v");
     await draw("pencil", 460, 200, 100, 48);
     await prop("Stroke width", 8);
+    await page.getByLabel("Line style").selectOption("dot");
+    await page.getByLabel("Paint style").selectOption("radial");
     await prop("Height", 85);
     await color("Fill", "#aabbcc");
     await draw("line", 450, 350, 100, 0);
@@ -264,6 +266,14 @@ export async function editor(origin, map) {
     await prop("Width", 160);
     await prop("Height", 88);
     await color("Fill", "#ed8833");
+    await prop("Corner radius", 16);
+    await prop("Outline", 3);
+    await color("Outline color", "#aabbcc");
+    const paint = page.getByLabel("Paint style");
+    await paint.selectOption("linear");
+    await prop("Angle", 45);
+    await color("End color", "#ff00ff");
+    await page.getByLabel("Line style").selectOption("dash");
     await draw("select", 72, 72, 32, 32);
     await page.keyboard.press("F8");
     await page.getByText("Edit symbol", { exact: true }).click();
@@ -381,6 +391,7 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
+    await paint.selectOption("linear");
     await page.getByText("Paste pose", { exact: true }).click();
     await page.getByText("Clear key · ⇧F6", { exact: true }).click();
     const layer = (label) =>
@@ -429,6 +440,8 @@ export async function editor(origin, map) {
     await click("undo");
     assert.equal(await effect.inputValue(), "color");
     await page.getByText("Shape key", { exact: true }).click();
+    await prop("Outline", 4);
+    await paint.selectOption("radial");
     await prop("Instance", "aperture");
     await page.click('[title="panel · 1"]');
     await page.getByLabel("Mask layer").selectOption("aperture");

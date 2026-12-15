@@ -626,6 +626,56 @@ function inspect() {
       field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
     }
   }
+  if (d.points || ["rect", "ellipse", "circle"].includes(d.kind)) {
+    options(
+      "Paint style",
+      d.gradient ?? "",
+      { "": "Solid", linear: "Linear gradient", radial: "Radial gradient" },
+      (kind) => (d.gradient = kind),
+    );
+    if (d.gradient) {
+      field(
+        "End color",
+        d.endColor ?? "#ffffff",
+        (c) => (d.endColor = c),
+        "color",
+      );
+      if (d.gradient === "linear")
+        field("Angle", d.angle ?? 0, (a) => (d.angle = a), "number");
+    }
+    if (!d.points) {
+      field(
+        "Outline",
+        d.outline ?? 0,
+        (n) => (d.outline = Math.max(0, n)),
+        "number",
+      );
+      if (d.outline)
+        field(
+          "Outline color",
+          d.lineColor ?? "#000000",
+          (c) => (d.lineColor = c),
+          "color",
+        );
+    }
+    if (d.points || d.outline)
+      options(
+        "Line style",
+        d.pattern ?? "",
+        { "": "Solid", dash: "Dashed", dot: "Dotted" },
+        (v) => (d.pattern = v),
+      );
+    if (d.kind === "rect")
+      field(
+        "Corner radius",
+        d.radius ?? 0,
+        (n) => {
+          d.radius = Math.max(0, n);
+          updateArt(d);
+        },
+        "number",
+      );
+  }
   if (d.fill)
     field(
       "Fill",
