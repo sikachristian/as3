@@ -343,6 +343,19 @@ export async function editor(origin, map) {
     await set(page.locator("#label"), "");
     await set(page.locator("#label"), "begin");
     await draw("rect", 650, 310, 65, 80);
+    await page.getByText("Shape key", { exact: true }).click();
+    await color("Key fill", "#ff0000");
+    await click("tween");
+    await frame(21);
+    await page.getByText("Shape key", { exact: true }).click();
+    await page.getByLabel("Key shape").selectOption("ellipse");
+    await color("Key fill", "#0000ff");
+    await frame(11);
+    await page.getByText("Shape key", { exact: true }).click();
+    assert.equal(await page.getByLabel("Key fill").inputValue(), "#800080");
+    await page.getByLabel("Key shape").selectOption("diamond");
+    await click("undo");
+    await frame(1);
     await page.click(".track:first-child button:first-child");
     await page.keyboard.press("F5");
     await click("play");
@@ -398,6 +411,7 @@ export async function editor(origin, map) {
     await effect.selectOption("");
     await click("undo");
     assert.equal(await effect.inputValue(), "color");
+    await page.getByText("Shape key", { exact: true }).click();
     await prop("Instance", "aperture");
     await page.click('[title="panel · 1"]');
     await page.getByLabel("Mask layer").selectOption("aperture");

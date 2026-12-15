@@ -179,6 +179,59 @@ export async function exercise(coverage) {
           )
             throw Error("bitmap alpha");
           imagePlayer.destroy();
+          const { contour } = await import("./player.js");
+          const morphContainer = document.createElement("div");
+          const changing = await createPlayer({
+            container: morphContainer,
+            project: {
+              scene: {
+                version: 1,
+                root: "main",
+                fps: 24,
+                width: 100,
+                height: 100,
+                symbols: {
+                  main: {
+                    frames: 3,
+                    children: [
+                      {
+                        name: "tile",
+                        symbol: "tile",
+                        keys: {
+                          1: {
+                            visible: true,
+                            tween: true,
+                            shape: { points: contour("rect"), fill: "#ff0000" },
+                          },
+                          3: {
+                            visible: true,
+                            shape: {
+                              points: contour("ellipse"),
+                              fill: "#0000ff",
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                  tile: { frames: 1, w: 100, h: 100, art: [] },
+                },
+              },
+              link: ({ flash }) => flash.display.MovieClip,
+            },
+          });
+          const tile = changing.root.tile;
+          if (!tile.hitTestPoint(4, 4, true)) throw Error("square hit");
+          changing.root.gotoAndStop(2);
+          changing.resize();
+          const rgb = morphContainer
+            .querySelector("canvas")
+            .getContext("2d")
+            .getImageData(50, 50, 1, 1).data;
+          if (rgb[0] !== 128 || rgb[2] !== 128) throw Error("midpoint color");
+          changing.root.gotoAndStop(3);
+          if (tile.hitTestPoint(4, 4, true)) throw Error("ellipse hit");
+          changing.destroy();
           const other = await make();
           const r = other.root;
           for (const [key, binding] of Object.entries(

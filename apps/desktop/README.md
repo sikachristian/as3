@@ -72,3 +72,7 @@ Use **− Frame** or Shift-F5 to delete the current frame across the open timeli
 Set Pivot X and Pivot Y in the instance’s own coordinates. Center pivot uses the placement bounds and Reset pivot returns to the local origin. Scale and rotation use that point. For Figma components, enable **Place kit as MovieClip** before placing an entry marked +. Break apart expands simple static wrappers into their constituent layers. It is unavailable for animated, scripted or transformed groups that cannot be expanded safely.
 
 Use **Effect** on a selected instance for blur, glow, drop shadow or color adjustment. The selected effect follows the instance. Canvas effects cover its vector subtree. Native text and button overlays use their own effects.
+
+## Shape tweens
+
+Draw a rectangle or circle and click **Shape key**. Choose the starting outline and Key fill, then click Tween. Move to a later frame and click Shape key again. Change Key shape and Key fill there. The player interpolates the contour and RGB color with the motion easing curve. An intermediate shape key captures the current outline. Supported contours are rectangles, ellipses and diamonds. Arbitrary paths and shape hints remain open.

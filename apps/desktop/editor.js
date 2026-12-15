@@ -1,4 +1,10 @@
-import { createPlayer, pose, decodeBitmap, placementMatrix } from "./player.js";
+import {
+  contour,
+  createPlayer,
+  pose,
+  decodeBitmap,
+  placementMatrix,
+} from "./player.js";
 const $ = (id) => document.getElementById(id);
 const [station, form, ink] = await (await fetch("/examples")).json();
 const clone = structuredClone;
@@ -566,6 +572,33 @@ function inspect() {
   if (d.field || d.button) {
     field("Type size", d.size ?? 18, (t) => (d.size = t), "number");
     field("Text color", d.ink ?? "#122633", (c) => (d.ink = c), "color");
+  }
+  if (["rect", "ellipse", "circle"].includes(d.kind)) {
+    button(box, "Shape key", () => {
+      checkpoint();
+      p.keys ??= { 1: pose(p, 1) };
+      const kind = d.kind === "circle" ? "ellipse" : d.kind;
+      p.keys[frame] = {
+        ...v,
+        visible: true,
+        shape: v.shape ?? { kind, points: contour(kind), fill: d.fill },
+      };
+      refresh();
+    }).className = "wide";
+    const shape = p.keys?.[frame]?.shape;
+    if (shape) {
+      const choices = {
+        rect: "Rectangle",
+        ellipse: "Ellipse",
+        diamond: "Diamond",
+      };
+      if (shape.kind === "custom") choices.custom = "Interpolated";
+      options("Key shape", shape.kind, choices, (kind) => {
+        shape.kind = kind;
+        shape.points = contour(kind);
+      });
+      field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
+    }
   }
   if (d.fill)
     field(

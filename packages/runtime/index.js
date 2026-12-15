@@ -500,20 +500,50 @@ DisplayObject.prototype.globalToLocal = function (point) {
   return projectPoint(world(this).inverse(), point);
 };
 let probe;
+// A contour samples equal rays around the center so corresponding points stay aligned.
+export function contour(kind) {
+  return Array.from({ length: 96 }, (_, i) => {
+    const angle = (i * Math.PI) / 48;
+    const x = Math.cos(angle),
+      y = Math.sin(angle);
+    const r =
+      kind === "rect"
+        ? Math.max(Math.abs(x), Math.abs(y))
+        : kind === "diamond"
+          ? Math.abs(x) + Math.abs(y)
+          : 1;
+    return [(x / r + 1) / 2, (y / r + 1) / 2];
+  });
+}
+function shapePath(clip) {
+  const path = new Path2D();
+  for (const [x, y] of clip._shape.points)
+    path.lineTo(x * clip.def.w, y * clip.def.h);
+  path.closePath();
+  return path;
+}
+function artwork(ctx, clip) {
+  if (clip._shape) {
+    ctx.fillStyle = clip._shape.fill;
+    ctx.fill(shapePath(clip));
+  } else for (const shape of clip.def.art ?? []) draw(ctx, shape);
+}
 function maskPath(mask) {
   const path = new Path2D();
   if (mask._shown === false) return path;
-  for (const [kind, x, y, a, b, , radius = 0] of mask.def.art ?? []) {
-    if (kind === "rect") path.roundRect(x, y, a, b, radius);
-    if (kind === "circle") {
-      path.moveTo(x + a, y);
-      path.arc(x, y, a, 0, 2 * Math.PI);
+  if (mask._shape) path.addPath(shapePath(mask));
+  else
+    for (const [kind, x, y, a, b, , radius = 0] of mask.def.art ?? []) {
+      if (kind === "rect") path.roundRect(x, y, a, b, radius);
+      if (kind === "circle") {
+        path.moveTo(x + a, y);
+        path.arc(x, y, a, 0, 2 * Math.PI);
+      }
+      if (kind === "ellipse") {
+        path.moveTo(x + a, y + b / 2);
+        path.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
+      }
     }
-    if (kind === "ellipse") {
-      path.moveTo(x + a, y + b / 2);
-      path.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
-    }
-  }
   for (const item of mask.graphics.paths)
     if (item.fill) path.addPath(item.path);
   const result = new Path2D();
@@ -553,7 +583,7 @@ function hit(clip, point, exact) {
   probe.reset();
   probe.translate(0.5 - x, 0.5 - y);
   if (clip.bitmap) probe.drawImage(clip.bitmap, 0, 0, d.w, d.h);
-  for (const shape of d.art ?? []) draw(probe, shape);
+  artwork(probe, clip);
   clip.graphics._paint(probe);
   return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
 }
@@ -752,6 +782,7 @@ export function pose(p, f) {
     if (a) {
       const from = keys[a];
       Object.assign(value, from);
+      if (from.shape) value.shape = { ...from.shape };
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
         const u =
@@ -765,6 +796,27 @@ export function pose(p, f) {
         for (const k of properties) {
           const end = keys[b][k] ?? value[k];
           value[k] += (end - value[k]) * u;
+        }
+        if (from.shape && keys[b].shape && f !== a) {
+          const start = from.shape,
+            end = keys[b].shape;
+          const mix = (x, y) => x + (y - x) * u;
+          const byte = (s, i) => parseInt(s.fill.slice(i, i + 2), 16);
+          value.shape = {
+            kind: "custom",
+            points: start.points.map((point, i) =>
+              point.map((x, j) => mix(x, end.points[i][j])),
+            ),
+            fill:
+              "#" +
+              [1, 3, 5]
+                .map((i) =>
+                  Math.round(mix(byte(start, i), byte(end, i)))
+                    .toString(16)
+                    .padStart(2, "0"),
+                )
+                .join(""),
+          };
         }
         const arc = 4 * u * (1 - u);
         value.x += arc * (from.bendX ?? 0);
@@ -785,6 +837,7 @@ function applyFrame(clip) {
     const p = child.placement;
     const v = pose(p, clip.currentFrame);
     child._shown = v.visible;
+    child._shape = v.shape;
     if (p.sync)
       child.enter(graphicFrame(p, clip.currentFrame, child.totalFrames));
     if (p.keys) for (const k of properties) child[k] = v[k];
@@ -1126,7 +1179,7 @@ export async function createPlayer({
     }
     if (shown && clip.bitmap)
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
-    if (shown) for (const shape of clip.def.art ?? []) draw(ctx, shape);
+    if (shown) artwork(ctx, clip);
     if (shown) clip.graphics._paint(ctx);
     for (const child of clip.children) render(child, shown, ctx);
     ctx.restore();

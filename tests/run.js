@@ -37,6 +37,21 @@ for (const [ease, x] of [
   );
   assert.equal(state.x, x);
 }
+const { contour } = await import("../packages/runtime/index.js");
+const square = { points: contour("rect"), fill: "#010203" },
+  oval = { points: contour("ellipse"), fill: "#090a0b" };
+const morph = {
+  keys: {
+    1: { shape: square, tween: true, visible: true },
+    9: { shape: oval, visible: true },
+  },
+};
+assert.deepEqual(pose(morph, 1).shape, square);
+const middle = pose(morph, 5).shape;
+assert.equal(middle.fill, "#050607");
+assert(Math.abs(middle.points[12][0] - 0.926777) < 0.00001);
+assert.deepEqual(pose(morph, 9).shape, oval);
+assert.equal(contour("diamond")[12][0], 0.75);
 const oldTween = pose(
   {
     scaleX: 2,
