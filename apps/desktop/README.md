@@ -170,7 +170,7 @@ Choose ＋ in Library or press Command-F8 or Ctrl-F8. Name the MovieClip, Graphi
 
 ### Edit frame sequences
 
-Double-click a cell for its span or Shift-click another cell to select a range. Use Frames… to select the entire layer, cut, copy, paste or reverse. Reverse requires keys at both ends. Complete copied tweens retain their interpolation. Reversals and partial tweens use sampled poses to preserve the original timing. Cut blanks the interval. Paste starts at the playhead and replaces that interval, extending regular timelines when necessary. Paste with no layer selected to add a layer. For different symbols, Studio blanks the destination interval and adds the copied artwork on its own timed layer. Paste one layer at a time. Parent actions and sound cues stay in place.
+Double-click a cell for its span or Shift-click another cell to select a range. Use Frames… to select the entire layer, cut, copy, paste or reverse. Reverse requires keys at both ends. Complete copied tweens retain their interpolation. Reverse keeps complete visible transform tweens editable, mirroring timing curves and path bends. Mixed sequences and split tweens use sampled poses. Cut blanks the interval. Paste starts at the playhead and replaces that interval, extending regular timelines when necessary. Paste with no layer selected to add a layer. For different symbols, Studio blanks the destination interval and adds the copied artwork on its own timed layer. Paste one layer at a time. Parent actions and sound cues stay in place.
 
 ### Route AS3 mouse events
 

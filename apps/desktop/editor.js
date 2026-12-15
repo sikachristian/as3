@@ -2189,6 +2189,52 @@ function selectSpan() {
 }
 // Keep complete tween intervals editable. Sample split intervals at each
 // authoring frame so an edit cannot distort the unselected half.
+function reverseEase(ease) {
+  if (Array.isArray(ease)) {
+    const [x1, y1, x2, y2] = ease;
+    return [1 - x2, 1 - y2, 1 - x1, 1 - y1];
+  }
+  if (ease === "in") return "out";
+  if (ease === "out") return "in";
+  return ease;
+}
+// Ease belongs to the outgoing segment. Its mirror starts at the former end.
+function reverseFrames(p, start, end) {
+  const times = Object.keys(p.keys)
+    .map(Number)
+    .filter((f) => f >= start && f <= end);
+  if (
+    p.motionPath ||
+    p.track ||
+    p.show ||
+    times[0] !== start ||
+    times.some(
+      (f, i) => !p.keys[f].visible || (i > 0 && !p.keys[times[i - 1]].tween),
+    )
+  )
+    return captureFrames(p, start, end, true);
+  const result = {};
+  times.forEach((f, i) => {
+    const key = pose(p, f);
+    for (const name of ["ease", "curves", "bendX", "bendY"]) delete key[name];
+    key.tween = i > 0;
+    if (i) {
+      const from = p.keys[times[i - 1]];
+      key.ease = reverseEase(from.ease);
+      key.bendX = from.bendX;
+      key.bendY = from.bendY;
+      if (from.curves)
+        key.curves = Object.fromEntries(
+          Object.entries(from.curves).map(([name, ease]) => [
+            name,
+            reverseEase(ease),
+          ]),
+        );
+    }
+    result[end - f] = key;
+  });
+  return result;
+}
 function captureFrames(p, start, end, reverse = false) {
   const keys = {};
   const times = Object.keys(p.keys ?? {}).map(Number);
@@ -2265,7 +2311,7 @@ function frameOperation(op) {
     if (!(a === 1 || p.keys?.[a]) || !p.keys?.[b])
       return note("Reverse requires keys at both ends.");
     checkpoint();
-    replaceFrames(p, a, b, captureFrames(p, a, b, true));
+    replaceFrames(p, a, b, reverseFrames(p, a, b));
   } else {
     frameClipboard = {
       layer: clone(p),

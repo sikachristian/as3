@@ -112,6 +112,9 @@ export async function editor(origin, map) {
       await import("./transfer.js")
     ).checkTransfer(page, upload, click, download);
     await (await import("./frame-menu.js")).checkFrameMenu(page, upload, click);
+    await (
+      await import("./reverse.js")
+    ).checkReverse(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
