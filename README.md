@@ -115,6 +115,7 @@ The player supports nested timelines, named children, library class instances, t
 | QuickTime MOV | Lossless PNG frames with alpha and optional stereo PCM. Right-click Export MP4 for range and duration controls. |
 | WAV | Export the timeline or a frame range as 16-bit stereo PCM at 44.1 kHz. |
 | WebM | VP8 timeline capture with stage background and optional stereo Opus audio. Requires browser encoding support. |
+| Animated GIF | Export a looping or single-play frame range with optional transparent background, up to 50 fps. No sound. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
 

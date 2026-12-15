@@ -1,4 +1,4 @@
-import { publishedCues } from "../runtime/index.js";
+import { frameLabels, publishedCues } from "../runtime/index.js";
 import { validateScene } from "../scene/validate.js";
 import * as fs from "node:fs";
 import { resolve } from "node:path";
@@ -27,10 +27,12 @@ for (const id of needed) {
   for (const cue of Object.values(def.cues ?? {}).flat()) audible.add(cue.id);
   if (def.bitmapFill) needed.add(def.bitmapFill.source);
   if (!def.children) continue;
+  def.labels = frameLabels(def);
   def.children = def.children.filter(
     (layer) => !layer.guide && (!layer.hidden || scene.includeHidden !== false),
   );
   for (const layer of def.children) {
+    delete layer.frameMarkers;
     needed.add(layer.symbol);
     const source = layer.ik?.skin?.source;
     if (scene.symbols[source]) needed.add(source);

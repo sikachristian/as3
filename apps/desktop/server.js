@@ -110,8 +110,10 @@ export function studio(config) {
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
           const alpha = req.headers["x-video-format"] === "MOV";
-          const movie = await encodeMP4(Buffer.concat(chunks), alpha);
-          res.writeHead(200, { "Content-Type": alpha ? "video/quicktime" : "video/mp4" }).end(movie);
+          const gif = req.headers["x-video-format"] === "GIF";
+          const movie = await encodeMP4(Buffer.concat(chunks), alpha,
+            gif ? {loop: req.headers["x-gif-loop"] === "true"} : null);
+          res.writeHead(200, { "Content-Type": gif ? "image/gif" : alpha ? "video/quicktime" : "video/mp4" }).end(movie);
           return;
         }
         assert(["/compile", "/assistant", "/format", "/archive"].includes(req.url));

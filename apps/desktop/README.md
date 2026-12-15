@@ -558,3 +558,19 @@ Choose **Find and replace…** in the Library or press Command/Ctrl+F. Search li
 ## History
 
 Choose **History** by the zoom controls. Click a named step or drag the slider to return to an earlier state. Dimmed steps can be restored until you make a new edit. The default history depth is 100 and can be set from 2 to 300 for the session. Clearing history requires confirmation. History resets when switching documents and is excluded from downloaded projects.
+
+## Export animated GIF
+
+Right-click **Export MP4**, select **Animated GIF**, and select a start frame and frame count. Choose whether to loop forever and whether to omit the background. GIF has no audio. The local FFmpeg encoder generates a separate palette for each frame and supports binary transparency. GIF timing rounds to hundredths of a second. Use 50 fps or slower. Prefer QuickTime for partial opacity.
+
+## Reshape with Select
+
+Drag the edge of an unselected, plain rectangle, ellipse, PolyStar or closed Pen path to bend it. Drag a corner to move it. Exactly shared edges and vertices move together in compatible Merge Drawing shapes. Press Escape to cancel. Hold Shift to bypass reshaping. Dragging an already selected drawing still moves it. Rounded rectangles, partial ovals, complex fills, open paths and rigged artwork retain their own controls.
+
+## Move and duplicate scenes
+
+Use the document inspector on the main timeline. **Duplicate scene** creates independent frame data for the active scene. **Move scene earlier** and **Move scene later** reorder the timeline. Copies of named frames get unique suffixes. Scripts retain their original text, including any jump destinations. Some sparse, curved or guided motion is sampled into keys. The commands move sound cues without creating new cues for streams that began in an earlier scene.
+
+## Annotate frames
+
+Select a frame on a layer, choose Label, Comment or Anchor, and enter text. Press Tab to apply. Comments stay in the project. Anchors become named frame destinations in the movie. Drag to move a marker or hold Alt/Option while dragging to copy. A copied anchor gets a unique suffix. Frame ranges carry markers through retiming, cut, paste and reverse. Browser-history navigation and XFL preservation of layer markers are unavailable.

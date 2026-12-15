@@ -133,6 +133,7 @@ export async function mixTimeline(
   skip = 0,
   count = scene.symbols[scene.root].frames,
   exporting = false,
+  rate = 44100,
 ) {
   const length = Math.round((count * rate) / scene.fps);
   if (length * 4 > pcmLimit)
@@ -174,8 +175,9 @@ export async function movieAudio(
   scene,
   first = 1,
   count = scene.symbols[scene.root].frames,
+  rate = 44100,
 ) {
-  const mix = await mixTimeline(scene, first - 1, count, true);
+  const mix = await mixTimeline(scene, first - 1, count, true, rate);
   if (!mix) return new Uint8Array();
   const length = Math.round((count * rate) / scene.fps);
   const pcm = new Uint8Array(length * 4);

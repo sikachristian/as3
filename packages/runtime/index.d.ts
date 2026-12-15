@@ -257,6 +257,7 @@ export interface Scene {
   numFrames: number;
   labels: { name: string; frame: number }[];
 }
+export function frameLabels(def: object): Record<string, number>;
 export function sceneList(def: object): Scene[];
 export interface Clip extends Sprite {
   readonly scenes: Scene[];
@@ -492,6 +493,7 @@ export interface Keyframe extends Partial<Transform>, JointPose, PlaneTransform 
   };
 }
 export interface Placement extends Partial<Transform>, JointPose, PlaneTransform {
+  frameMarkers?: Record<number, {type: "comment" | "anchor"; text: string}>;
   colorEffect?: InstanceColor;
   scale9?: [number, number, number, number];
   erasures?: Array<{
@@ -532,6 +534,7 @@ export interface Placement extends Partial<Transform>, JointPose, PlaneTransform
   track?: [Channel, number, number, number, number, "quad" | "linear"];
   start?: number;
   sync?: "single" | "loop" | "once";
+  syncOffsets?: Record<number, number>;
   ik?: {
     a: number;
     b: number;
@@ -558,6 +561,7 @@ export interface Placement extends Partial<Transform>, JointPose, PlaneTransform
   };
 }
 export function pose(p: Placement, frame: number): Transform & Keyframe;
+export function graphicElapsed(p: Placement, frame: number): number;
 export function graphicFrame(
   p: Placement,
   frame: number,

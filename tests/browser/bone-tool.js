@@ -90,6 +90,8 @@ export async function checkBoneTool(page, upload, click, download) {
       );
     await move(from);
     if (mode === "branch") await page.keyboard.down("Shift");
+    const hit = await page.evaluate(([x,y]) => document.elementFromPoint(x,y)?.outerHTML.slice(0,120),
+      [rect.x+from[0]*rect.width/400,rect.y+from[1]*rect.height/320]);
     await page.mouse.down();
     await move(to);
     if (mode === "extend") {
@@ -99,7 +101,7 @@ export async function checkBoneTool(page, upload, click, download) {
         line: document.querySelector("#joints line")?.outerHTML,
         capture: document.getElementById("surface").hasPointerCapture(1),
       }));
-      assert.ok(state.line, JSON.stringify({from, to, state}));
+      assert.ok(state.line, JSON.stringify({from, to, state, hit, rect}));
     }
     if (mode === "cancel" || mode === "escape") {
       assert.equal(await page.locator("#joints line").count(), 1);
@@ -165,19 +167,28 @@ export async function checkBoneTool(page, upload, click, download) {
   assert.equal(await field("arm wrist").count(), 0);
   await click("redo");
   await gesture(arm, side);
-  const branch = children(await save()).find((p) => p.ik?.lower === "side");
+  // Construct the branch as one uninterrupted drag sequence. Verify the
+  // complete parent/child graph against the downloaded project afterward.
+  const lastJoint = async part => (await page.locator(
+    '#joints circle[aria-label$=" ' + part + '"]',
+  ).last().getAttribute("aria-label")).split(" ")[0];
+  const branchId = await lastJoint("bend");
+  near(await coord(branchId + " bend"), side);
+  await gesture(await coord(branchId + " bend"), end, "extend");
+  assert.equal(await field(branchId + " wrist").count(), 1, await page.innerText("#note"));
+  near(await coord(branchId + " wrist"), end);
+  await gesture(end, other);
+  const subId = await lastJoint("tip");
+  await gesture(await coord(subId + " tip"), last);
+  const saved = await save();
+  const branch = children(saved).find((p) => p.ik?.lower === "side");
+  const sub = children(saved).find((p) => p.ik?.lower === "other");
+  assert.equal(branch.name, branchId);
   assert.equal(branch.ik.parent, "arm");
   assert.equal(branch.ik.joint, "shoulder");
-  near(await coord(branch.name + " bend"), side);
-  await gesture(await coord(branch.name + " bend"), end, "extend");
-  assert.equal(await field(branch.name + " wrist").count(), 1, await page.innerText("#note"));
-  near(await coord(branch.name + " wrist"), end);
-  await gesture(end, other);
-  const sub = children(await save()).find((p) => p.ik?.lower === "other");
+  assert.equal(sub.name, subId);
   assert.equal(sub.ik.parent, branch.name);
   assert.equal(sub.ik.joint, "wrist");
-  await gesture(await coord(sub.name + " tip"), last);
-  const saved = await save();
   validateScene(saved.scene);
   assert.equal(
     children(saved).find((p) => p.ik?.lower === "last").ik.joint,

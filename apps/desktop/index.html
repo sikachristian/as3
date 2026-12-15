@@ -429,7 +429,11 @@
             <option value="paste">Paste frames</option>
             <option value="transform">Transform frames…</option>
             <option value="reverse">Reverse frames</option></select
-          ><label>Label <input id="label" size="11" /></label>
+          ><select id="frameMark" aria-label="Frame annotation" title="Timeline label or layer annotation">
+            <option value="label">Label</option>
+            <option value="comment">Comment</option>
+            <option value="anchor">Anchor</option>
+          </select><input id="label" aria-label="Label" size="11" />
           <select
             id="cue"
             aria-label="Sound cue"
@@ -822,12 +826,18 @@
           <select id="movieFormat">
             <option value="mp4">MP4 · H.264</option>
             <option value="mov">QuickTime · PNG with alpha</option>
+            <option value="gif">Animated GIF</option>
             <option value="webm">WebM · VP8 and Opus</option>
             <option value="wav">WAV · Stereo PCM</option>
           </select>
         </label>
         <label>Export from frame <input id="movieFirst" type="number" min="1" required /></label>
         <label>Frame count <input id="movieCount" type="number" min="1" max="2000" required /></label>
+        <div id="gifOptions" hidden>
+          <label><input id="gifLoop" type="checkbox" checked /> Loop forever</label>
+          <label><input id="gifAlpha" type="checkbox" /> Transparent background</label>
+          <small>GIF uses 256 colors per frame, binary transparency and 0.01 s timing. Use 50 fps or less.</small>
+        </div>
         <label><input id="movieSound" type="checkbox" checked /> Include timeline sound</label>
         <small id="movieSummary"></small>
         <small>Longer exports repeat the timeline. QuickTime removes the stage background. Scripts and interactive controls are omitted.</small>

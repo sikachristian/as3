@@ -10,6 +10,7 @@ import {
   gradientAxis,
   easeAt,
   graphicFrame,
+  graphicElapsed,
   extendingWidth,
   solveBones,
   limitSlide,
@@ -18,6 +19,7 @@ import {
   cueTracks,
   publishedCues,
   sceneList,
+  frameLabels,
   createPlayer,
   pose,
   decodeBitmap,
@@ -181,6 +183,7 @@ $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
 const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush", eraser: "Eraser", inkBottle: "Ink Bottle", bucket: "Paint Bucket" };
 function choose(t) {
+  if (drag?.pull) drag = null;
   cancelBone();
   selectionGesture=null;
   selectionOverlay.firstElementChild.removeAttribute("d");
@@ -561,6 +564,7 @@ function canvasScene(exporting = false, preview = false) {
     : clone(source);
   for (const data of Object.values(copy.symbols)) {
     delete data.scripts;
+    if (exporting) data.labels = frameLabels(data);
     delete data.rulerGuides;
     if (exporting && data.cues) data.cues = publishedCues(data);
     if (data.videoSource && !data.video.length)
@@ -578,7 +582,7 @@ async function encodeOpus(pcm, duration) {
   if (!pcm.length) return null;
   const config = {
     codec: "opus",
-    sampleRate: 44100,
+    sampleRate: 48000,
     numberOfChannels: 2,
     bitrate: 128000,
     opus: { frameDuration: 20000 },
@@ -611,7 +615,7 @@ async function encodeOpus(pcm, duration) {
     const rate = config.sampleRate;
     // Submit whole seconds without flushing between them. A flush inserts
     // silence to complete an Opus packet and must only happen at the end.
-    // Pad the resampler and codec lookahead. Some browsers otherwise
+    // Pad the codec lookahead. Some browsers otherwise
     // drop the tail when a cut ends between 20 ms packet boundaries.
     const length = pcm.length + 4 * rate * 0.04;
     for (let i = 0; i < length; i += 4 * rate) {
@@ -756,8 +760,10 @@ function quickMovie() {
 function movieSummary() {
   const count = $("movieCount").valueAsNumber;
   const audio = $("movieFormat").value === "wav";
-  $("movieSound").parentElement.hidden = audio;
-  $("movieRender").textContent = audio ? "Export WAV" : "Export video";
+  const gif = $("movieFormat").value === "gif";
+  $("gifOptions").hidden = !gif;
+  $("movieSound").parentElement.hidden = audio || gif;
+  $("movieRender").textContent = audio ? "Export WAV" : gif ? "Export GIF" : "Export video";
   const format = audio
     ? "Stereo · 44.1 kHz · 16-bit PCM"
     : scene.width + " × " + scene.height;
@@ -788,6 +794,8 @@ $("movieForm").onsubmit = (event) => {
   const first = $("movieFirst").valueAsNumber;
   const count = $("movieCount").valueAsNumber;
   const format = $("movieFormat").value;
+  if (format === "gif")
+    return exportMovie(first, count, false, $("gifAlpha").checked, { loop: $("gifLoop").checked });
   if (format === "wav") return exportWav(first, count);
   if (format === "webm") return renderMovie(first, count, $("movieSound").checked);
   exportMovie(first, count, $("movieSound").checked, format === "mov");
@@ -803,12 +811,12 @@ async function exportWav(first, count) {
     note("WAV export failed. " + error.message);
   }
 }
-async function exportMovie(first, count, sound, alpha) {
+async function exportMovie(first, count, sound, alpha, gif) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
   const { width, height, fps } = copy;
   const main = copy.symbols[copy.root];
-  const format = alpha ? "MOV" : "MP4";
+  const format = gif ? "GIF" : alpha ? "MOV" : "MP4";
   if (alpha && main.art?.[0]?.[0] === "rect") main.art.shift();
   const name = doc.name;
   const container = document.createElement("div");
@@ -820,7 +828,7 @@ async function exportMovie(first, count, sound, alpha) {
       count > 2000 ||
       count * width * height > 2e9 ||
       count / fps > 600 ||
-      fps > 120
+      fps > (gif ? 50 : 120)
     )
       throw Error(
         "Reduce the " + format + " length, dimensions or frame rate.",
@@ -867,7 +875,7 @@ async function exportMovie(first, count, sound, alpha) {
     note("Encoding " + format + " with local FFmpeg…");
     const response = await fetch("/export-mp4", {
       method: "POST",
-      headers: { "X-Video-Format": format },
+      headers: { "X-Video-Format": format, "X-GIF-Loop": String(!!gif?.loop) },
       body: new Blob(parts, { type: "application/octet-stream" }),
     });
     if (!response.ok) throw Error(await response.text());
@@ -907,7 +915,7 @@ async function renderMovie(first, count, sound) {
         "Use Publish for native text and buttons. WebM needs canvas layers.",
       );
     const audio = sound
-      ? await encodeOpus(await movieAudio(soundScene, first, count), count / fps)
+      ? await encodeOpus(await movieAudio(soundScene, first, count, 48000), count / fps)
       : null;
     for (let n = 1; n < first; n++) player.step();
     encoder = new VideoEncoder({
@@ -1582,6 +1590,7 @@ function shiftArmaturePose(p, from, to, copy) {
     return note("Choose a frame with no root or IK target key.");
   checkpoint("Retime pose");
   for (const layer of [p, target]) {
+    retimeMarkers(layer, [from], to - from, copy);
     layer.keys[to] = clone(layer.keys[from]);
     if (!copy) delete layer.keys[from];
   }
@@ -2074,7 +2083,10 @@ function commitPen() {
       openPath: true,
     };
   }
-  const d = symbol(pen.owner);
+  storePen(symbol(pen.owner), nodes, closed);
+  refresh();
+}
+function storePen(d, nodes, closed) {
   d.anchors = clone(nodes);
   d.penClosed = closed;
   if (!closed) d.openPath = true;
@@ -2090,7 +2102,6 @@ function commitPen() {
   d.w = Math.max(1, box.width);
   d.h = Math.max(1, box.height);
   d.art = [["vector", 0, 0, d.w, d.h, d.fill, source]];
-  refresh();
 }
 function closePen() {
   pen.closed = true;
@@ -5673,6 +5684,11 @@ function primitiveControls(box, d) {
   });
   button(box, "Convert to path", () => {
     checkpoint("Convert to path");
+    const nodes = pullNodes(d);
+    if (nodes) {
+      d.anchors = nodes;
+      d.penClosed = true;
+    }
     if (rect) d.corners ??= Array(4).fill(d.radius ?? 0);
     else d.oval ??= { start: 0, end: 360, inner: 0 };
     updateArt(d);
@@ -7425,6 +7441,144 @@ function bitmapTools(box, p, d) {
     refresh();
   });
 }
+// Scenes occupy consecutive spans of the document timeline. Symbols are
+// shared Library definitions. Move their exposures, never the definitions.
+function sceneOrderControls(box, list, current) {
+  const i = list.indexOf(current);
+  for (const [name, step, disabled] of [
+    ["Duplicate scene", 0, false],
+    ["Move scene earlier", -1, i === 0],
+    ["Move scene later", 1, i === list.length - 1],
+  ]) {
+    const action = button(box, name, () => orderScenes(list, i, step, name));
+    action.disabled = disabled;
+    action.className = "wide";
+  }
+}
+function orderScenes(list, index, step, command) {
+  const active = list[index];
+  const order = [...list];
+  if (step) {
+    order.splice(index, 1);
+    order.splice(index + step, 0, active);
+  } else {
+    if (root.frames + active.numFrames > 2000)
+      return note("Duplicating this scene would exceed 2,000 frames.");
+    const base = active.name + " copy";
+    let name = base,
+      n = 2;
+    while (list.some((s) => s.name === name)) name = base + " " + n++;
+    order.splice(index + 1, 0, { ...active, name, duplicate: true });
+  }
+  const names = new Set(Object.keys(root.labels));
+  for (const p of items)
+    for (const marker of Object.values(p.frameMarkers ?? {}))
+      if (marker.type === "anchor") names.add(marker.text);
+  function copyName(name) {
+    let id = 1;
+    while (names.has(name + "_copy" + id)) id++;
+    const copy = name + "_copy" + id;
+    names.add(copy);
+    return copy;
+  }
+  const starts = {},
+    originals = [],
+    copies = [];
+  let length = 0;
+  const parts = order.map((s) => {
+    const first = length + 1;
+    starts[first] = s.name;
+    for (let n = 0; n < s.numFrames; n++)
+      (s.duplicate ? copies : originals)[s.start + n] = ++length;
+    return { ...s, first };
+  });
+  function events(source, markers = false) {
+    const result = {};
+    for (const at of Object.keys(originals)) {
+      if (!Object.hasOwn(source, at)) continue;
+      const value = source[at];
+      result[originals[at]] = value;
+      if (copies[at]) {
+        const copy = clone(value);
+        if (markers && copy.type === "anchor") copy.text = copyName(copy.text);
+        result[copies[at]] = copy;
+      }
+    }
+    return result;
+  }
+  const labels = [];
+  for (const [name, at] of Object.entries(root.labels)) {
+    labels.push([name, originals[at]]);
+    if (copies[at]) labels.push([copyName(name), copies[at]]);
+  }
+  // Keep complete tweens editable. Spans cut by a scene boundary use the
+  // same sampling as the frame clipboard. Guide and sparse channels can
+  // depend on keys outside the selected scene, so sample those in full.
+  function exposures(p) {
+    const keys = {};
+    const sample =
+      p.motionPath ||
+      p.orientPath ||
+      p.rovingSpans ||
+      Object.values(p.keys ?? {}).some((key) => key.channels);
+    for (const { start, first, numFrames } of parts) {
+      if (sample) {
+        for (let n = 0; n < numFrames; n++) {
+          const key = clone(pose(p, start + n));
+          delete key.channels;
+          delete key.rove;
+          delete key.split;
+          key.tween = false;
+          keys[first + n] = key;
+        }
+      } else {
+        const span = captureFrames(p, start, start + numFrames - 1);
+        for (const [i, value] of Object.entries(span))
+          keys[first + Number(i)] = value;
+      }
+    }
+    p.keys = keys;
+    for (const key of [
+      "track",
+      "show",
+      "motionGuide",
+      "motionPath",
+      "rovingSpans",
+      "orientPath",
+      "reversePath",
+      "rovingPath",
+    ])
+      delete p[key];
+  }
+  stop();
+  checkpoint(command);
+  for (const p of items) {
+    if (p.frameMarkers) p.frameMarkers = events(p.frameMarkers, true);
+    if (p.sync && p.sync !== "single") {
+      const offsets = events(p.syncOffsets ?? {});
+      for (const { start, first } of parts)
+        offsets[first] = graphicElapsed(p, start);
+      p.syncOffsets = offsets;
+    }
+    if (p.keys || p.track || p.show) exposures(p);
+  }
+  actions = doc.actions = events(actions);
+  if (root.scripts) root.scripts = events(root.scripts);
+  if (root.cues) root.cues = events(root.cues);
+  root.labels = Object.fromEntries(labels);
+  root.sceneStarts = starts;
+  root.frames = length;
+  frame = copies[frame] ?? originals[frame];
+  setPlaybackRange(null);
+  refresh();
+  $("centerFrame").click();
+  note(
+    command +
+      " · " +
+      parts.findLast((s) => s.first <= frame).name +
+      ". Script text is unchanged.",
+  );
+}
 function showInspector() {
   inspect();
   organizeInspector(
@@ -7817,6 +7971,7 @@ function inspect() {
           else delete root.sceneStarts[frame];
         },
       );
+      sceneOrderControls(box, list, currentScene);
       numeric(scene, "width", "Width");
       numeric(scene, "height", "Height");
       button(box, "SVG · Current frame", exportSvg).id = "svgExport";
@@ -7860,6 +8015,7 @@ function inspect() {
         root.frames,
         (v) => {
           root.frames = Math.max(frame, Math.min(2000, Math.round(v)));
+          for (const p of items) writeMarkers(p, root.frames + 1, Infinity);
           for (const start in root.sceneStarts)
             if (+start > root.frames) delete root.sceneStarts[start];
         },
@@ -8803,6 +8959,7 @@ function inspect() {
   button(box, "Duplicate", () => {
     checkpoint("Duplicate instance");
     const copy = clone(p);
+    duplicateMarkers(copy);
     delete copy.ik;
     copy.name = "item" + crypto.randomUUID().slice(0, 6);
     items.splice(++selected, 0, copy);
@@ -8969,7 +9126,9 @@ function replaceFrames(p, start, end, keys) {
   delete p.show;
   p.keys = result;
 }
-function pasteLayer(p, layer, end, keys) {
+function pasteLayer(p, layer, end, keys, start) {
+  const marks = markerRange(layer, start, start + end - frame);
+  if (p) writeMarkers(p, frame, end);
   if (p && p.symbol === layer.symbol) replaceFrames(p, frame, end, clone(keys));
   else {
     if (p) replaceFrames(p, frame, end, { 0: { visible: false } });
@@ -8979,10 +9138,13 @@ function pasteLayer(p, layer, end, keys) {
     delete copy.show;
     delete copy.track;
     copy.name = "item" + crypto.randomUUID().slice(0, 8);
+    delete copy.frameMarkers;
     copy.keys = { 1: { visible: false } };
     replaceFrames(copy, frame, end, clone(keys));
     items.splice(++selected, 0, copy);
+    p = copy;
   }
+  writeMarkers(p, frame, end, marks);
 }
 function transformFrames() {
   const layers = selectedRows.length
@@ -9042,7 +9204,7 @@ function frameOperation(op) {
     checkpoint("Paste frames");
     root.frames = Math.max(root.frames, end);
     for (const { layer, keys } of tracks)
-      pasteLayer(tracks.length === 1 ? p : null, layer, end, keys);
+      pasteLayer(tracks.length === 1 ? p : null, layer, end, keys, frameClipboard.start);
     return refresh();
   }
   if (op === "timeline")
@@ -9077,6 +9239,7 @@ function frameOperation(op) {
       return note("Select the full keyed span of each motion guide.");
     checkpoint("Reverse frames");
     for (const layer of layers) {
+      writeMarkers(layer, a, b, markerRange(layer, a, b).map(([n,m]) => [b-a-n,m]));
       if (layer.motionPath) {
         // The first key controls guide timing across the entire span.
         // Sample independent segment curves before mirroring that timing.
@@ -9099,6 +9262,7 @@ function frameOperation(op) {
     }
   } else {
     frameClipboard = {
+      start: a,
       tracks: layers.map((layer) => ({
         layer: clone(layer),
         keys: captureFrames(layer, a, b),
@@ -9108,8 +9272,10 @@ function frameOperation(op) {
     note("Copied " + (b - a + 1) + " frames.");
     if (op === "copy") return;
     checkpoint("Cut frames");
-    for (const layer of layers)
+    for (const layer of layers) {
+      writeMarkers(layer, a, b);
       replaceFrames(layer, a, b, { 0: { visible: false } });
+    }
   }
   refresh();
 }
@@ -9233,7 +9399,8 @@ function keyControls(row, p, i) {
         else selectFrames([f]);
       }
     };
-    if (!p.keys?.[f] && (f !== 1 || p.keys)) continue;
+    const markOnly = !p.keys?.[f] && (f !== 1 || p.keys);
+    if (markOnly && !p.frameMarkers?.[f]) continue;
     cell.classList.add("keyHandle");
     cell.onpointerdown = (event) => {
       stop();
@@ -9246,6 +9413,7 @@ function keyControls(row, p, i) {
       const picked = selectedRows.includes(i) && keySelection.includes(f);
       const span = picked ? keySelection : [f];
       const sources = picked ? selectedRows : [i];
+      const marked = span.filter((n) => p.frameMarkers?.[n]);
       let dest = f,
         target = i;
       const clear = () =>
@@ -9259,7 +9427,8 @@ function keyControls(row, p, i) {
           ?.closest(".track");
         target = timelineTracks().indexOf(hit) - 1;
         if (target < 0) target = i;
-        const moving = target === i && sources.length === 1 ? chosen : span;
+        const moving =
+          target === i && sources.length === 1 ? [...chosen, ...marked] : span;
         const width = framePitch(cell);
         const delta = Math.round((move.clientX - event.clientX) / width);
         dest =
@@ -9284,6 +9453,18 @@ function keyControls(row, p, i) {
         dragged = true;
         const copy = up.altKey || event.altKey;
         const offset = dest - f;
+        if (markOnly) {
+          const layer = items[target];
+          if (layer.locked || layer.frameMarkers?.[dest])
+            return note("Choose an unmarked frame on an unlocked layer.");
+          checkpoint("Move frame annotation");
+          const mark = markerRange(p, f, f);
+          if (!copy) writeMarkers(p, f, f);
+          writeMarkers(layer, dest, dest, mark);
+          selected = target;
+          frame = dest;
+          return refresh();
+        }
         if (p.ik && target === i && (event.metaKey || event.ctrlKey))
           return shiftArmaturePose(p, f, dest, copy);
         if (target !== i || sources.length > 1) {
@@ -9306,8 +9487,10 @@ function keyControls(row, p, i) {
           }));
           checkpoint("Transfer frames");
           if (!copy)
-            for (const index of sources)
+            for (const index of sources) {
+              writeMarkers(items[index], a, b);
               replaceFrames(items[index], a, b, { 0: { visible: false } });
+            }
           frame = a + offset;
           // Start at the bottom so extra symbol layers preserve stacking order.
           for (let j = data.length - 1; j >= 0; j--) {
@@ -9317,6 +9500,7 @@ function keyControls(row, p, i) {
               data[j].layer,
               b + offset,
               data[j].keys,
+              a,
             );
           }
           return refresh();
@@ -9330,7 +9514,13 @@ function keyControls(row, p, i) {
           );
           return;
         }
+        if (
+          marked.some(
+            (n) => p.frameMarkers[n + offset] && (copy || !marked.includes(n + offset)),
+          )
+        ) return note("Choose an unmarked destination.");
         checkpoint("Retime keyframes");
+        retimeMarkers(p, marked, offset, copy);
         for (const n of chosen) next[n + offset] = clone(source[n]);
         if (!next[1]) next[1] = { visible: false };
         p.keys = next;
@@ -9627,6 +9817,7 @@ function layerCommand(op) {
     if (!paste && copy.children) copy.value.name += " copy";
   }
   for (const layer of layers) {
+    duplicateMarkers(layer);
     if (names.has(layer.mask)) layer.mask = names.get(layer.mask);
     if (names.has(layer.motionGuide))
       layer.motionGuide = names.get(layer.motionGuide);
@@ -9884,6 +10075,7 @@ function folderRows(rows) {
 // headers in the DOM for ordering and render cells near the viewport only.
 let visibleTracks;
 function timeline() {
+  const frameFlags = new Map(Object.entries(root.labels).map(([text,n]) => [n,{type:"label",text}]));
   if (playbackRange && playbackRange[1] > root.frames)
     setPlaybackRange([Math.min(playbackRange[0], root.frames), root.frames]);
   visibleTracks?.disconnect();
@@ -9992,6 +10184,8 @@ function timeline() {
           if (!v.visible) cell.classList.add("blank");
           if (v.tween || p.track) cell.classList.add("motion");
         }
+        const marker = p ? p.frameMarkers?.[f] : frameFlags.get(f);
+        if (marker) markCell(cell, marker);
       }
       if (p && !p.locked) keyControls(row, p, i);
     }
@@ -10560,6 +10754,7 @@ function updateGuides() {
   }
 }
 function refresh() {
+  if (drag?.pull) choose("select");
   cancelBone();
   if (
     pen?.owner &&
@@ -10600,8 +10795,7 @@ function refresh() {
   $("duration").textContent = "/ " + root.frames + "  ·  " + scene.fps + " fps";
   $("frame").max = root.frames;
   $("frame").value = frame;
-  $("label").value =
-    Object.keys(root.labels).find((n) => root.labels[n] === frame) ?? "";
+  readMarker();
   $("library").replaceChildren();
   for (const id of Object.keys(scene.symbols))
     if (!scene.symbols[id].inlineArt && !recursive(id)) {
@@ -10677,13 +10871,101 @@ $("frame").onchange = (e) => {
   frame = Math.max(1, Math.min(root.frames, Math.round(+e.target.value)));
   refreshPlayhead();
 };
+// Labels belong to the timeline. Comments and named anchors stay with their
+// layer, even on a held frame with no transform key.
+function readMarker(type) {
+  const p = current(),
+    mark = p?.frameMarkers?.[frame];
+  const select = $("frameMark"),
+    input = $("label");
+  select.value = type ?? mark?.type ?? "label";
+  for (const option of [...select.options].slice(1))
+    option.disabled = !p || p.locked;
+  input.disabled = select.value !== "label" && !!p.locked;
+  input.setAttribute("aria-label", select.selectedOptions[0].text);
+  input.value =
+    select.value === "label"
+      ? (Object.keys(root.labels).find((n) => root.labels[n] === frame) ?? "")
+      : mark?.type === select.value
+        ? mark.text
+        : "";
+}
+$("frameMark").onchange = (e) => {
+  readMarker(e.target.value);
+  $("label").focus();
+};
 $("label").onchange = (e) => {
-  checkpoint("Set frame label");
-  for (const name in root.labels)
-    if (root.labels[name] === frame) delete root.labels[name];
-  if (e.target.value) root.labels[e.target.value] = frame;
+  const p = current(),
+    type = $("frameMark").value,
+    text = e.target.value.trim();
+  if (
+    type !== "comment" &&
+    text &&
+    ((type === "anchor" && Object.hasOwn(root.labels, text)) ||
+      items.some((layer) =>
+        Object.entries(layer.frameMarkers ?? {}).some(
+          ([n, mark]) =>
+            mark.type === "anchor" &&
+            mark.text === text &&
+            !(type === "anchor" && layer === p && +n === frame),
+        ),
+      ))
+  ) {
+    readMarker(type);
+    return note("Choose a name not used by another label or anchor.");
+  }
+  checkpoint("Set frame " + type);
+  if (type === "label") {
+    for (const name in root.labels)
+      if (root.labels[name] === frame) delete root.labels[name];
+    if (text) root.labels = { ...root.labels, [text]: frame };
+  } else writeMarkers(p, frame, frame, text ? [[0, { type, text }]] : []);
   refresh();
 };
+function markCell(cell, marker) {
+  const badge = document.createElement("span");
+  badge.className = "frameMark";
+  badge.dataset.type = marker.type;
+  badge.title = marker.text;
+  cell.setAttribute(
+    "aria-label",
+    cell.title + " · " + marker.type + " · " + marker.text,
+  );
+  cell.append(badge);
+}
+function markerRange(layer, start, end) {
+  return Object.entries(layer.frameMarkers ?? {})
+    .filter(([n]) => n >= start && n <= end)
+    .map(([n, m]) => [n - start, clone(m)]);
+}
+function writeMarkers(layer, start, end, marks = []) {
+  if (!marks.length && !layer.frameMarkers) return;
+  const table = (layer.frameMarkers ??= {});
+  for (const n in table) if (n >= start && n <= end) delete table[n];
+  const used = new Set(Object.keys(frameLabels(root)));
+  for (const [offset, m] of marks) {
+    if (m.type === "anchor") {
+      const base = m.text;
+      let version = 1;
+      while (used.has(m.text)) m.text = base + "_copy" + version++;
+      used.add(m.text);
+    }
+    table[start + offset] = m;
+  }
+  if (!Object.keys(table).length) delete layer.frameMarkers;
+}
+function retimeMarkers(layer, times, offset, copy) {
+  const marks = times.flatMap((n) =>
+    markerRange(layer, n, n).map(([, mark]) => [n, mark]),
+  );
+  if (!copy) for (const [n] of marks) writeMarkers(layer, n, n);
+  for (const [n, mark] of marks)
+    writeMarkers(layer, n + offset, n + offset, [[0, mark]]);
+}
+function duplicateMarkers(layer) {
+  if (layer.frameMarkers)
+    writeMarkers(layer, 1, Infinity, markerRange(layer, 1, Infinity));
+}
 let pendingSound;
 const soundEffects = {
   none: [
@@ -11460,7 +11742,9 @@ function removeFrame() {
   }
   const before = (f) => (f > frame ? f - 1 : f);
   for (const p of items) {
+    if (p.syncOffsets) remove(p.syncOffsets);
     if (p.keys) remove(p.keys);
+    if (p.frameMarkers) remove(p.frameMarkers);
     if (p.show) {
       const [a, b] = p.show;
       if (a === frame && b === frame) {
@@ -11742,7 +12026,9 @@ function insert(mode) {
   if (mode === "extend") {
     root.frames++;
     for (const p of items) {
+      if (p.syncOffsets) shiftAfter(p.syncOffsets);
       if (p.keys) shiftAfter(p.keys);
+      if (p.frameMarkers) shiftAfter(p.frameMarkers);
       if (p.show) p.show = p.show.map((f) => (f > frame ? f + 1 : f));
       if (p.track) for (const i of [1, 2]) if (p.track[i] > frame) p.track[i]++;
     }
@@ -11798,6 +12084,7 @@ document.onkeydown = (e) => {
     return $("grid").click();
   }
   if (tool === "bone" && e.key === "Escape") return choose("select");
+  if (drag?.pull && e.key === "Escape") return $("surface").onpointercancel();
   if (selectionGesture && e.key==="Escape") return choose("select");
   if (selectionGesture?.polygon && e.key==="Enter") {
     e.preventDefault();
@@ -12882,6 +13169,218 @@ function finishBrush() {
   selected = brush.mode === "selection" ? target : index;
   refresh();
 }
+// Selection reshapes the boundary of unselected artwork. Test in screen
+// pixels so corner and edge targets stay usable under zoom and rotation.
+function pullNodes(d) {
+  if (d.penClosed) return d.anchors;
+  const { w, h } = d;
+  if (d.kind === "rect" && !d.radius && !d.corners?.some(Boolean))
+    return [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h],
+    ].map(penNode);
+  if (d.kind === "polystar") {
+    const g = polyGeometry(d, d.phase);
+    return g.points.map(([x, y]) =>
+      penNode([((x - g.left) * w) / g.width, ((y - g.top) * h) / g.height]),
+    );
+  }
+  if ((d.kind === "ellipse" || d.kind === "circle") && !d.oval) {
+    const rx = w / 2,
+      ry = h / 2,
+      k = (4 * (Math.SQRT2 - 1)) / 3;
+    return [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ].map(([x, y]) => ({
+      at: [rx * (1 + x), ry * (1 + y)],
+      left: [rx * (1 + x + k * y), ry * (1 + y - k * x)],
+      right: [rx * (1 + x - k * y), ry * (1 + y + k * x)],
+      smooth: true,
+    }));
+  }
+}
+function mappedNodes(nodes, m) {
+  function map([x, y]) {
+    const p = m.transformPoint({ x, y });
+    return [p.x, p.y];
+  }
+  return nodes.map((n) => ({
+    at: map(n.at),
+    left: map(n.left),
+    right: map(n.right),
+  }));
+}
+function pullGeometry(p) {
+  const d = symbol(p);
+  if (
+    p.locked ||
+    p.hidden ||
+    p.erasures ||
+    p.ik ||
+    (d.openPath && !d.penClosed)
+  )
+    return;
+  const nodes =
+    p.mergeDrawing && d.kind === "paint" && d.polygons.length === 1
+      ? d.art[0][3][0].map(penNode)
+      : pullNodes(d);
+  if (!nodes) return;
+  const v = pose(p, frame);
+  const m = placementMatrix(v, p);
+  if (!v.visible || v.shape || !Number.isFinite(m.inverse().a)) return;
+  return { p, nodes, m, world: mappedNodes(nodes, m) };
+}
+function pullSegment(world, i) {
+  const a = world[i],
+    b = world[(i + 1) % world.length];
+  return [a.at, a.right, b.left, b.at];
+}
+const pullKinds = new Set(["rect", "circle", "ellipse", "polystar", "path"]);
+function pullTarget(e) {
+  if (e.shiftKey || $("editRange").classList.contains("active")) return;
+  // Imported timelines often contain only nested movie clips. Avoid
+  // resolving rigs and running pixel hit tests on every hover in them.
+  if (!items.some((p) => p.mergeDrawing || pullKinds.has(symbol(p).kind)))
+    return;
+  const start = point(e, false);
+  const i = stageIndex(start.x, start.y);
+  if (i < 0 || selectedLayers.has(items[i])) return;
+  const hit = pullGeometry(items[i]);
+  if (!hit) return;
+  const m = contextMatrix();
+  const scale = $("surface").getBoundingClientRect().width / scene.width;
+  const distance = ([x, y]) => {
+    const dx = x - start.x,
+      dy = y - start.y;
+    return scale * Math.hypot(m.a * dx + m.c * dy, m.b * dx + m.d * dy);
+  };
+  const vertex = hit.world.findIndex((n) => distance(n.at) <= 5);
+  if (vertex >= 0) return { ...hit, start, index: vertex, vertex: true };
+  let best = Infinity,
+    index,
+    t;
+  // Coarse search followed by refinement avoids approximate nearest
+  // control points jumping between adjacent segments on a curved outline.
+  for (let j = 0; j < hit.world.length; j++) {
+    const [a, b, c, d] = pullSegment(hit.world, j);
+    for (let k = 1; k < 32; k++) probe(k / 32);
+    if (index === j)
+      for (let step = 1 / 64; step >= 1 / 65536; step /= 2) {
+        const mid = t;
+        probe(mid - step);
+        probe(mid + step);
+      }
+    function probe(u) {
+      const v = 1 - u;
+      const axis = (k) =>
+        v * v * v * a[k] +
+        3 * v * v * u * b[k] +
+        3 * v * u * u * c[k] +
+        u * u * u * d[k];
+      const error = distance([axis(0), axis(1)]);
+      if (error < best) {
+        best = error;
+        index = j;
+        t = u;
+      }
+    }
+  }
+  if (best <= 4) return { ...hit, start, index, t };
+}
+function pullPeers(hit) {
+  const peers = [hit];
+  if (!hit.p.mergeDrawing) return peers;
+  const edge = pullSegment(hit.world, hit.index);
+  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-5;
+  for (const p of items) {
+    if (!p.mergeDrawing || p === hit.p) continue;
+    const peer = pullGeometry(p);
+    if (!peer) continue;
+    for (let i = 0; i < peer.world.length; i++) {
+      const other = pullSegment(peer.world, i);
+      if (hit.vertex) {
+        if (!same(edge[0], other[0])) continue;
+        peers.push({ ...peer, index: i, vertex: true });
+      } else {
+        const reverse = same(edge[0], other[3]);
+        if (reverse) other.reverse();
+        if (!edge.every((a, k) => same(a, other[k]))) continue;
+        peers.push({ ...peer, index: i, t: reverse ? 1 - hit.t : hit.t });
+      }
+      break;
+    }
+  }
+  return peers;
+}
+function pullPreview(e) {
+  const { start, peers } = drag.pull;
+  const end = point(e, false);
+  const dx = end.x - start.x,
+    dy = end.y - start.y;
+  const moved = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= 3;
+  drag.pull.moved = moved;
+  if (!moved) return selectionOutline("");
+  const lines = [];
+  for (const peer of peers) {
+    const { m, nodes, index, vertex, t } = peer;
+    const delta = m.inverse().transformPoint({ x: dx, y: dy, w: 0 });
+    const edited = (peer.edited = clone(nodes));
+    const a = edited[index],
+      b = edited[(index + 1) % nodes.length];
+    function shift(node, key, amount) {
+      node[key] = [
+        node[key][0] + delta.x * amount,
+        node[key][1] + delta.y * amount,
+      ];
+    }
+    if (vertex) {
+      for (const key of ["at", "left", "right"]) shift(a, key, 1);
+    } else {
+      // The two free handles contribute the middle Bernstein weights.
+      // The least-squares solution moves the grabbed point by delta exactly.
+      const u = 3 * t * (1 - t) ** 2,
+        v = 3 * t * t * (1 - t),
+        norm = u * u + v * v;
+      shift(a, "right", u / norm);
+      shift(b, "left", v / norm);
+      a.smooth = b.smooth = false;
+    }
+    lines.push(penPath(mappedNodes(edited, m), true));
+  }
+  selectionOutline(lines.join(""));
+}
+function finishPull(e) {
+  pullPreview(e);
+  const { p, peers, moved, vertex } = drag.pull;
+  drag = null;
+  $("surface").style.cursor = "default";
+  if (moved) {
+    checkpoint(vertex ? "Move shared vertex" : "Pull edge");
+    for (const peer of peers) {
+      const d = clone(symbol(peer.p));
+      if (d.gradient) d.gradientAxis = gradientAxis(d);
+      for (const key of [
+        "corners",
+        "oval",
+        "radius",
+        "primitiveSize",
+        "polygons",
+        "independent",
+      ])
+        delete d[key];
+      d.kind = "path";
+      storePen(d, peer.edited, true);
+      warpReplace(peer.p, d);
+    }
+  }
+  selected = items.indexOf(p);
+  refresh();
+}
 function stageIndex(x,y, at = frame) {
     const poses = resolvedPoses(at);
     return items.findLastIndex((p, i) => {
@@ -13094,6 +13593,16 @@ $("surface").onpointerdown = (e) => {
   const { x, y } = point(e);
   let group, moving, originFrame = frame;
   if (tool === "select") {
+    const hit = pullTarget(e);
+    if (hit) {
+      $("surface").setPointerCapture(e.pointerId);
+      $("surface").style.cursor = "grabbing";
+      drag = {
+        x: e.clientX, y: e.clientY,
+        pull: { ...hit, peers: pullPeers(hit) },
+      };
+      return;
+    }
     const editing = $("editRange").classList.contains("active");
     selected = stageIndex(x,y);
     // An exposed onion skin can be the only visible drawing at this point.
@@ -13562,7 +14071,16 @@ $("surface").onpointermove = (e) => {
   if (selectionGesture) return extendSelection(e);
   if (pen) return penMove(e);
   if (tool === "brush" || tool === "eraser") return brushMove(e);
-  if (!drag) return;
+  if (!drag) {
+    if (tool === "select") {
+      const target = pullTarget(e);
+      $("surface").style.cursor = target
+        ? target.vertex ? "move" : "grab"
+        : "default";
+    }
+    return;
+  }
+  if (drag.pull) return pullPreview(e);
   if (tool === "polystar") {
     $("polyPreview").setAttribute("points", polyBox(e).preview);
     return;
@@ -13583,6 +14101,10 @@ $("surface").onpointermove = (e) => {
   } else highlight(boxAt(e));
 };
 $("surface").onpointercancel = () => {
+  if (drag?.pull) {
+    selectionOutline("");
+    $("surface").style.cursor = "default";
+  }
   if (boneDrag) return cancelBone();
   if (selectionGesture) return choose("select");
   $("brushPreview").removeAttribute("d");
@@ -13604,6 +14126,7 @@ $("surface").onpointerup = (e) => {
   }
   if (pen) return penUp();
   if (!drag) return;
+  if (drag.pull) return finishPull(e);
   if (drag.brush) return finishBrush();
   checkpoint(tool === "select" ? "Move artwork" : "Draw " + tool);
   if (tool === "select") {

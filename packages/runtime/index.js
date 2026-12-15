@@ -539,12 +539,25 @@ Sprite.prototype.startDrag = function (lockCenter = false, bounds = null) {
 Sprite.prototype.stopDrag = function () {
   if (this.stage) this.stage._drag = null;
 };
+// Named anchors are valid frame targets. Frame comments never enter the
+// label table. A real frame label wins over an imported name collision.
+export function frameLabels(def) {
+  const labels = { ...def.labels };
+  for (const layer of def.children ?? [])
+    for (const f in layer.frameMarkers) {
+      const mark = layer.frameMarkers[f];
+      if (mark.type === "anchor" && !Object.hasOwn(labels, mark.text))
+        Object.defineProperty(labels, mark.text, { value: +f, enumerable: true });
+    }
+  return labels;
+}
 export function sceneList(def) {
+  const targets = Object.entries(frameLabels(def));
   const entries = Object.entries({ 1: "Scene 1", ...def.sceneStarts });
   return entries.map(([key, name], i) => {
     const start = Number(key),
       limit = Number(entries[i + 1]?.[0] ?? def.frames + 1);
-    const labels = Object.entries(def.labels ?? {})
+    const labels = targets
       .filter(([, f]) => f >= start && f < limit)
       .map(([name, f]) => ({ name, frame: f - start + 1 }))
       .sort((a, b) => a.frame - b.frame);
@@ -3157,13 +3170,19 @@ export function pose(p, f) {
     if (!value[k] && !p[k]) delete value[k];
   return value;
 }
+// Preserve the local Graphic clock when a scene is moved or duplicated.
+// Each saved offset starts a new run, including a partially played video.
+export function graphicElapsed(p, frame) {
+  const from = p.syncOffsets && Object.keys(p.syncOffsets).findLast(n => n <= frame);
+  return from ? p.syncOffsets[from] + frame - from : frame - (p.show?.[0] ?? 1);
+}
 export function graphicFrame(p, frame, total) {
   // A placement owns the inclusive source range. The first displayed
   // frame can be offset within it, but looping always wraps to the in point.
   const [begin, end] = (p.sync && p.videoTrim) || [1, total];
   const first = Math.max(begin, Math.min(end, p.start ?? begin));
   if (p.sync === "single") return first;
-  const source = first + Math.max(0, frame - (p.show?.[0] ?? 1));
+  const source = first + Math.max(0, graphicElapsed(p, frame));
   return p.sync === "once"
     ? Math.min(end, source)
     : begin + ((source - begin) % (end - begin + 1));

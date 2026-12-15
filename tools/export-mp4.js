@@ -68,7 +68,7 @@ function frames(body, offset, width, height, count) {
 
 // One local export at a time bounds aggregate encoder CPU and temporary disk.
 let running = false;
-export async function encodeMP4(body, alpha = false) {
+export async function encodeMP4(body, alpha = false, gif = null) {
   if (running) throw Error("An MP4 export is already running");
   check(Buffer.isBuffer(body) && body.length >= 24 && body.length <= limit);
   const width = body.readUInt32BE(0),
@@ -94,6 +94,7 @@ export async function encodeMP4(body, alpha = false) {
       audio % 4 === 0 &&
       (!audio || Math.abs(audio / 4 - (count * 44100) / fps) <= 1),
   );
+  if (gif) check(!audio && fps <= 50);
   const images = frames(body, 24 + audio, width, height, count);
   running = true;
   let dir;
@@ -153,7 +154,15 @@ export async function encodeMP4(body, alpha = false) {
               ...(alpha ? ["pcm_s16le"] : ["aac", "-b:a", "160k"]),
             ]
           : ["-an"]),
-        ...(alpha
+        ...(gif
+          ? [
+              // Per-frame palettes avoid buffering the entire animation.
+              "-vf",
+              "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=sierra2_4a",
+              "-c:v", "gif", "-loop", gif.loop ? "0" : "-1",
+              "-gifflags", "-offsetting-transdiff",
+            ]
+          : alpha
           ? ["-c:v", "png", "-pix_fmt", "rgba", "-threads:v", "2"]
           : [
               "-vf",
@@ -169,12 +178,11 @@ export async function encodeMP4(body, alpha = false) {
               "-pix_fmt",
               "yuv420p",
             ]),
-        "-movflags",
-        "+faststart",
+        ...(gif ? [] : ["-movflags", "+faststart"]),
         "-fs",
         String(limit),
         "-f",
-        alpha ? "mov" : "mp4",
+        gif ? "gif" : alpha ? "mov" : "mp4",
         "movie.bin",
       ],
       {
@@ -193,7 +201,7 @@ export async function encodeMP4(body, alpha = false) {
     if (error.code === "ENOENT")
       throw Error("Install FFmpeg with libx264 and AAC to export MP4");
     throw Error(
-      "MP4 or QuickTime encoding failed. Check FFmpeg support, input frames and export limits.",
+      "MP4, GIF or QuickTime encoding failed. Check FFmpeg support, input frames and export limits.",
       { cause: error },
     );
   } finally {

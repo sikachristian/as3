@@ -959,6 +959,27 @@ dialog::backdrop {
   padding-inline: 8px;
   font-size: 12px;
 }
+#frameMark { width: 94px; }
+@media (min-width: 1341px) and (max-width: 1439px) {
+  #work #frameMark { width: 84px; }
+  #work #cue { width: 76px; }
+  #work #frameOps { width: 82px; }
+  #work #label { width: 68px; }
+  #work #frameWidth { width: 72px; }
+}
+#rows .track > button:has(.frameMark) { position: relative; }
+.frameMark {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  font: 700 11px/12px system-ui;
+  color: #ff5858;
+  text-shadow: 0 1px 2px #111;
+}
+.frameMark::before { content: "⚑"; }
+.frameMark[data-type="comment"]::before { content: "//"; color: #60da94; }
+.frameMark[data-type="anchor"]::before { content: "⚓︎"; color: #f4c64d; }
 #frameOps {
   width: 100px;
 }
