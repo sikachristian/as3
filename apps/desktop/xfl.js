@@ -17,9 +17,13 @@ function xml(root, attributes, content) {
   node.innerHTML = content;
   return new TextEncoder().encode(new XMLSerializer().serializeToString(node));
 }
-function frames(layer, content) {
+function frames(layer, content, placement) {
   return (
-    '<DOMLayer name="' + layer + '"><frames>' + content + "</frames></DOMLayer>"
+    '<DOMLayer name="' + layer + '"' +
+    (placement?.locked ? ' locked="true"' : '') +
+    (placement?.hidden ? ' visible="false"' : '') +
+    (placement?.guide ? ' layerType="guide"' : '') +
+    '><frames>' + content + "</frames></DOMLayer>"
   );
 }
 function attribute(value) {
@@ -29,11 +33,43 @@ function attribute(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-function cell(index, content, label) {
+// Flash uses a full affine matrix. Preserve both columns for rotated,
+// mirrored, skewed and collapsed drawings, including the singular case.
+export function readMatrix(m) {
+  const a = num(m, "a", 1), b = num(m, "b");
+  const c = num(m, "c"), d = num(m, "d", 1);
+  const scaleX = Math.hypot(a, b);
+  const pos = {
+    x: num(m, "tx"), y: num(m, "ty"),
+    rotation: (scaleX ? Math.atan2(b,a) : Math.atan2(-c,d)) * 180 / Math.PI,
+    scaleX, scaleY: scaleX ? (a*d-b*c)/scaleX : Math.hypot(c,d),
+  };
+  if (scaleX && Math.abs(a*c+b*d) > Number.EPSILON * scaleX * Math.hypot(c,d))
+    pos.shearX = (a*c+b*d)/(scaleX*scaleX);
+  return pos;
+}
+
+export function readLayer(layer, p) {
+  if (layer.getAttribute("layerType") === "guide") p.guide = true;
+  if (p.guide || layer.getAttribute("visible") === "false") p.hidden = true;
+  if (layer.getAttribute("locked") === "true") p.locked = true;
+}
+export function frameMark(frame, marks, index) {
+  const text = frame.getAttribute("name");
+  const type = frame.getAttribute("labelType");
+  if (text && (type === "comment" || type === "anchor")) {
+    (marks.frameMarkers ??= {})[index] = { type, text };
+    return;
+  }
+  return text;
+}
+function cell(index, content, label, marker) {
   return (
     '<DOMFrame index="' +
     index +
-    (label ? '" name="' + attribute(label) + '" labelType="name' : "") +
+    (marker ? '" name="' + attribute(marker.text) + '" labelType="' +
+        (marker.type === "comment" ? "comment" : "anchor")
+      : label ? '" name="' + attribute(label) + '" labelType="name' : "") +
     '" duration="1" keyMode="9728"><elements>' +
     content +
     "</elements></DOMFrame>"
@@ -64,6 +100,13 @@ export function writeXfl(doc, pose, matrix, scenes) {
   const entries = Object.entries(root.labels);
   const labels = new Map(entries.map(([name, f]) => [f, name]));
   supported(labels.size === entries.length);
+  // Flash permits only one annotation per layer and frame.
+  const labelLayers = new Map();
+  for (const f of labels.keys()) {
+    const layer = root.children.find(p => !p.frameMarkers?.[f]);
+    if (!layer) throw Error("Free a layer on frame " + f + " to export its label alongside the annotations.");
+    labelLayers.set(f, layer);
+  }
   for (const p of root.children) {
     const d = scene.symbols[p.symbol];
     supported(
@@ -77,8 +120,6 @@ export function writeXfl(doc, pose, matrix, scenes) {
         !p.effect &&
         !p.mask &&
         !p.ik &&
-        !p.guide &&
-        !p.hidden &&
         /^#[\da-f]{6}$/i.test(d.fill),
     );
     if (!seen.has(d)) {
@@ -140,10 +181,11 @@ export function writeXfl(doc, pose, matrix, scenes) {
         keys += cell(
           index,
           v.visible ? instance : "",
-          p === root.children[0] && labels.get(frame),
+          p === labelLayers.get(frame) && labels.get(frame),
+          p.frameMarkers?.[frame],
         );
       }
-      layers[i] = frames(p.name, keys) + layers[i];
+      layers[i] = frames(p.name, keys, p) + layers[i];
     }
   }
   files.push([
@@ -174,7 +216,7 @@ const audioLimit = 8000000;
 const videoLimit = 64 * 1024 * 1024;
 const videoMember = /^LIBRARY\/.*\.(mp4|webm)$/i;
 const imageMember = /^LIBRARY\/.*\.(png|jpe?g|gif)$/i;
-// Index possible sound caches without inflating unrelated binary artwork.
+// Index local media caches without inflating unreferenced members.
 const cacheMember = /^bin\/[^/\\]+\.dat$/i;
 const audioMember = /^LIBRARY\/.*\.(wav|mp3)$/i;
 const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
@@ -203,7 +245,7 @@ export async function readFolder(files, main) {
   for (const file of files) {
     const path = file.webkitRelativePath.split("/").slice(1).join("/");
     if (cacheMember.test(path)) {
-      const data = docs.soundData ??= new Map();
+      const data = docs.mediaData ??= new Map();
       if (data.size < 512) data.set(path, {
         size: file.size,
         read: async () => new Uint8Array(await file.arrayBuffer()),
@@ -273,7 +315,7 @@ async function unpack(file) {
       return bytes;
     }
     if (cacheMember.test(name)) {
-      (docs.soundData ??= new Map()).set(name, { size, read });
+      (docs.mediaData ??= new Map()).set(name, { size, read });
       continue;
     }
     const image = imageMember.test(name);
@@ -442,6 +484,7 @@ function project(docs, name, main) {
       used.add(name);
       const p = root.children[i] ?? { name, keys: {} };
       supported(p.name === name);
+      readLayer(layer, p);
       let end = offset;
       for (const frame of layer.querySelectorAll("frames > DOMFrame")) {
         const index = offset + num(frame, "index") + 1,
@@ -455,7 +498,7 @@ function project(docs, name, main) {
             !frame.hasAttribute("tweenType"),
         );
         end = last;
-        const label = frame.getAttribute("name");
+        const label = frameMark(frame, p, index);
         if (label) {
           supported(!(label in root.labels));
           root.labels[label] = index;
@@ -474,19 +517,9 @@ function project(docs, name, main) {
         );
         p.symbol = id;
         const m = instance.querySelector("Matrix") ?? instance;
-        const a = num(m, "a", 1),
-          b = num(m, "b"),
-          c = num(m, "c"),
-          d = num(m, "d", 1);
-        const scaleX = Math.hypot(a, b);
-        supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
         p.keys[index] = {
           visible: true,
-          x: num(m, "tx"),
-          y: num(m, "ty"),
-          scaleX,
-          scaleY: (a * d - b * c) / scaleX,
-          rotation: (Math.atan2(b, a) * 180) / Math.PI,
+          ...readMatrix(m),
           alpha: num(
             instance.querySelector("Color") ?? instance,
             "alphaMultiplier",
@@ -564,6 +597,8 @@ function vectorArtwork(docs, doc, symbols) {
     ].reverse()) {
       const frames = layer.querySelectorAll("frames > DOMFrame");
       let end = 0;
+      const marks = {};
+      const first = def.children.length;
       for (const frame of frames) {
         const index = num(frame, "index") + 1;
         const last = index + num(frame, "duration", 1) - 1;
@@ -580,7 +615,7 @@ function vectorArtwork(docs, doc, symbols) {
           );
         def.frames = Math.max(def.frames, last);
         end = last;
-        const label = frame.getAttribute("name");
+        const label = frameMark(frame, marks, index);
         if (label) {
           def.labels ??= Object.create(null);
           supported(!Object.hasOwn(def.labels, label));
@@ -595,19 +630,9 @@ function vectorArtwork(docs, doc, symbols) {
           }
           used.add(name);
           const m = el.querySelector(":scope > matrix > Matrix") ?? el;
-          const a = num(m, "a", 1),
-            b = num(m, "b"),
-            c = num(m, "c"),
-            d = num(m, "d", 1),
-            scaleX = Math.hypot(a, b);
-          supported(scaleX && Math.abs(a * c + b * d) < 1e-5);
           const p = {
             name,
-            x: num(m, "tx"),
-            y: num(m, "ty"),
-            scaleX,
-            scaleY: (a * d - b * c) / scaleX,
-            rotation: (Math.atan2(b, a) * 180) / Math.PI,
+            ...readMatrix(m),
             alpha: num(el.querySelector("Color") ?? el, "alphaMultiplier", 1),
           };
           if (el.localName === "DOMSymbolInstance") {
@@ -635,9 +660,21 @@ function vectorArtwork(docs, doc, symbols) {
             symbols[p.symbol].inlineArt = true;
             symbols[p.symbol].title = name;
           }
+          readLayer(layer, p);
           p.show = [index, last];
           def.children.push(p);
         }
+      }
+      if (marks.frameMarkers) {
+        if (!def.children[first]) {
+          const symbol = "notes" + ++serial;
+          symbols[symbol] = { title: "Annotations", frames: 1, w: 1, h: 1, art: [] };
+          def.children.push({
+            name: symbol, symbol, show: [1, end], hidden: true, guide: true,
+            x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, alpha: 1,
+          });
+        }
+        Object.assign(def.children[first], marks);
       }
     }
   }
@@ -658,8 +695,9 @@ function vectorArtwork(docs, doc, symbols) {
         angle = (p.rotation * Math.PI) / 180;
       for (const dx of [0, child.w])
         for (const dy of [0, child.h]) {
-          const u = ((child.left ?? 0) + dx) * p.scaleX,
-            v = ((child.top ?? 0) + dy) * p.scaleY;
+          const localY = (child.top ?? 0) + dy;
+          const u = ((child.left ?? 0) + dx + (p.shearX ?? 0) * localY) * p.scaleX,
+            v = localY * p.scaleY;
           const x = p.x + u * Math.cos(angle) - v * Math.sin(angle),
             y = p.y + u * Math.sin(angle) + v * Math.cos(angle);
           l = Math.min(l, x);

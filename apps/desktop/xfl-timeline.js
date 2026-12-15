@@ -1,4 +1,5 @@
-import { jpegSize } from "./binary-bitmap.js";
+import { frameMark, readLayer, readMatrix } from "./xfl.js";
+import { argb, jpegSize } from "./binary-bitmap.js";
 import { readEffects } from "./effects.js";
 // Timeline-oriented XFL import. XML is only used as data. Embedded scripts
 // are kept outside the compiler inputs, along with their original locations.
@@ -294,10 +295,10 @@ function imageSize(bytes, check) {
 // 48 kHz WAVs are tagged 44 kHz in the XFL, so always prefer the WAV.
 async function cachedSound(docs, media, path, warnings) {
   const key = "bin/" + media.getAttribute("soundDataHRef");
-  const entry = docs.soundData?.get(key);
+  const entry = docs.mediaData?.get(key);
   if (!entry || entry.size + 44 > docs.soundBudget) return;
   // Each referenced member can be inflated only once, even on failure.
-  docs.soundData.delete(key);
+  docs.mediaData.delete(key);
   docs.soundBudget -= entry.size + 44;
   const raw = await entry.read();
   const sampleCount = Number(media.getAttribute("sampleCount"));
@@ -503,6 +504,7 @@ export async function timelineProject(docs, project, num, check) {
   }
   const readVideo = videoReader(docs, scene, warnings), videos = new Map();
   const sounds = new Map(), decoded = new Map();
+  const missing = [];
   let pixels = 0, imageBytes = 0;
   for (const media of doc.querySelectorAll("media > *")) {
     const title = media.getAttribute("name");
@@ -534,7 +536,18 @@ export async function timelineProject(docs, project, num, check) {
       }
     }
     const bytes = libraryMedia(docs.images, media.getAttribute("href") || title);
-    if (media.localName !== "DOMBitmapItem" || !bytes) {
+    if (
+      media.localName === "DOMBitmapItem" &&
+      !bytes?.length &&
+      media.hasAttribute("bitmapDataHRef")
+    ) {
+      missing.push({
+        title,
+        key: "bin/" + media.getAttribute("bitmapDataHRef"),
+      });
+      continue;
+    }
+    if (media.localName !== "DOMBitmapItem" || !bytes?.length) {
       warnings.add(media.localName + " retained as a library reference only");
       continue;
     }
@@ -548,6 +561,9 @@ export async function timelineProject(docs, project, num, check) {
         h <= 8192 &&
         (pixels += w * h) <= 32000000,
     );
+    addBitmap(title, bytes, w, h);
+  }
+  function addBitmap(title, bytes, w, h) {
     let raw = "";
     for (let i = 0; i < bytes.length; i += 8192)
       raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -561,6 +577,46 @@ export async function timelineProject(docs, project, num, check) {
       h,
       bitmap: btoa(raw),
     };
+    return id;
+  }
+  // Reserve the document budget for original images first. XFL and older
+  // FLA use the same chunked, premultiplied ARGB data for lossless bitmaps.
+  const recovered = new Map();
+  let cacheBytes = 0;
+  for (const { title, key } of missing) {
+    if (recovered.has(key)) {
+      ids.set(title, recovered.get(key));
+      continue;
+    }
+    const entry = docs.mediaData?.get(key);
+    if (entry && cacheBytes + entry.size <= 8000000) {
+      docs.mediaData.delete(key);
+      cacheBytes += entry.size;
+      try {
+        const raw = await entry.read();
+        const data = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+        check(data.getUint16(0) === 0x0305);
+        const w = data.getUint16(4, true),
+          h = data.getUint16(6, true);
+        check(
+          w > 0 &&
+            h > 0 &&
+            w <= 8192 &&
+            h <= 8192 &&
+            pixels + w * h <= 32000000,
+        );
+        // Charge attempted expansions too, even for malformed streams.
+        pixels += w * h;
+        const png = await argb(raw, data, w, h);
+        check(imageBytes + png.length <= 8000000);
+        imageBytes += png.length;
+        recovered.set(key, addBitmap(title, png, w, h));
+        continue;
+      } catch {
+        warnings.add("Could not decode cached bitmap " + title);
+      }
+    }
+    warnings.add("DOMBitmapItem retained as a library reference only");
   }
   function color(node) {
     const c = node?.getAttribute("color") ?? "#000000",
@@ -634,21 +690,8 @@ export async function timelineProject(docs, project, num, check) {
   }
   function transform(el) {
     const m = el.querySelector(":scope > matrix > Matrix") ?? el;
-    const a = num(m, "a", 1),
-      b = num(m, "b"),
-      c = num(m, "c"),
-      d = num(m, "d", 1),
-      scaleX = Math.hypot(a, b);
     const ink = el.querySelector(":scope > color > Color") ?? el;
-    const result = {
-      x: num(m, "tx"), y: num(m, "ty"),
-      rotation: (scaleX ? Math.atan2(b,a) : Math.atan2(-c,d)) * 180 / Math.PI,
-      scaleX, scaleY: scaleX ? (a*d-b*c)/scaleX : Math.hypot(c,d),
-      alpha: num(ink, "alphaMultiplier", 1),
-    };
-    // R * S * shearX reconstructs the second matrix column including
-    // reflections. A zero first column is represented by the rotated Y axis.
-    if (scaleX && a*c+b*d) result.shearX = (a*c+b*d)/(scaleX*scaleX);
+    const result = { ...readMatrix(m), alpha: num(ink, "alphaMultiplier", 1) };
     if (ink !== el) {
       const factor = num(ink, "tintMultiplier");
       const rgb = ink.getAttribute("tintColor") ?? "#000000";
@@ -762,7 +805,7 @@ export async function timelineProject(docs, project, num, check) {
             warnings.add("Invalid sound cue: " + sound + " at " + start);
           }
         }
-        const key = frame.getAttribute("name");
+        const key = frameMark(frame, record, start);
         if (key && !(key in def.labels)) def.labels[key] = start;
         for (const script of frame.querySelectorAll("Actionscript > script"))
           legacy.scripts.push({
@@ -786,13 +829,7 @@ export async function timelineProject(docs, project, num, check) {
           const pos = transform(el),
             p = { symbol, name, show: [start, end], ...pos };
           readEffects(el, p, num, check, warnings);
-          if (
-            layer.getAttribute("layerType") === "guide" ||
-            layer.getAttribute("visible") === "false"
-          )
-            p.hidden = true;
-          if (layer.getAttribute("layerType") === "guide") p.guide = true;
-          if (layer.getAttribute("locked") === "true") p.locked = true;
+          readLayer(layer, p);
           const video = symbols[symbol].kind === "video";
           if (video || el.getAttribute("symbolType") === "graphic") {
             const mode = el.getAttribute("loop") ?? (video ? "play once" : "loop");
@@ -848,6 +885,14 @@ export async function timelineProject(docs, project, num, check) {
         }
       }
       record.children = shapeSpans(frames, children, symbols, num, warnings);
+      if (record.frameMarkers) {
+        if (!record.children.length) {
+          const symbol = "notes" + ++serial;
+          symbols[symbol] = { title: label, w: 1, h: 1, frames: 1, art: [] };
+          record.children.push({ name: symbol, symbol, x: 0, y: 0, guide: true, hidden: true });
+        }
+        record.children[0].frameMarkers = record.frameMarkers;
+      }
     }
     linkMasks(records, def, symbols, used, () => {
       check(++placements < 6000);

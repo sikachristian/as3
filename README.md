@@ -117,7 +117,9 @@ The player supports nested timelines, named children, library class instances, t
 | WebM | VP8 timeline capture with stage background and optional stereo Opus audio. Requires browser encoding support. |
 | Animated GIF | Export a looping or single-play frame range with optional transparent background, up to 50 fps. No sound. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
-| XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
+| XFL / FLA beta | Recover nested artwork, frame animation, selected classic and shape tweens, masks, effects and local media from XFL folders and ZIP archives. Export supports named scenes with shared rectangular layers, frame labels, comments, anchors, locks, guides and sampled transforms. Adobe CS6 round trips remain unverified. |
+
+For a movie with a specific run time, choose **Duration in seconds** in [Video export options](apps/desktop/README.md#set-the-length-of-a-movie-or-sound-export). For a legacy project, review the [media recovery limits](apps/desktop/README.md#recover-xfl-media-and-shape-animation) and keep the original archive.
 
 **Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
 

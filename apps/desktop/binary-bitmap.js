@@ -70,7 +70,7 @@ async function png(rgba, w, h) {
   ]);
   return new Uint8Array(await file.arrayBuffer());
 }
-async function argb(raw, view, w, h) {
+export async function argb(raw, view, w, h) {
   const indexed = raw[1] === 3;
   const colors = indexed ? view.getUint16(25, true) : 0;
   const stride = view.getUint16(2, true);

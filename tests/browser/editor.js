@@ -165,6 +165,8 @@ export async function editor(origin, map) {
       (await import("./xfl-morph.js")).checkXflMorph,
       (await import("./xfl-video.js")).checkXflVideo,
       (await import("./xfl-dat.js")).checkXflDat,
+      (await import("./xfl-marks.js")).checkXflMarks,
+      (await import("./xfl-cache.js")).checkXflCache,
       (await import("./publish-audio.js")).checkPublishAudio,
       (await import("./motion-plus.js")).checkMotionPlus,
       (await import("./tween-spin.js")).checkTweenSpin,
