@@ -370,7 +370,7 @@ function project(docs, name, main, videoSound) {
   );
   if (
     [...docs.values()].some((xml) =>
-      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMStaticText,DOMInputText,DOMGroup,DOMVideoInstance,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],DOMFrame[tweenType=shape][duration],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
+      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMOvalObject,DOMRectangleObject,DOMStaticText,DOMInputText,DOMGroup,DOMVideoInstance,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],DOMFrame[tweenType=shape][duration],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
     )
   ) {
     return import("./xfl-timeline.js").then(({ timelineProject }) =>

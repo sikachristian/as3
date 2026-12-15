@@ -85,6 +85,39 @@ function archive() {
 }
 
 export async function checkXflMore(page) {
+  const shapes = await page.evaluate(async (xml) => {
+    const { readFolder } = await import("/xfl.js");
+    const doc = await readFolder([Object.assign(new Blob([xml]), {
+      webkitRelativePath: "Objects/DOMDocument.xml",
+    })], "");
+    const defs = doc.scene.symbols;
+    return defs.scene.children.map(p => {
+      const d = defs[p.symbol];
+      const path = new Path2D(d.art[0][6]);
+      const ctx = document.createElement("canvas").getContext("2d");
+      return { x: p.x, y: p.y, d, hits: [20, 30, 37].map(x => ctx.isPointInPath(path, x, 10)) };
+    });
+  }, `<DOMDocument ${ns}><timelines><DOMTimeline><layers>${layer(key(`
+    <DOMOvalObject x="4" y="5" objectWidth="40" objectHeight="20" innerRadius="60">
+      <matrix><Matrix a="2" d="3" tx="10" ty="20"/></matrix>
+      <fill><SolidColor color="#abcdef" alpha="0.4"/></fill>
+      <stroke><SolidStroke weight="2"><fill><SolidColor color="#993300" alpha="0.6"/></fill></SolidStroke></stroke>
+    </DOMOvalObject>
+    <DOMRectangleObject objectWidth="40" objectHeight="20" topLeftRadius="4" bottomLeftRadius="-3">
+      <fill><LinearGradient><GradientEntry color="#123456"/><GradientEntry color="#fedcba"/></LinearGradient></fill>
+    </DOMRectangleObject>
+    <DOMOvalObject objectWidth="12" objectHeight="12" startAngle="45" endAngle="120" closePath="false">
+      <stroke><SolidStroke/></stroke>
+    </DOMOvalObject><DOMOvalObject objectWidth="5" objectHeight="5" endAngle="90"><fill/></DOMOvalObject><DOMOvalObject objectWidth="7" objectHeight="7" endAngle="90" innerRadius="40"/>`))}</layers></DOMTimeline></timelines></DOMDocument>`);
+  const [ring, corners, arc] = shapes;
+  assert.deepEqual([ring.x, ring.y, ring.d.kind, ring.d.fill, ring.d.fillOpacity], [18, 35, "ellipse", "#abcdef", 0.4]);
+  assert.deepEqual([ring.d.outline, ring.d.lineColor, ring.d.lineOpacity], [2, "#993300", 0.6]);
+  assert.deepEqual(ring.hits, [false, false, true]);
+  assert.deepEqual(corners.d.corners, [4, 4, 4, -3]);
+  assert.equal(corners.d.independent, true);
+  assert.equal(corners.d.endColor, "#fedcba");
+  assert.deepEqual(arc.d.oval, { start: 45, end: 120, inner: 0 });
+  assert.ok(arc.d.openPath && arc.d.fillOpacity === 0);
   const run = (kind, width = 120) =>
     `<DOM${kind}Text width="${width}" height="48" name="${kind}" lineType="multiline" isSelectable="false">
       ${matrix}<color><Color alphaMultiplier="0.5"/></color>

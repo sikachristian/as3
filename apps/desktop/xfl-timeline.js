@@ -1,3 +1,4 @@
+import { primitivePath } from "./primitives.js";
 import { readText } from "./xfl-text.js";
 import { frameMark, readLayer, readMatrix } from "./xfl.js";
 import { argb, jpegSize } from "./binary-bitmap.js";
@@ -734,12 +735,40 @@ export async function timelineProject(docs, project, num, check, videoSound) {
             .toString(16)
             .padStart(2, "0");
   }
+  const origins = new WeakMap();
   function shape(el, title) {
     const bounds = box(),
       art = [],
       def = { title, frames: 1, art };
     const fills = new Map(),
       strokes = new Map();
+    const fill = el.querySelector(":scope > fill");
+    const stroke = el.querySelector(":scope > stroke");
+    const primitive = el.localName === "DOMOvalObject" ||
+      (el.localName === "DOMRectangleObject" && (fill || stroke));
+    if (primitive) {
+      const w = num(el, "objectWidth"), h = num(el, "objectHeight");
+      check(w > 0 && h > 0);
+      origins.set(el, { left: num(el, "x"), top: num(el, "y") });
+      Object.assign(def, { w, h, fill: "#000000", fillOpacity: 0 });
+      if (el.localName === "DOMOvalObject") {
+        def.kind = "ellipse";
+        def.oval = {
+          start: num(el, "startAngle"),
+          end: num(el, "endAngle", 360),
+          inner: Math.min(99, Math.max(0, num(el, "innerRadius"))),
+        };
+        def.openPath = el.getAttribute("closePath") === "false";
+      } else {
+        def.kind = "rect";
+        def.corners = ["topLeft", "topRight", "bottomRight", "bottomLeft"].map(
+          corner => num(el, corner + "Radius", num(el, "topLeftRadius")),
+        );
+        def.independent = new Set(def.corners).size > 1;
+      }
+      if (fill) fills.set("1", { item: fill, lines: [] });
+      if (stroke) strokes.set("1", { item: stroke, lines: [] });
+    }
     for (const item of el.querySelectorAll("FillStyle"))
       fills.set(item.getAttribute("index"), { item, lines: [] });
     for (const item of el.querySelectorAll("StrokeStyle"))
@@ -773,7 +802,10 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         def.fill = def.gradientStops[0].color;
         def.endColor = def.gradientStops.at(-1).color;
       }
-      if (el.localName === "DOMRectangleObject") {
+      if (primitive) {
+        def.fill = ink.slice(0, 7);
+        def.fillOpacity = stops.length ? 1 : num(item.querySelector("SolidColor") ?? item, "alpha", 1);
+      } else if (el.localName === "DOMRectangleObject") {
         const x = num(el, "x"),
           y = num(el, "y"),
           w = num(el, "objectWidth"),
@@ -789,7 +821,16 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     for (const { item, lines } of strokes.values()) {
       const width = num(item.querySelector("SolidStroke") ?? item, "weight", 1),
         ink = color(item.querySelector("SolidColor"));
+      if (primitive) {
+        def.outline = width;
+        def.lineColor = ink.slice(0, 7);
+        def.lineOpacity = num(item.querySelector("SolidColor") ?? item, "alpha", 1);
+      }
       for (const line of lines) art.push(["stroke", 0, 0, line, width, ink]);
+    }
+    if (primitive) {
+      art.push(["vector", 0, 0, def.w, def.h, def.fill, primitivePath(def)]);
+      return def;
     }
     return Object.assign(def, bounds.finish());
   }
@@ -798,6 +839,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     const m = el.querySelector(":scope > matrix > Matrix") ?? el;
     const ink = el.querySelector(":scope > color > Color") ?? el;
     const result = { ...readMatrix(m), alpha: num(ink, "alphaMultiplier", 1) * (textAlpha.get(el) ?? 1) };
+    if (origins.has(el)) rebase(result, origins.get(el));
     if (ink !== el) {
       const factor = num(ink, "tintMultiplier");
       const rgb = ink.getAttribute("tintColor") ?? "#000000";
@@ -837,7 +879,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         // CS5 can repeat the parent transform on a grouped shape.
         const matrix = child.querySelector(":scope > matrix > Matrix");
         const duplicate =
-          matrix && !textAlpha.has(child) &&
+          matrix && !textAlpha.has(child) && !origins.has(child) &&
           matrix.isEqualNode(el.querySelector(":scope > matrix > Matrix"));
         if (symbol) {
           children.push({
@@ -851,7 +893,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         }
       }
       symbols[id] = { title, frames: 1, children, art: [] };
-    } else if (type === "DOMShape" || type === "DOMRectangleObject")
+    } else if (type === "DOMShape" || type === "DOMRectangleObject" || type === "DOMOvalObject")
       symbols[id] = shape(el, title);
     else if (["DOMStaticText", "DOMDynamicText", "DOMInputText"].includes(type)) {
       // Use the same first-run typography as simple XFL projects. Malformed

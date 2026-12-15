@@ -107,7 +107,7 @@ export async function editor(origin, map) {
     // object in the page and contributes its own execution counts.
     for (const name of [
       "workspace.js", "effects.js", "editor.js", "player.js", "xfl-timeline.js",
-      "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js",
+      "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js", "primitives.js",
       "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
       const path = name === "player.js" ? "packages/runtime/index.js" : "apps/desktop/" + name;
