@@ -26,12 +26,64 @@ export async function nested(map) {
     assert.deepEqual(errors, []);
     const state = await page.evaluate(async () => {
       const { player } = await import("./app.js");
+      const { Point, MovieClip } = await import("./player.js");
+      const canvas = document.querySelector("canvas");
+      canvas.dispatchEvent(
+        new MouseEvent("click", { clientX: -10, clientY: -10 }),
+      );
+      const trace = [];
+      const record = (e) =>
+        trace.push([
+          e.type,
+          e.target.name,
+          Math.round(e.localX),
+          Math.round(e.localY),
+        ]);
+      for (const type of ["mouseDown", "mouseUp", "mouseMove", "click"])
+        player.root.addEventListener(type, record);
+      const box = canvas.getBoundingClientRect();
+      for (const type of ["mousemove", "mousedown", "mouseup", "click"])
+        canvas.dispatchEvent(
+          new MouseEvent(type, {
+            clientX: box.left + (624 * box.width) / 800,
+            clientY: box.top + (98 * box.height) / 360,
+          }),
+        );
       player.pause();
+      const origin = new Point();
+      const clip = new MovieClip();
+      clip.graphics.beginFill(0);
+      clip.graphics.drawCircle(3, 4, 2);
+      if (!clip.hitTestPoint(3, 4, true) || clip.hitTestPoint(10, 8))
+        throw Error("graphics hit");
+      clip.def = { w: 8, h: 10 };
+      if (!clip.hitTestPoint(7, 9) || clip.hitTestPoint(9, 9))
+        throw Error("bounds");
+      clip.def = { w: 8, h: 10, left: -4, top: -5 };
+      if (!clip.hitTestPoint(-2, -2) || clip.hitTestPoint(-6, 0))
+        throw Error("offset bounds");
+      clip.scaleX = 0;
+      if (clip.hitTestPoint(0, 0)) throw Error("singular");
+      clip.visible = false;
+      if (clip.hitTestPoint(0, 0)) throw Error("invisible");
+      const pos = new Point(3, 4);
+      if (pos.clone().add(origin).subtract(origin).length !== 5)
+        throw Error("point math");
+      clip.visible = true;
+      clip.scaleX = -2;
+      clip.rotation = 32;
+      clip.y = 40;
+      player.root.west.addChild(clip);
+      if (
+        clip.globalToLocal(clip.localToGlobal(pos)).subtract(pos).length > 1e-6
+      )
+        throw Error("roundtrip");
+      player.root.west.removeChild(clip);
       const { east, west } = player.root;
       east.gotoAndStop("hold");
       west.gotoAndStop(7);
       player.resize();
-      const canvas = document.querySelector("canvas");
+
       const pixel = Array.from(
         canvas
           .getContext("2d")
@@ -39,6 +91,7 @@ export async function nested(map) {
           .data,
       );
       const result = [
+        trace,
         pixel,
         east.currentFrame,
         east.hand.x,
@@ -65,6 +118,12 @@ export async function nested(map) {
       return result;
     });
     assert.deepEqual(state, [
+      [
+        ["mouseMove", "east", 20, 20],
+        ["mouseDown", "east", 20, 20],
+        ["mouseUp", "east", 20, 20],
+        ["click", "east", 20, 20],
+      ],
       [17, 51, 85, 255],
       1,
       36,

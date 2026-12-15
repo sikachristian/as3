@@ -327,10 +327,84 @@ export class Event {
 }
 export class MouseEvent extends Event {
   static CLICK = "click";
+  static MOUSE_DOWN = "mouseDown";
+  static MOUSE_MOVE = "mouseMove";
+  static MOUSE_UP = "mouseUp";
   constructor(type, bubbles = true, cancelable = false) {
     super(type, bubbles, cancelable);
   }
 }
+export class Point {
+  constructor(x = 0, y = 0) {
+    this.x = x;
+    this.y = y;
+  }
+  clone() {
+    return new Point(this.x, this.y);
+  }
+  add(p) {
+    return new Point(this.x + p.x, this.y + p.y);
+  }
+  subtract(p) {
+    return new Point(this.x - p.x, this.y - p.y);
+  }
+  get length() {
+    return Math.hypot(this.x, this.y);
+  }
+}
+function world(clip) {
+  let result = new DOMMatrix();
+  for (let c = clip; c; c = c.parent) {
+    const m = new DOMMatrix()
+      .translate(c.x, c.y)
+      .rotate(c.rotation)
+      .scale(c.scaleX, c.scaleY);
+    result.preMultiplySelf(m);
+  }
+  return result;
+}
+function projectPoint(matrix, p) {
+  const { x, y } = matrix.transformPoint(p);
+  return new Point(x, y);
+}
+MovieClip.prototype.localToGlobal = function (point) {
+  return projectPoint(world(this), point);
+};
+MovieClip.prototype.globalToLocal = function (point) {
+  return projectPoint(world(this).inverse(), point);
+};
+let probe;
+function hit(clip, point, exact) {
+  if (!clip.visible || clip._shown === false) return null;
+  for (let i = clip.children.length - 1; i >= 0; i--) {
+    const target = hit(clip.children[i], point, exact);
+    if (target) return target;
+  }
+  const { x, y } = clip.globalToLocal(point);
+  if (!Number.isFinite(x)) return null;
+  const d = clip.def;
+  if ((clip.button || !exact) && d.w)
+    return x >= (d.left ?? 0) &&
+      y >= (d.top ?? 0) &&
+      x < (d.left ?? 0) + d.w &&
+      y < (d.top ?? 0) + d.h
+      ? clip
+      : null;
+  if (!d.art && !clip.graphics.paths.length) return null;
+  // Replay local art into a single pixel to test fills, outlines and text.
+  probe ??= new OffscreenCanvas(1, 1).getContext("2d", {
+    willReadFrequently: true,
+  });
+  probe.reset();
+  probe.translate(0.5 - x, 0.5 - y);
+  for (const shape of d.art ?? []) draw(probe, shape);
+  clip.graphics._paint(probe);
+  return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
+}
+MovieClip.prototype.hitTestPoint = function (x, y, shapeFlag = false) {
+  return !!hit(this, new Point(x, y), shapeFlag);
+};
+
 function linkDocument(link) {
   const bound = new WeakMap();
   const Language = {
@@ -352,6 +426,7 @@ function linkDocument(link) {
         ![
           "flash.display.MovieClip",
           "flash.display.Graphics",
+          "flash.geom.Point",
           "flash.events.Event",
           "flash.text.TextField",
           "flash.events.MouseEvent",
@@ -369,7 +444,11 @@ function linkDocument(link) {
   };
   return link({
     goog,
-    flash: { display: { MovieClip, Graphics }, events: { Event, MouseEvent } },
+    flash: {
+      geom: { Point },
+      display: { MovieClip, Graphics },
+      events: { Event, MouseEvent },
+    },
     org: { apache: { royale: { utils: { Language } } } },
   });
 }
@@ -571,17 +650,45 @@ export async function createPlayer({ container, project, autoplay = false }) {
         (-100 * Math.max(0, def.hit ?? 0)) / scene.width + "cqw",
       );
       button.style.color = def.ink ?? "#122633";
-      button.onclick = () => {
-        if (!running) return;
-        clip.dispatch(new MouseEvent(MouseEvent.CLICK));
-        paint();
-      };
+      button.onclick = (e) => pointer(e, clip);
       clip.button = button;
       host.append(button);
     }
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
+  function pointer(e, control) {
+    if (!running) return;
+    const rect = canvas.getBoundingClientRect();
+    const stage = new Point(
+      ((e.clientX - rect.left) * scene.width) / rect.width,
+      ((e.clientY - rect.top) * scene.height) / rect.height,
+    );
+    const target = control ?? hit(root, stage, true) ?? root;
+    const local = target.globalToLocal(stage);
+    const event = new MouseEvent(
+      {
+        mousedown: MouseEvent.MOUSE_DOWN,
+        mouseup: MouseEvent.MOUSE_UP,
+        mousemove: MouseEvent.MOUSE_MOVE,
+        click: MouseEvent.CLICK,
+      }[e.type],
+    );
+    Object.assign(event, {
+      stageX: stage.x,
+      stageY: stage.y,
+      localX: local.x,
+      localY: local.y,
+      buttonDown: !!e.buttons,
+    });
+    target.dispatch(event);
+    paint();
+  }
+  canvas.onclick =
+    canvas.onmousedown =
+    canvas.onmouseup =
+    canvas.onmousemove =
+      pointer;
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip.currentFrame);
   function render(clip, ancestorShown = true) {
@@ -690,6 +797,11 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip.listeners.clear();
       if (clip.button) clip.button.onclick = null;
     }
+    canvas.onclick =
+      canvas.onmousedown =
+      canvas.onmouseup =
+      canvas.onmousemove =
+        null;
     host.removeEventListener("click", unlock, true);
     sound?.close();
     host.remove();

@@ -152,6 +152,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
     [
       "flash.display.MovieClip",
       "flash.display.Graphics",
+      "flash.geom.Point",
       "flash.events.Event",
       "flash.text.TextField",
       "flash.events.MouseEvent",

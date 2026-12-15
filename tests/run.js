@@ -78,9 +78,12 @@ delete nestedScene.symbols.station.children[1].sync;
 nestedScene.symbols.clock.labels = { hold: 1 };
 nestedScene.symbols.clock.actions = {
   1: `stop(); hand.x = 36; hand.gotoAndStop(3);
+    import flash.geom.Point;
+    var coord:Point=localToGlobal(new Point(20,20));
     graphics.clear();
     graphics.beginFill(0x113355);
     graphics.drawRect(10,10,20,20);
+    if (!hitTestPoint(coord.x,coord.y,true)) graphics.clear();
     graphics.drawCircle(10,50,5);
     graphics.drawRoundRect(0,65,30,20,4);
     graphics.drawEllipse(20,40,9,8);

@@ -16,6 +16,14 @@ export declare class Event {
 }
 export declare class MouseEvent extends Event {
   static readonly CLICK: string;
+  static readonly MOUSE_DOWN: string;
+  static readonly MOUSE_UP: string;
+  static readonly MOUSE_MOVE: string;
+  readonly stageX: number;
+  readonly stageY: number;
+  readonly localX: number;
+  readonly localY: number;
+  readonly buttonDown: boolean;
 }
 export declare class Graphics {
   clear(): void;
@@ -45,7 +53,19 @@ export declare class Graphics {
   drawCircle(x: number, y: number, radius: number): void;
   drawEllipse(x: number, y: number, width: number, height: number): void;
 }
+export declare class Point {
+  constructor(x?: number, y?: number);
+  x: number;
+  y: number;
+  readonly length: number;
+  clone(): Point;
+  add(p: Point): Point;
+  subtract(p: Point): Point;
+}
 export interface Clip {
+  localToGlobal(p: Point): Point;
+  globalToLocal(p: Point): Point;
+  hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
   readonly graphics: Graphics;
   addEventListener(
     type: string,
