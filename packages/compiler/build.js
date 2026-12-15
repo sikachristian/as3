@@ -151,6 +151,11 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   assert(
     [
       "flash.display.MovieClip",
+      "flash.display.DisplayObject",
+      "flash.display.DisplayObjectContainer",
+      "flash.display.Shape",
+      "flash.display.Sprite",
+      "flash.display.Stage",
       "flash.display.Graphics",
       "flash.geom.Point",
       "flash.utils.getTimer",

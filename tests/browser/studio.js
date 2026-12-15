@@ -29,7 +29,9 @@ export async function checkStudio(map) {
       east.gotoAndStop(12);
       east.scaleX = 1.2;
       east.alpha = 0.7;
-      var target:MovieClip = getChildByName("east");
+      import flash.display.DisplayObject;
+      var found:DisplayObject = getChildByName("east");
+      var target:MovieClip=east;
       swapChildren(target, west);
       setChildIndex(target, 0);
       var step:int = target.framesLoaded;

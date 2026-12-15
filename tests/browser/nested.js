@@ -43,6 +43,17 @@ export async function nested(map) {
       canvas.dispatchEvent(
         new MouseEvent("click", { clientX: -10, clientY: -10 }),
       );
+      const badge = player.root.getChildByName("badge");
+      if (
+        badge.x !== 760 ||
+        badge.y !== 320 ||
+        badge.stage !== player.root ||
+        !badge.hitTestPoint(760, 320, true)
+      )
+        throw Error("sprite");
+      const dot = badge.removeChildAt(0);
+      if (dot.stage !== null) throw Error("detached stage");
+      badge.addChild(dot);
       const trace = [];
       const record = (e) =>
         trace.push([

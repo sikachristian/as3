@@ -91,7 +91,7 @@ export class Graphics {
 }
 
 // Function constructors are required by Royale's generated base calls.
-export function MovieClip() {
+export function DisplayObject() {
   this.graphics = new Graphics();
   this.mask = null;
   this.parent = null;
@@ -111,7 +111,26 @@ export function MovieClip() {
 export function EventDispatcher() {
   this.listeners = new Map();
 }
-Object.setPrototypeOf(MovieClip.prototype, EventDispatcher.prototype);
+export function DisplayObjectContainer() {
+  DisplayObject.call(this);
+}
+export function Sprite() {
+  DisplayObjectContainer.call(this);
+}
+export function MovieClip() {
+  Sprite.call(this);
+}
+export function Shape() {
+  DisplayObject.call(this);
+}
+Object.setPrototypeOf(DisplayObject.prototype, EventDispatcher.prototype);
+Object.setPrototypeOf(Shape.prototype, DisplayObject.prototype);
+Object.setPrototypeOf(
+  DisplayObjectContainer.prototype,
+  DisplayObject.prototype,
+);
+Object.setPrototypeOf(Sprite.prototype, DisplayObjectContainer.prototype);
+Object.setPrototypeOf(MovieClip.prototype, Sprite.prototype);
 Object.defineProperties(MovieClip.prototype, {
   currentFrame: {
     get() {
@@ -156,9 +175,18 @@ Object.defineProperties(MovieClip.prototype, {
       );
     },
   },
+});
+Object.defineProperties(DisplayObjectContainer.prototype, {
   numChildren: {
     get() {
       return this.children.length;
+    },
+  },
+});
+Object.defineProperties(DisplayObject.prototype, {
+  stage: {
+    get() {
+      return this.root._stage ?? null;
     },
   },
   root: {
@@ -171,7 +199,7 @@ function checkIndex(index, count) {
   if (!Number.isInteger(index) || index < 0 || index >= count)
     throw new RangeError("Display index " + index);
 }
-Object.assign(MovieClip.prototype, {
+Object.assign(DisplayObjectContainer.prototype, {
   contains(child) {
     for (let c = child; c; c = c.parent) if (c === this) return true;
     return false;
@@ -193,7 +221,8 @@ Object.assign(MovieClip.prototype, {
   },
   addChildAt(child, index) {
     checkIndex(index, this.numChildren + 1);
-    if (child.contains(this)) throw Error("Display list cycle");
+    for (let n = this; n; n = n.parent)
+      if (child === n) throw Error("Display list cycle");
     child.parent?.removeChild(child);
     child.parent = this;
     this.children.splice(index, 0, child);
@@ -222,6 +251,8 @@ Object.assign(MovieClip.prototype, {
     this.children[i] = b;
     this.children[j] = a;
   },
+});
+Object.assign(MovieClip.prototype, {
   enter(target) {
     if (target !== 1) throw Error("Unknown frame " + target);
   },
@@ -414,10 +445,10 @@ function projectPoint(matrix, p) {
   const { x, y } = matrix.transformPoint(p);
   return new Point(x, y);
 }
-MovieClip.prototype.localToGlobal = function (point) {
+DisplayObject.prototype.localToGlobal = function (point) {
   return projectPoint(world(this), point);
 };
-MovieClip.prototype.globalToLocal = function (point) {
+DisplayObject.prototype.globalToLocal = function (point) {
   return projectPoint(world(this).inverse(), point);
 };
 let probe;
@@ -483,7 +514,7 @@ function hit(clip, point, exact) {
   clip.graphics._paint(probe);
   return probe.getImageData(0, 0, 1, 1).data[3] ? clip : null;
 }
-MovieClip.prototype.hitTestPoint = function (x, y, shapeFlag = false) {
+DisplayObject.prototype.hitTestPoint = function (x, y, shapeFlag = false) {
   return !!hit(this, new Point(x, y), shapeFlag);
 };
 
@@ -563,6 +594,11 @@ function linkDocument(link, timers) {
         !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.display.MovieClip",
+          "flash.display.DisplayObject",
+          "flash.display.DisplayObjectContainer",
+          "flash.display.Shape",
+          "flash.display.Sprite",
+          "flash.display.Stage",
           "flash.display.Graphics",
           "flash.geom.Point",
           "flash.utils.getTimer",
@@ -599,7 +635,14 @@ function linkDocument(link, timers) {
         getTimer: () => Math.floor(performance.now() - start),
       },
       geom: { Point },
-      display: { MovieClip, Graphics },
+      display: {
+        MovieClip,
+        Graphics,
+        Sprite,
+        Shape,
+        DisplayObject,
+        DisplayObjectContainer,
+      },
       events: { Event, MouseEvent, KeyboardEvent, EventDispatcher, TimerEvent },
     },
     org: { apache: { royale: { utils: { Language } } } },
@@ -818,6 +861,9 @@ export async function createPlayer({ container, project, autoplay = false }) {
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
+  root._stage = root;
+  root.stageWidth = scene.width;
+  root.stageHeight = scene.height;
   host.onkeydown = host.onkeyup = (e) => {
     if (!running) return;
     const event = new KeyboardEvent(

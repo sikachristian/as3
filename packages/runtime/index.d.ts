@@ -104,45 +104,57 @@ export declare class EventDispatcher {
   willTrigger(type: string): boolean;
   dispatchEvent(event: Event): boolean;
 }
-export interface Clip extends EventDispatcher {
+export declare class DisplayObject extends EventDispatcher {
   localToGlobal(p: Point): Point;
   globalToLocal(p: Point): Point;
   hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
-  mask: Clip | null;
-  readonly graphics: Graphics;
-  readonly parent: Clip | null;
-  readonly root: Clip;
+  mask: DisplayObject | null;
+  readonly parent: DisplayObjectContainer | null;
+  readonly root: DisplayObject;
+  readonly stage:
+    | (Clip & { readonly stageWidth: number; readonly stageHeight: number })
+    | null;
+  name: string;
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  alpha: number;
+  rotation: number;
+  visible: boolean;
+}
+export declare class DisplayObjectContainer extends DisplayObject {
   readonly numChildren: number;
+  addChild(child: DisplayObject): DisplayObject;
+  addChildAt(child: DisplayObject, index: number): DisplayObject;
+  getChildAt(index: number): DisplayObject;
+  getChildByName(name: string): DisplayObject | null;
+  getChildIndex(child: DisplayObject): number;
+  contains(child: DisplayObject): boolean;
+  removeChild(child: DisplayObject): DisplayObject;
+  removeChildAt(index: number): DisplayObject;
+  swapChildren(a: DisplayObject, b: DisplayObject): void;
+  swapChildrenAt(a: number, b: number): void;
+  setChildIndex(child: DisplayObject, index: number): void;
+}
+export declare class Shape extends DisplayObject {
+  readonly graphics: Graphics;
+}
+export declare class Sprite extends DisplayObjectContainer {
+  readonly graphics: Graphics;
+}
+export interface Clip extends Sprite {
+  enabled: boolean;
+  useHandCursor: boolean;
   readonly isPlaying: boolean;
   readonly currentLabel: string | null;
   readonly currentFrameLabel: string | null;
   readonly currentLabels: { name: string; frame: number }[];
   readonly framesLoaded: number;
-  name: string;
-  scaleX: number;
-  scaleY: number;
-  alpha: number;
-  rotation: number;
-  enabled: boolean;
-  useHandCursor: boolean;
-  visible: boolean;
-  addChild(child: Clip): Clip;
-  addChildAt(child: Clip, index: number): Clip;
-  getChildAt(index: number): Clip;
-  getChildByName(name: string): Clip | null;
-  getChildIndex(child: Clip): number;
-  contains(child: Clip): boolean;
-  removeChild(child: Clip): Clip;
-  removeChildAt(index: number): Clip;
-  swapChildren(a: Clip, b: Clip): void;
-  swapChildrenAt(a: number, b: number): void;
-  setChildIndex(child: Clip, index: number): void;
   prevFrame(): void;
   nextFrame(): void;
   readonly currentFrame: number;
   readonly totalFrames: number;
-  x: number;
-  y: number;
   stop(): void;
   play(): void;
   gotoAndStop(frame: string | number): void;

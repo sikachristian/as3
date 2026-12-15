@@ -76,6 +76,18 @@ fs.appendFileSync(
   `
 import flash.utils.Timer;
 import flash.events.TimerEvent;
+import flash.display.Sprite;
+import flash.display.Shape;
+var group:Sprite=new Sprite();
+group.name="badge";
+var badge:Shape=new Shape();
+badge.graphics.beginFill(0xee5500);
+badge.graphics.drawCircle(0,0,10);
+badge.graphics.endFill();
+group.addChild(badge);
+addChild(group);
+group.x=stage.stageWidth-40;
+group.y=stage.stageHeight-40;
 var clockTimer:Timer=new Timer(20,2);
 clockTimer.addEventListener(TimerEvent.TIMER, increment);
 clockTimer.addEventListener(TimerEvent.TIMER_COMPLETE, finish);
