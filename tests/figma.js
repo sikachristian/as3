@@ -5,7 +5,12 @@ import { instrument } from "./collect.js";
 import { readKit } from "../apps/desktop/figma.js";
 export async function checkKit(map) {
   const fixture = JSON.parse(readFileSync("tests/fixtures/kit.json"));
-  const file = "apps/figma/export.js";
+  const manifest = JSON.parse(readFileSync("apps/figma/manifest.json"));
+  assert.ok(manifest.editorType.includes("figma"));
+  assert.ok(manifest.editorType.includes("dev"));
+  assert.ok(manifest.capabilities.includes("inspect"));
+  assert.equal(manifest.main, "export.js");
+  const file = "apps/figma/" + manifest.main;
   const code = instrument(file, file);
   const context = {
     figma: {

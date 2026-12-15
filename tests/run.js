@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
 await import("./collect.js");
+(await import("./bytes.js")).checkBytes();
 (await import("./movieclip.js")).movieclip();
 const { exercise } = await import("./browser/station.js");
 const { validateScene } = await import("../packages/scene/validate.js");
@@ -129,6 +130,20 @@ fs.cpSync("examples/station", "coverage/nested", { recursive: true });
 fs.appendFileSync(
   "coverage/nested/frames/start.as",
   `
+import flash.utils.ByteArray;
+import flash.utils.Endian;
+import flash.errors.EOFError;
+var packet:ByteArray=new ByteArray();
+packet.endian=Endian.LITTLE_ENDIAN;
+packet.writeShort(-300);
+packet.writeUTF("café");
+packet.position=0;
+if(packet[0]==212 && packet.readShort()==-300 && packet.readUTF()=="café"){
+    try { packet.readInt(); }
+    catch (err:EOFError) {
+        if(err.errorID==2030) packet[0] = 17;
+    }
+}
 import flash.utils.Timer;
 import flash.events.TimerEvent;
 import flash.display.Sprite;
@@ -137,6 +152,7 @@ import flash.display.BlendMode;
 import flash.display.SimpleButton;
 var emptyButton:SimpleButton=new SimpleButton();
 emptyButton.name="emptyButton";
+trace("packet",packet[0]);
 addChild(emptyButton);
 var emblem:Emblem = new Emblem();
 emblem.name = "libraryInstance";

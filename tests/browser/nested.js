@@ -15,6 +15,8 @@ export async function nested(map) {
   try {
     const page = await browser.newPage();
     const errors = [];
+    const messages = [];
+    page.on("console", (msg) => messages.push(msg.text()));
     page.on("pageerror", (e) => errors.push(e.message));
     await page.route("**/player.js", (r) =>
       r.fulfill({
@@ -36,6 +38,10 @@ export async function nested(map) {
       20,
     );
     assert.deepEqual(errors, []);
+    assert.ok(
+      messages.includes("packet 17"),
+      "AS3 ByteArray round trip and EOF",
+    );
     const state = await page.evaluate(async () => {
       const { player } = await import("./app.js");
       const { Point, MovieClip, GradientType, Matrix, Graphics } =

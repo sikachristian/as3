@@ -1,3 +1,4 @@
+import { reveal } from "./inspector.js";
 import assert from "node:assert/strict";
 export async function checkEffects(page, upload, click, download) {
   const scene = {
@@ -88,10 +89,14 @@ export async function checkEffects(page, upload, click, download) {
   await upload({ name: "Filters", scene, main, actions: {} });
   const layer = (name) =>
     page.getByTitle(name + " · 1", { exact: true }).click();
-  const button = (name, modifiers = []) =>
-    page.getByRole("button", { name, exact: true }).click({ modifiers });
-  const option = (name, value) =>
-    page.getByLabel(name, { exact: true }).selectOption(value);
+  const button = async (name, modifiers = []) =>
+    (await reveal(page, page.getByText(name, { exact: true }))).click({
+      modifiers,
+    });
+  const option = async (name, value) =>
+    (await reveal(page, page.getByLabel(name, { exact: true }))).selectOption(
+      value,
+    );
   const px = () =>
     page
       .locator("#art canvas")
@@ -103,10 +108,12 @@ export async function checkEffects(page, upload, click, download) {
   await layer("artwork");
   await option("Effect", "color");
   const brightness = page.getByLabel("Brightness %", { exact: true });
+  await reveal(page, brightness);
   await brightness.fill("0");
   await brightness.press("Tab");
   await option("Add effect", "blur");
   const softness = page.getByLabel("Softness", { exact: true });
+  await reveal(page, softness);
   await softness.fill("1");
   await softness.press("Tab");
   assert.deepEqual(await px(), [0, 0, 0, 255]);
@@ -160,7 +167,7 @@ export async function checkEffects(page, upload, click, download) {
   const preset = (label) =>
     panel.getByRole("button", { name: label, exact: true });
   const title = panel.getByLabel("Filter preset name");
-  await panel.locator("summary").click();
+  await (await reveal(page, panel)).locator("summary").click();
   await preset("Save preset").click();
   await page.getByText("Choose a unique preset name.").waitFor();
   await title.fill("Ink <1>");
@@ -198,7 +205,7 @@ export async function checkEffects(page, upload, click, download) {
   await panel.locator("select").selectOption("Ink & shadow");
   assert.equal(await title.inputValue(), "Ink & shadow");
   await button("Disable all effects");
-  await panel.locator("summary").click();
+  await (await reveal(page, panel)).locator("summary").click();
   await preset("Apply preset").click();
   assert.match(await style(), /^blur.*brightness/);
   await click("undo");

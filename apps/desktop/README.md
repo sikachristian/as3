@@ -2,9 +2,19 @@
 
 Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. On this configured Mac, double-click Open AS3 Studio.command to start the local service and open a Chrome app window. Keep its Terminal window open. This is a local application with a browser shell. A standalone signed installer is pending.
 
+## Editor layout
+
+Open **Properties** for the current selection or **Library** for symbols, images and imported kits. The inspector opens one section at a time. Select an empty area of the stage for document settings and exports.
+
+Use **−** and **+** below the stage to zoom. Click the percentage to restore automatic sizing. **Onion skin** reveals its range, outline and pin controls.
+
+Use the side panel icon to collapse the right dock. Drag the dock’s left edge or focus the divider and press the left and right arrow keys to resize it. Double-click the divider to return to 328 px. The timeline button hides the rows and keeps playback available. Both controls leave the project unchanged.
+
+The editor follows the system’s reduced motion preference. The [Figma kit](https://www.figma.com/design/34nDU5oeDUniyByKo8peuR/AS3?node-id=15-4112) and [interactive examples](https://www.figma.com/proto/34nDU5oeDUniyByKo8peuR/AS3?node-id=19-4278) use ArcUI’s dark palette and compact controls. Inter and Lucide assets are bundled locally. See Inter-LICENSE.txt and Lucide-LICENSE.txt.
+
 ## Create an animation
 
-1. Choose New project. Set dimensions, background, frame count and fps in Properties.
+1. Choose **New project**, enter a name, choose a stage preset and click **Create**. Edit the dimensions, background, frame count and fps in Properties.
 2. Choose the square, drag on stage and give the layer a unique AS3 name. Use the arrow to drag existing objects. A faint eight-unit grid and snapping can be switched separately.
 3. Choose the first cell and press Tween. Choose frame 24 on the same row, press Key F6 and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip, Graphic or Button and set the registration point. Clicking a library entry places another linked copy.
 4. For code, choose Actions, enter stop(); on frame 24 and Apply. Timeline playback deliberately ignores code. Test Movie compiles and executes AS3. Close the preview to return.
@@ -129,7 +139,7 @@ Open **Symbol workshop** from Animation Labs and choose Test Movie. Add tokens a
 
 Set OPENAI_API_KEY in the local server environment or in an owner-only .env.local at the project root. Never put a key in an AS3 file, prompt or project. OPENAI_MODEL overrides the default gpt-5.4-mini. The model must support the [Responses API](https://developers.openai.com/api/docs/quickstart) and [structured JSON](https://developers.openai.com/api/docs/guides/structured-outputs). Requests use store=false. API charges and provider data policies apply.
 
-Choose **AS3 Assistant** on a frame. Describe the interaction and use exact instance names where possible. Generate with OpenAI sends the prompt, selection, stage size, timeline labels, frame numbers and instance metadata. It omits artwork bytes and existing scripts. Run local recipe uses templates offline. Both routes compile the proposed project locally before enabling Apply. Check the script, then apply it as a single undoable change. Use Actions to edit and Test Movie to run it. Compilation catches syntax and type errors. Review generated behavior before running or publishing.
+Choose **AS3 Assistant** on a frame. Describe the interaction and use exact instance names where possible. With **OpenAI** selected, the up arrow (Command or Control + Enter) sends the current prompt, selection, stage size, timeline labels, frame numbers and instance metadata. It omits artwork bytes and existing scripts. Choose **Local recipe** to use offline templates. **Stop generating** cancels the pending request. Each request is independent. The drawer shows previous prompts and summaries until you close it. Copy a draft before starting a new request if you want to keep the code. Both routes compile the proposed project locally before enabling Apply. Check the script, then apply it as a single undoable change. Use **Edit in Actions** to adjust a draft before applying it. **Undo** reverses an applied draft from the drawer. **Test Movie** runs the project. Compilation catches syntax and type errors. Review generated behavior before running or publishing.
 
 Try a glowing button that plays "fun movie clip". Matching instances take precedence over library titles. If no asset matches, the assistant adds a clearly labeled sample. Script-drawn controls are visible during playback.
 
@@ -240,3 +250,13 @@ Right-click a frame in an unlocked layer to access frame commands. Enable Span b
 Select the upper bone of a configured arm or leg. Shoulder rotation and Elbow rotation can be free, constrained to minimum and maximum degrees, or locked to an angle. The elbow is relative to the upper bone. With Bones visible, gold arcs show the range. IK targets can travel beyond reach. The constrained bones, FK rotation and deformed mesh share the same solver.
 
 When a browser lacks native Canvas 2D filters, Studio and exported playback apply color adjustment, glow, drop shadow and blur on the isolated layer. The software blur approximates a Gaussian with three box passes. Large canvases can render more slowly, and edge pixels can vary by engine.
+
+### Shape hints
+
+Select the first shape key in a tween with a shape on the following key. In Shape keys, choose Add shape hint. Drag the red letter to the starting outline, then drag the same letter on the ending key to the matching point. The start turns yellow and the end turns green. Use up to 26 pairs, keeping the same order around each outline. Drag a letter off stage to remove its pair. Show shape hints controls visibility, and Remove all shape hints clears the active key's pairs.
+
+### Layer folders
+
+Right-click a layer name and choose Insert folder. The scene header also offers New folder and Paste layers, even on an empty timeline. Drag a layer or folder name onto a folder to nest it. Drop on a layer to move above it. Shift-drop on a folder to move above it. Click the disclosure triangle to collapse or expand a folder. Click a name to select it. Shift-click a second name for a range, or Command-click on macOS and Ctrl-click elsewhere to toggle individual names. Drag the selection or right-click a selected name for layer commands. Option-click or Alt-click a folder switch to isolate its contents. Folder visibility, lock and outline switches affect all descendant layers.
+
+The folder context menu supports naming, subfolders, collapse all, expand all, dissolving a folder while keeping its contents, and editing the entire branch. Delete layers removes the folder and descendants. Duplicate layers creates linked instances with new names and remaps internal masks, motion guides and rig targets. Copy and paste work between timelines of the same project. Pasting into a button is limited to four frames. Undo restores edits.

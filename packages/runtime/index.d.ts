@@ -371,6 +371,7 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   curves?: Partial<Record<Channel, Easing | "">>;
   bendX?: number;
   bendY?: number;
+  hints?: [number | null, number | null][];
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
 export interface Placement extends Partial<Transform>, JointPose {
@@ -427,3 +428,42 @@ export function draw(
   shape: readonly unknown[],
   paint?: CanvasGradient,
 ): void;
+export declare const Endian: {
+  readonly BIG_ENDIAN: "bigEndian";
+  readonly LITTLE_ENDIAN: "littleEndian";
+};
+export declare class EOFError extends Error {
+  constructor(message?: string, id?: number);
+  readonly errorID: number;
+}
+export declare class ByteArray {
+  [index: number]: number;
+  endian: string;
+  length: number;
+  position: number;
+  readonly bytesAvailable: number;
+  clear(): void;
+  readBytes(bytes: ByteArray, offset?: number, length?: number): void;
+  writeBytes(bytes: ByteArray, offset?: number, length?: number): void;
+  writeUTF(value: string): void;
+  writeUTFBytes(value: string): void;
+  readUTF(): string;
+  readUTFBytes(length: number): string;
+  toString(): string;
+  readBoolean(): boolean;
+  writeBoolean(value: boolean): void;
+  readByte(): number;
+  writeByte(value: number): void;
+  readUnsignedByte(): number;
+  readShort(): number;
+  writeShort(value: number): void;
+  readUnsignedShort(): number;
+  readInt(): number;
+  writeInt(value: number): void;
+  readUnsignedInt(): number;
+  writeUnsignedInt(value: number): void;
+  readFloat(): number;
+  writeFloat(value: number): void;
+  readDouble(): number;
+  writeDouble(value: number): void;
+}

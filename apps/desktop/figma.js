@@ -23,9 +23,11 @@ export function readKit(data) {
       return;
     }
     const { r, g, b } = paint.color;
+    const channels = [r, g, b];
+    if (paint.opacity < 1) channels.push(paint.opacity);
     return (
       "#" +
-      [r, g, b]
+      channels
         .map((n) =>
           Math.round(n * 255)
             .toString(16)
@@ -47,7 +49,8 @@ export function readKit(data) {
       return;
     }
     const layers = [];
-    function visit(n, path) {
+    let groupId = 0;
+    function visit(n, path, groups) {
       if (n.visible === false) return;
       const box = n.absoluteBoundingBox;
       const w = Math.max(1, box.width),
@@ -63,6 +66,8 @@ export function readKit(data) {
       };
       function add(value) {
         layers.push({
+          groups,
+          layerName: n.name,
           x: box.x - origin.x,
           y: box.y - origin.y,
           definition: { ...part, ...value },
@@ -71,6 +76,11 @@ export function readKit(data) {
       if (n.type === "TEXT") {
         add({
           field: "output",
+          canvasText: true,
+          align:
+            { CENTER: "center", RIGHT: "right" }[n.style.textAlignHorizontal] ??
+            "left",
+          weight: n.style.fontWeight ?? 400,
           text: n.characters,
           size: n.style.fontSize,
           ink: fill ?? "#222222",
@@ -82,16 +92,25 @@ export function readKit(data) {
           n.type,
         )
       ) {
+        const children = n.children ?? [];
+        groups =
+          n !== node && children.length
+            ? [...groups, { key: ++groupId, name: n.name }]
+            : groups;
         if (fill)
           add({
             kind: "rect",
             fill,
             art: [["rect", 0, 0, w, h, fill, part.radius]],
           });
-        for (const c of n.children ?? []) visit(c, path + " / " + c.name);
+        // Figma can reverse stacking within one auto-layout container.
+        for (const c of n.itemReverseZIndex
+          ? children.slice().reverse()
+          : children)
+          visit(c, path + " / " + c.name, groups);
       } else warn(n, "unsupported " + n.type);
     }
-    visit(node, node.name);
+    visit(node, node.name, []);
     if (!layers.length) return;
     const title = node.name;
     const label = layers.find((l) => l.definition.field)?.definition;
@@ -108,6 +127,7 @@ export function readKit(data) {
       delete d.art;
       delete d.kind;
       delete d.field;
+      delete d.canvasText;
       if (input) {
         d.field = "input";
         d.text = "";
@@ -118,7 +138,7 @@ export function readKit(data) {
         layers: [{ x: 0, y: 0, definition: d }],
       });
     }
-    kit.push({ title, layers });
+    kit.push({ title, layers, width: origin.width, height: origin.height });
   }
   roots.forEach(entry);
   if (!kit.length)

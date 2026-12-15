@@ -1,57 +1,155 @@
-# AS3 Studio · local MVP
+# AS3 Studio
 
-[Editor guide](apps/desktop/README.md) · [Figma import](apps/figma/README.md) · [Woodpecker](https://ci.castgenx.com/repos/8) · [the studio PRD](PRD.md) · [PDF](PRD.pdf) · [Feature audit](docs/features.md) · [Architecture and licensing](docs/architecture.md) · [Compatibility](docs/compatibility.md)
+Draw a scene, animate it on a timeline, and write ActionScript 3 to make it respond to clicks, keys and playback events. AS3 Studio compiles your scripts to JavaScript with Apache Royale and publishes a self-contained HTML file that runs in a modern browser without Flash Player.
 
-Create an animation or interactive UI using a local Chrome-based authoring workspace and JavaScript generated from a limited AS3 profile. The editor, Test Movie and published site share the player. Use trusted projects only. There is no signed installer yet.
+[Get started](#run-locally) · [Editor guide](apps/desktop/README.md) · [AI assistant](#as3-assistant) · [Figma import](apps/figma/README.md) · [Compatibility](docs/compatibility.md) · [Contribute](#contributing)
+
+![Pose Lab open in AS3 Studio with editable arm and leg joints, the document inspector and a 48-frame timeline](docs/studio.png)
+
+**Project status** — An early, local-first editor with a working compiler and browser player. Flash Professional CS6 is the reference for authoring behavior. Studio implements a subset of AS3 and the Flash display APIs. Legacy project import is experimental. Keep a copy of your original files.
 
 ## Run locally
 
-Use Node 24.22.1, npm 11 and Google Chrome. On Apple Silicon, setup can install a checksum-pinned Temurin 17 JRE under .tools. Otherwise set JAVA_HOME to a Java 17 installation first. Run from the project root.
+Use Node.js 24, npm 11, Google Chrome and Java 17. Set `JAVA_HOME` to your Java installation. On Apple Silicon Macs, setup can download a checksum-verified Temurin 17 runtime if `JAVA_HOME` is unset. Setup also uses npm and tar to fetch and verify Apache Royale 0.9.12. Allow network access for installation.
 
 ```sh
+git clone https://github.com/sikachristian/as3.git
+cd as3
 npm ci --ignore-scripts
 npm run setup
-npm test
 npm start
 ```
 
-Open [the project chooser](http://127.0.0.1:4174/). Choose New project, Northbound, Welcome form, Ink, Reach or Timing Lab. Save writes an editable document. Publish builds a self-contained HTML app.
+Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
-Open [Reach](examples/Reach.as3studio) from Animation Labs. Choose Test Movie and drag the gold wrist to pose both limbs. Press Play to animate the wrist, then Return to A to reset. The editable AS3 exposes the drag bounds, mouse listeners and playhead controls.
+### Make your first interactive animation
 
-To compare symbol playback, select [Timing Lab](examples/Timing%20Lab.as3studio). Test Movie shows the same dial as an independent MovieClip and three synchronized Graphics. Start the parent, pause the independent clip and step the parent to inspect individual frames. The [browser regression](tests/browser/timing.js) advances a controlled clock and checks the rendered hands offline.
+1. Open **Northbound**. Choose **Test Movie**, click **Depart** and watch the train stop at frame 288. Use **Replay** to go back to the beginning.
+2. Close Test Movie. Select the first frame and open **Actions** to see how a mouse listener starts the train. The source also lives in [start.as](examples/station/frames/start.as).
+3. Change a keyframe and scrub the timeline. **Play** previews authored motion. **Test Movie** compiles and executes your scripts.
+4. **Save** downloads an editable `.as3studio` project. **Publish** creates the HTML app you can share.
 
-For the separate CLI export, run `npm run preview`. Open [the station](http://127.0.0.1:4173/) or [the bundled version](http://127.0.0.1:4173/bundled.html). The clocks and signal move while the train waits. Click Depart. The train moves until frame 288. Activate Replay by keyboard. A click unlocks Web Audio and triggers one synthesized bell at departure.
+| Open this example | Try this |
+| --- | --- |
+| [Pose Lab](examples/Pose%20Lab.as3studio) | Drag a wrist or ankle, rotate a joint, then pose another frame. |
+| [Reach](examples/Reach.as3studio) | Drag the gold target in Test Movie and compare the result with keyed animation. |
+| [Timing Lab](examples/Timing%20Lab.as3studio) | Pause an independent MovieClip while the synchronized Graphic symbols advance. |
+| [Welcome form](examples/form) | Submit a name with Enter or a click, then edit it again. |
+| [Ink](examples/ink) | Draw a stroke, change color, undo and inspect the trace output. |
 
-Edit [Main.as](examples/station/src/Main.as), [start.as](examples/station/frames/start.as), [end.as](examples/station/frames/end.as) or [project.json](examples/station/project.json). Run `npm run build` and reload. No JavaScript editing is required. Build, dist and coverage are disposable. Keep source outside them.
+## Editor features
 
-| Location | Responsibility |
-|---|---|
-| apps/desktop | Project chooser, stage, library, timeline, AS3 editor and sandboxed Test Movie iframe |
-| packages/scene | Validation of shared symbol and placement data |
-| packages/compiler | AS3 bindings, Royale JS invocation, diagnostic mapping and publishing |
-| packages/runtime | Private ESM player with declarations and no production dependencies |
-| packages/preview | Loopback preview server with a file allowlist |
-| examples/station, examples/form, examples/ink | Editable animation, UI and AS3 drawing application |
-| tests | Negative builds, coverage enforcement and browser verification |
-| tools | Environment bootstrap and preview launcher |
-| build | Compiler output, logs, line mappings, local npm tarball and offline consumer |
-| dist | Self-contained static HTTP export. No server-side compiler required |
+| Area | What you can do |
+| --- | --- |
+| Stage and artwork | Draw primitives and pencil strokes, edit paths, set variable stroke widths, import PNG or JPEG artwork, zoom and snap to a grid. |
+| Timeline | Add scenes, labels, keys and blank frames. Resize rows, preview thumbnails, move or copy ranges across layers, reverse spans and edit poses with onion skinning. |
+| Layers | Nest folders, Shift-select ranges, Command-click or Ctrl-click separate names, drag groups and copy branches. Toggle visibility, lock and colored outlines. Use animated masks and nonprinting guides. |
+| Symbols | Convert artwork with a registration point, edit linked definitions in place, make independent copies, and author MovieClip, Graphic and four-state Button symbols. |
+| Motion | Key transforms, edit easing by property, follow a curved guide, orient to a path and exchange motion presets. Pair up to 26 shape hints to control outline correspondence. |
+| Character animation | Pose two-bone chains with IK targets or FK rotation handles. Set joint limits, lock an angle, reverse the bend and deform a limb mesh. |
+| Compositing | Stack and reorder filters, change color, blur, glow and shadow, apply blend modes and save filter presets. |
+| Text and controls | Set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
+| Sound | Import short WAV or MP3 clips, inspect a waveform, trim, set gain and repeat count, and choose Event, Start, Stop or Stream cues. |
+| Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
 
-The local npm package is a placeholder. Install the generated tarball in a bundler project and use the generated project module.
+## AS3 Assistant
+
+Open **AS3 Assistant** on the frame you want to edit. Name the target instances in Properties first. Choose a mode, enter a request and press Command+Enter or Ctrl+Enter.
+
+| Mode | How it works |
+| --- | --- |
+| **OpenAI** | An optional model uses the Responses API to propose a structured plan for a frame script, interactive button or skeleton. Studio checks the proposed project with the local compiler. A failed generated script can receive one automatic correction attempt. |
+| **Local recipe** | Two deterministic templates create a glowing playback button or an editable skeleton. They run offline without model calls. |
+
+Try these prompts with the corresponding assets in your document.
+
+- “When I click launchButton, go to the departure label and play. Trace the current frame.” Use OpenAI for custom event logic.
+- `Make a glowing button that plays "intro".` Double quotes preserve the target name. If no matching artwork exists, the recipe can add a sample clip.
+- “Rig my character with a skeleton.” For an existing arm, name sibling instances `leftUpperArm`, `leftForearm` and `leftHand` and set their pivots. If no complete chain exists, Studio can propose a sample rig.
+
+Review the draft, use **Edit in Actions** for changes and **Apply** to accept it as one undoable edit. **Stop generating** cancels a pending request. Use **Test Movie** to verify the behavior. Successful compilation only checks the supported syntax and types.
+
+### Configure OpenAI
+
+Set `OPENAI_API_KEY` in the local server environment or an owner-only `.env.local` file at the repository root. Restart the server after changes. The optional `OPENAI_MODEL` setting defaults to `gpt-5.4-mini`. Choose a model that supports structured JSON responses. API billing is separate from the editor.
+
+The local server sends the prompt, selection, frame information, stage dimensions, labels and instance metadata to OpenAI with `store: false`. It omits artwork bytes and existing scripts from the initial model request. A correction request can include the previous generated draft and a generic failure message. Keep secrets out of prompts, projects and shared files. Review the [implementation](apps/desktop/agent.js) and [assistant tests](tests/assistant.js).
+
+## ActionScript and playback
+
+Name a MovieClip instance `dial`, give its symbol at least two frames and put this script on frame 1 of its parent. In Test Movie, each click advances the dial by one frame.
+
+```actionscript
+import flash.events.MouseEvent;
+
+stop();
+dial.stop();
+dial.addEventListener(MouseEvent.CLICK, step);
+
+function step(event:MouseEvent):void {
+    if (dial.currentFrame == dial.totalFrames) dial.gotoAndStop(1);
+    else dial.nextFrame();
+    trace("Dial", dial.currentFrame);
+}
+```
+
+The player supports nested timelines, named children, library class instances, drawing with Graphics, event capture and bubbling, timers, drag bounds, hit testing and a subset of binary I/O with ByteArray. Check [compiler declarations](packages/compiler/api/flash), [runtime code](packages/runtime/index.js) and [behavior tests](tests/browser) before relying on a specific API.
+
+## Formats and limits
+
+| Format | What survives |
+| --- | --- |
+| `.as3studio` | Editable Studio document with scene data, scripts and embedded assets. Use this as your working copy. |
+| HTML | Interactive playback, compiled AS3, controls and audio in a standalone file. Audio starts after user interaction. |
+| PNG sequence and sprite sheet | Transparent canvas frames with JSON timing and frame rectangles. Scripts, native controls and audio are omitted. |
+| WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
+| SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
+| XFL / FLA beta | A small XML subset for one scene with solid rectangles and sampled transforms. Studio can also open a supported XFL folder. Round trips through Adobe CS6 remain unverified. |
+
+**Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and [CS6 baseline](docs/CS6-baseline.md) for open gaps, including longer armatures and complex shape interpolation.
+
+## Build and embed
+
+```sh
+npm run build
+npm run preview
+```
+
+Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
+
+For a static deployment, serve the contents of `dist/`. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
 
 ```js
-import {createPlayer} from "@sikahaus/runtime";
+import { createPlayer } from "@sikahaus/runtime";
 import project from "./project.js";
-const player = await createPlayer({container: document.querySelector("main"), project, autoplay: true});
+
+const player = await createPlayer({
+  container: document.querySelector("main"),
+  project,
+  autoplay: true,
+});
+
 player.pause();
 player.resize();
 player.resume();
+// When removing the player
 player.destroy();
 ```
 
-## Change policy
+## Contributing
 
-Keep 100% statement, line, function and branch coverage from the first change. Add a failing behavior test first. Run `npm test` before merging. Woodpecker is the only CI system. The workflow runs on pushes and pull requests on the Linux worker. GitHub Actions is disabled for this repository. Do not use coverage exclusions to hide product code. Add a coverage adapter before introducing another production language. Include failure cases, reference expectations and regression fixtures for every claimed API. Coverage cannot prove semantic equivalence.
+Start with a small reproducible project and the expected result. For compatibility work, include the relevant Adobe API or manual section, player version and a failing behavior test. Keep planned features in the [feature audit](docs/features.md) separate from verified behavior.
 
-The gate measures executable JS in apps and packages, including the installed runtime, Figma exporter under a test host, plus the station entry and emitted AS3 module. Unmeasured JS/TS application files fail the run. Declarations, compiler-only type stubs, dev bootstrap, launch commands, tests, dependencies and duplicate generated bundles are outside the metric. The bundle also runs without instrumentation. [Verification record](docs/verification.txt).
+- [Desktop editor](apps/desktop) owns authoring, import, assistant and preview.
+- [Scene validation](packages/scene) checks shared symbol and placement data.
+- [Compiler](packages/compiler) maps frame scripts to AS3, invokes Royale and builds the export.
+- [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
+- [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
+
+Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
+
+## License
+
+Original AS3 Studio code is available under the [MIT License](LICENSE). [Inter](apps/desktop/Inter-LICENSE.txt) and [Lucide](apps/desktop/Lucide-LICENSE.txt) retain their own licenses. Apache Royale and other dependencies retain their upstream terms. See [architecture and distribution notes](docs/architecture.md) before redistributing the toolchain.
+
+AS3 Studio is an independent project. Adobe and OpenAI do not sponsor or endorse it.

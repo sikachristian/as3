@@ -1,3 +1,4 @@
+import { reveal } from "./inspector.js";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { solveBones } from "../../packages/runtime/index.js";
@@ -25,10 +26,12 @@ export async function checkLimits(page, upload, click, download) {
   await page.getByTitle("rigLeftArm · 1", { exact: true }).click();
   const field = (n) => page.getByLabel(n, { exact: true });
   const edit = async (n, v) => {
+    await reveal(page, field(n));
     await field(n).fill(v);
     await field(n).press("Tab");
   };
-  const mode = (title, value) => field(title + " rotation").selectOption(value);
+  const mode = async (title, value) =>
+    (await reveal(page, field(title + " rotation"))).selectOption(value);
   await mode("Shoulder", "range");
   await edit("Shoulder minimum", "-25");
   await edit("Shoulder maximum", "40");

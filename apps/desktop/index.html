@@ -4,7 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <title>AS3 Studio</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/studio.css" />
+    <link rel="stylesheet" href="/workspace.css" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute">
@@ -45,74 +47,49 @@
         <section class="templates">
           <div class="overline">START FROM AN EXAMPLE</div>
           <button id="station">
-            <svg viewBox="0 0 450 130" preserveAspectRatio="xMidYMid slice">
-              <rect width="450" height="130" fill="#183342" />
-              <path stroke="#99b6b3" stroke-width="4" d="M0 110h450" />
-              <g fill="#ffba56">
-                <path d="M0 47H209A29 29 0 0 1 209 105H0Z" />
-                <path
-                  stroke="#183342"
-                  stroke-width="19"
-                  stroke-dasharray="46 7"
-                  d="M0 59H224"
-                />
+            <b>Northbound</b><span>Timeline animation · 24 fps</span>
+            <svg viewBox="0 0 362 86" aria-hidden="true">
+              <g fill="#749998">
+                <circle cx="44" cy="72" r="14" />
+                <circle cx="288" cy="72" r="14" />
               </g>
-              <circle cx="366" cy="58" r="37" fill="#e3ece4" />
+              <path fill="#ffb947" d="M0 0H328A34 34 0 0 1 328 68H0Z" />
               <path
-                d="M366 28V58L388 67"
-                stroke="#183342"
-                stroke-width="4"
-                fill="none"
+                stroke="#122633"
+                stroke-width="24"
+                stroke-dasharray="58 6 56 6 56 6 56 6 56 6 38"
+                d="M0 25H350"
               />
-              <path d="M366 58 345 42" stroke="#df5040" stroke-width="3" /></svg
-            ><b>Northbound</b><span>Timeline animation　 ·　 24 fps</span>
+              <path stroke="#d94429" stroke-width="4" d="M0 51H352" />
+            </svg>
           </button>
           <button id="form">
-            <svg viewBox="0 0 450 130" preserveAspectRatio="xMidYMid slice">
-              <rect width="450" height="130" fill="#151f32" />
-              <g transform="translate(360 13)">
-                <circle r="143" fill="#293758" />
-                <circle r="99" fill="#425482" />
-                <circle r="57" fill="#92efcc" />
-              </g>
-              <rect
-                x="34"
-                y="37"
-                width="144"
-                height="24"
-                rx="3"
-                fill="#e3ece4"
-              />
-              <rect
-                x="34"
-                y="72"
-                width="83"
-                height="24"
-                rx="3"
-                fill="#92efcc"
-              />
-              <path
-                stroke="#152438"
-                fill="none"
-                stroke-width="2"
-                d="M65 84h19m-7-6 7 6-7 6"
-              /></svg
-            ><b>Welcome form</b><span>Interactive app　 ·　 2 screens</span>
+            <b>Welcome form</b><span>Interactive app · 2 screens</span
+            ><svg viewBox="0 0 200 80" aria-hidden="true">
+              <rect width="180" height="24" rx="4" fill="#d6e8db" />
+              <rect y="36" width="118" height="32" rx="12" fill="#f2f2f2" />
+              <text x="18" y="57" fill="#141414" font-size="13">
+                ↗　Continue
+              </text>
+            </svg>
           </button>
           <button id="ink">
-            <svg viewBox="0 0 450 130" preserveAspectRatio="xMidYMid slice">
-              <rect width="450" height="130" fill="#fbf8ee" />
-              <g fill="none" stroke-linecap="round" stroke-width="15">
-                <path
-                  stroke="#284ad8"
-                  d="M-15 93 C65 55 148 -20 153 32 S54 137 103 103 Q190 22 210 49 T184 111"
-                />
-                <path
-                  stroke="#ea5245"
-                  d="M183 111 C260 45 367 -2 343 42 S244 146 320 98 Q396 49 471 57"
-                />
-              </g></svg
-            ><b>Ink</b><span>Drawing app　 ·　 AS3 graphics</span>
+            <b>Ink</b><span>Drawing app · AS3 graphics</span>
+            <svg
+              viewBox="0 0 240 128"
+              aria-hidden="true"
+              fill="none"
+              stroke-width="5"
+            >
+              <path
+                stroke="#284ad8"
+                d="M0 93 C65 55 148 -20 153 32 S54 137 103 103 Q190 22 210 49 T184 111"
+              />
+              <path
+                stroke="#ea5245"
+                d="M183 111 C260 45 167 -2 143 42 S44 146 120 98 Q196 49 271 57"
+              />
+            </svg>
           </button>
         </section>
       </div>
@@ -130,8 +107,7 @@
         ><input id="name" aria-label="Project name" /><button id="save">
           Save</button
         ><button id="undo">Undo</button><button id="redo">Redo</button
-        ><button id="kit">Import Figma</button
-        ><input type="file" id="kitFile" accept=".json" hidden />
+        ><button id="kit">Import Figma</button>
         <div class="space"></div>
         <button id="ask">✦ AS3 Assistant</button
         ><button id="actions">ƒx　Actions</button
@@ -194,6 +170,7 @@
             <div id="overlays">
               <div id="selection"></div>
               <svg id="joints"></svg>
+              <svg id="hints"></svg>
               <svg id="sketch" hidden>
                 <polyline
                   fill="none"
@@ -205,43 +182,85 @@
             </div>
           </div>
         </div>
-        <footer id="note" role="status"></footer>
+        <footer>
+          <span id="selectionInfo"></span><span id="note" role="status"></span
+          ><output id="stageSize"></output
+          ><button id="zoomOut" aria-label="Zoom out">−</button
+          ><button id="zoomFit" title="Reset zoom">100%</button
+          ><button id="zoomIn" aria-label="Zoom in">+</button>
+        </footer>
       </section>
       <aside>
-        <div class="bar"><b>Properties</b></div>
+        <div
+          id="dockGrip"
+          role="separator"
+          tabindex="0"
+          aria-label="Resize inspector"
+          aria-orientation="vertical"
+        ></div>
+        <div class="dockHead">
+          <div class="tabs">
+            <button
+              id="propertiesTab"
+              aria-controls="properties"
+              aria-pressed="true"
+            >
+              Properties
+            </button>
+            <button id="libraryTab" aria-controls="assets" aria-pressed="false">
+              Library
+            </button>
+          </div>
+          <button
+            id="dockToggle"
+            title="Collapse side dock"
+            aria-label="Collapse side dock"
+            aria-expanded="true"
+          ></button>
+        </div>
         <div id="properties"></div>
-        <div class="bar">
-          <b>Library</b
-          ><button id="newSymbol" title="New symbol" aria-label="New symbol">
-            ＋
-          </button>
-          <div class="space"></div>
-          <button id="importImage" title="Import PNG or JPEG">Image…</button
-          ><input
-            hidden
-            type="file"
-            id="imageFile"
-            accept="image/png,image/jpeg"
-          /><button id="convert">Symbol F8</button>
-        </div>
-        <input
-          id="search"
-          type="search"
-          aria-label="Search library"
-          placeholder="Search library"
-        />
-        <div id="figmaMode" hidden>
-          <label
-            ><input id="linkedKit" type="checkbox" />Place kit as
-            MovieClip</label
-          >
-        </div>
-        <div id="library"></div>
+        <section id="assets" hidden>
+          <div class="bar">
+            <b>Library</b
+            ><button id="newSymbol" title="New symbol" aria-label="New symbol">
+              ＋
+            </button>
+            <div class="space"></div>
+            <button id="importImage" title="Import PNG or JPEG">Image…</button
+            ><input
+              hidden
+              type="file"
+              id="imageFile"
+              accept="image/png,image/jpeg"
+            /><button id="convert">Symbol F8</button>
+          </div>
+          <input
+            id="search"
+            type="search"
+            aria-label="Search library"
+            placeholder="Search library"
+          />
+          <div id="figmaMode" hidden>
+            <label
+              ><input id="linkedKit" type="checkbox" />Place kit as
+              MovieClip</label
+            >
+          </div>
+          <div id="libraryCount"></div>
+          <div id="library"></div>
+          <p id="emptyLibrary" hidden>No results. Try another name.</p>
+        </section>
       </aside>
       <section class="timeline">
         <div id="timelineGrip" title="Resize timeline"></div>
         <div class="bar">
-          <b>Timeline</b
+          <button
+            id="timeToggle"
+            aria-label="Collapse timeline"
+            title="Collapse timeline"
+            aria-expanded="true"
+          ></button
+          ><b>Timeline</b
           ><button id="centerFrame" title="Center frame">Center</button
           ><select id="frameWidth" aria-label="Frame view">
             <option value="10">Tiny</option>
@@ -289,16 +308,97 @@
         <div id="rows"></div>
       </section>
     </div>
+    <dialog id="newDialog" class="taskWindow" aria-label="New project">
+      <form method="dialog" id="newForm">
+        <div class="bar">
+          <b>New project</b
+          ><button
+            type="button"
+            class="closeWindow"
+            data-close
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <input
+          id="projectTitle"
+          required
+          maxlength="90"
+          aria-label="New project name"
+          value="Untitled"
+        /><select id="preset" aria-label="Stage preset">
+          <option value="800x360">800 × 360　 /　 24 fps</option>
+          <option value="800x440">800 × 440　 /　 24 fps</option>
+          <option value="1280x720">1280 × 720　 /　 24 fps</option>
+          <option value="1920x1080">1920 × 1080　 /　 24 fps</option>
+        </select>
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="confirmnew">Create</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="kitDialog" class="taskWindow" aria-label="Import Figma">
+      <form method="dialog" id="kitForm">
+        <div class="bar">
+          <b>Import Figma</b
+          ><button
+            type="button"
+            class="closeWindow"
+            data-close
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <label class="fileChoice"
+          ><input type="file" id="kitFile" accept=".json" required /><span
+            id="kitName"
+            >Choose a kit JSON file</span
+          ></label
+        ><label class="kitMode"
+          ><input type="checkbox" id="asClip" />Place kit as MovieClip</label
+        ><span id="kitError" role="alert"></span>
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="confirmkit">Import</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="publishDialog" class="taskWindow" aria-label="Publish">
+      <form method="dialog" id="publishForm">
+        <div class="bar">
+          <b>Publish</b
+          ><button
+            type="button"
+            class="closeWindow"
+            data-close
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <strong id="publishName"></strong
+        ><span class="target">Web project　·　Standalone HTML</span>
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="confirmpublish">Publish</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="soundDialog">
       <div class="bar">
         <b>Frame audio</b>
         <div class="space"></div>
-        <button id="assignSound">Assign cue</button
-        ><button data-close>Cancel</button>
+        <button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
       <div class="audioFields">
-        <label
-          >Import <input type="file" id="soundFile" accept=".mp3,.wav"
+        <label class="fileChoice"
+          >Import MP3 or WAV<input
+            type="file"
+            id="soundFile"
+            accept=".mp3,.wav"
         /></label>
         <label
           >Library
@@ -329,6 +429,10 @@
         /></label>
         <div id="soundStatus" role="status"></div>
       </div>
+      <div class="dialogActions">
+        <button type="button" data-close>Cancel</button
+        ><button id="assignSound" class="primary">Assign cue</button>
+      </div>
     </dialog>
 
     <dialog id="frameMenu" aria-label="Timeline frame">
@@ -342,21 +446,45 @@
         ><input type="checkbox" id="spanSelection" />Span based selection</label
       >
     </dialog>
+    <dialog id="timelineMenu">
+      <div class="bar">
+        <button id="rootFolder">New folder</button
+        ><button id="rootPaste">Paste layers</button
+        ><button data-close>Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="folderMenu">
+      <div class="bar">
+        <label
+          >Name <input id="folderName" aria-label="Folder name" maxlength="80"
+        /></label>
+        <button id="renameFolder">Rename</button>
+        <button id="insideFolder">New subfolder</button>
+        <button id="ungroupFolder">Dissolve folder</button>
+        <button id="collapseFolders">Collapse all</button>
+        <button id="expandFolders">Expand all</button>
+        <button data-close>Cancel</button>
+      </div>
+    </dialog>
     <dialog id="layerMenu">
       <div class="bar">
         <b>Layer</b>
         <div class="space"></div>
+        <button id="newFolder">Insert folder</button>
         <button id="guideCommand">Make guide</button
         ><button data-close>Cancel</button>
       </div>
     </dialog>
-    <dialog id="libraryMenu">
+    <dialog id="libraryMenu" class="taskWindow">
       <div class="bar">
-        <b id="libraryTitle"></b>
-        <div class="space"></div>
-        <button id="libraryEdit">Edit</button
-        ><button id="libraryDuplicate">Duplicate symbol</button
-        ><button data-close>Cancel</button>
+        <b>Library symbol</b
+        ><button class="closeWindow" data-close aria-label="Close">×</button>
+      </div>
+      <strong id="libraryTitle"></strong
+      ><button id="libraryDuplicate">Duplicate symbol</button>
+      <div class="dialogActions">
+        <button data-close>Cancel</button
+        ><button class="primary" id="libraryEdit">Edit</button>
       </div>
     </dialog>
     <dialog id="symbolDialog" aria-labelledby="symbolHeading">
@@ -364,8 +492,14 @@
         <div class="bar">
           <b id="symbolHeading">Convert to symbol</b>
           <div class="space"></div>
-          <button type="button" data-close>Cancel</button
-          ><button class="primary" id="makeClip">Create</button>
+          <button
+            type="button"
+            class="closeWindow"
+            data-close
+            aria-label="Close"
+          >
+            ×
+          </button>
         </div>
         <div class="audioFields">
           <label>Name<input id="clipName" required maxlength="90" /></label>
@@ -388,74 +522,118 @@
           <div id="members"></div>
         </details>
         <p id="groupError" role="alert"></p>
+        <div class="dialogActions">
+          <button type="button" data-close>Cancel</button
+          ><button class="primary" id="makeClip">Create</button>
+        </div>
       </form>
     </dialog>
     <dialog id="assistant" aria-labelledby="aiTitle">
       <div class="bar">
         <b id="aiTitle">AS3 Assistant</b>
         <div class="space"></div>
-        <span id="aiContext"></span
+        <button
+          id="newChat"
+          aria-label="New conversation"
+          title="New conversation"
+        >
+          +</button
+        ><span id="aiContext"></span
         ><button id="aiCancel" data-close>Close</button>
       </div>
-      <div class="promptBody">
-        <label for="aiPrompt">What should this frame do?</label>
-        <textarea
-          id="aiPrompt"
-          aria-label="Describe an interaction"
-          maxlength="4000"
-          placeholder="Describe an interaction or name a clip on this timeline…"
-        ></textarea>
-        <div class="aiRow">
-          <button id="rigExample">Example · Character rig</button>
-          <button id="orbExample">Example · Glowing button</button>
+      <section class="chatScroll">
+        <div id="aiWelcome">
+          <h2>What should this frame do?</h2>
+          <p>Choose an example or write your own prompt.</p>
+          <button id="departExample" hidden>Connect the Depart button</button
+          ><button id="rigExample">Build a character rig</button>
+          <button id="orbExample">Make a button glow</button>
         </div>
-        <p>
-          OpenAI receives your prompt, stage size, frame, labels and instance
-          names, types and titles. A failed script may trigger one additional
-          OpenAI request. Local recipes stay on this Mac. Review generated code
-          before running it.
-        </p>
-        <div class="aiRow">
-          <button class="primary" id="aiGenerate">Generate with OpenAI</button
-          ><button id="aiLocal">Run local recipe</button>
-        </div>
+        <div id="chatHistory" role="log" aria-label="Conversation"></div>
         <div id="aiStatus" role="status"></div>
-        <textarea
-          aria-label="Proposed frame script"
-          id="aiCode"
-          readonly
-          spellcheck="false"
-          placeholder="The compiled frame script will appear here. Existing actions are retained."
-        ></textarea>
-        <div class="aiRow">
-          <span>Changes are undoable.</span>
-          <div class="space"></div>
-          <button id="aiApply" class="primary" disabled>Apply to frame</button>
+        <button id="stopGeneration" hidden>Stop generating</button>
+        <section id="review" hidden>
+          <div class="aiRow">
+            <b>ActionScript 3</b><span class="space"></span
+            ><button id="copyDraft">Copy</button>
+          </div>
+          <textarea
+            aria-label="Proposed frame script"
+            id="aiCode"
+            readonly
+            spellcheck="false"
+          ></textarea>
+          <div class="aiRow">
+            <button id="aiApply" class="primary" disabled>Apply to frame</button
+            ><button id="editDraft">Edit in Actions</button
+            ><button id="undoDraft" hidden>Undo</button>
+          </div>
+          <div id="reviewHint">Review the script before running it.</div>
+        </section>
+      </section>
+      <div class="promptBody">
+        <div class="composer">
+          <textarea
+            id="aiPrompt"
+            aria-label="Describe an interaction"
+            maxlength="4000"
+            placeholder="Ask about this frame…"
+          ></textarea>
+          <div class="aiRow">
+            <span id="frameChip"></span
+            ><select id="provider" aria-label="Assistant provider">
+              <option value="openai">OpenAI</option>
+              <option value="local">Local recipe</option></select
+            ><span class="space"></span
+            ><button
+              class="primary"
+              id="aiGenerate"
+              aria-label="Send to OpenAI"
+              title="Send to OpenAI"
+            >
+              ↑
+            </button>
+          </div>
         </div>
+        <details>
+          <summary>What gets shared?</summary>
+          <p>
+            OpenAI receives your prompt, stage size, frame, labels and instance
+            names, types and titles. A failed script may trigger one additional
+            request. Local recipes stay on this Mac. Review generated code
+            before running it.
+          </p>
+        </details>
       </div>
     </dialog>
     <dialog id="code">
       <div class="bar">
         <b>Actions · AS3</b
-        ><select id="source">
-          <option value="action">Current frame</option>
-          <option value="main">Main.as</option>
-        </select>
-        <div class="space"></div>
-        <button id="apply" class="primary">Apply</button
-        ><button data-close>Cancel</button>
+        ><button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
-      <textarea
-        id="script"
-        spellcheck="false"
-        aria-label="ActionScript"
-      ></textarea>
+      <div class="codeTabs">
+        <button id="frameSource" aria-pressed="true">Current frame</button
+        ><button id="mainSource" aria-pressed="false">Main.as</button>
+      </div>
+      <div class="codeBody">
+        <pre id="lineNumbers" aria-hidden="true"></pre>
+        <textarea
+          id="script"
+          spellcheck="false"
+          wrap="off"
+          aria-label="ActionScript"
+        ></textarea>
+      </div>
+      <div class="dialogActions">
+        <span id="codeContext"></span><button data-close>Cancel</button
+        ><button id="apply" class="primary">Apply</button>
+      </div>
     </dialog>
     <dialog id="movie">
       <div class="bar">
         <b id="result"></b>
         <div class="space"></div>
-        <button data-close>Close</button>
+        <button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
       <pre id="error"></pre>
       <iframe title="Test Movie" sandbox="allow-scripts"></iframe>

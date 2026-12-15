@@ -1,4 +1,4 @@
 {
-  "name":"@sikahaus/runtime","version":"0.0.1","private":true,"license":"UNLICENSED",
+  "name":"@sikahaus/runtime","version":"0.0.1","private":true,"license":"MIT",
   "type":"module","exports":"./index.js","types":"./index.d.ts","files":["index.js","index.d.ts"]
 }

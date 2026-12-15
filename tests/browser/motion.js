@@ -1,3 +1,4 @@
+import { reveal } from "./inspector.js";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 export async function checkMotion(page, upload, click) {
@@ -57,7 +58,8 @@ export async function checkMotion(page, upload, click) {
   const read = (label) =>
     page.getByLabel(label, { exact: true }).inputValue().then(Number);
   const panel = page.locator('details[aria-label="Motion presets"]');
-  const open = () => panel.locator("summary").click();
+  const open = async () =>
+    (await reveal(page, panel)).locator("summary").click();
   const command = (label) =>
     panel.getByRole("button", { name: label, exact: true });
   await jump("flight", 3);

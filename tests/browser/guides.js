@@ -1,3 +1,4 @@
+import { reveal } from "./inspector.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 export async function checkGuides(page, upload, click, download) {
@@ -60,10 +61,17 @@ export async function checkGuides(page, upload, click, download) {
     page.getByTitle(name + " · " + n, { exact: true }).click();
   const read = (k) =>
     page.getByLabel(k, { exact: true }).inputValue().then(Number);
-  const link = (name) =>
-    page.getByLabel("Motion guide", { exact: true }).selectOption(name);
-  const command = (name) =>
-    page.getByRole("button", { name, exact: true }).click();
+  const link = async (name) =>
+    (
+      await reveal(page, page.getByLabel("Motion guide", { exact: true }))
+    ).selectOption(name);
+  const command = async (name) =>
+    (
+      await reveal(
+        page,
+        page.locator("#properties").getByText(name, { exact: true }),
+      )
+    ).click();
   await jump("runner");
   await link("dot");
   assert.equal(await read("X"), 0);
@@ -83,6 +91,7 @@ export async function checkGuides(page, upload, click, download) {
   await link("route");
   await jump("route");
   const name = page.getByLabel("Instance", { exact: true });
+  await reveal(page, name);
   await name.fill("road");
   await name.press("Tab");
   await jump("runner");

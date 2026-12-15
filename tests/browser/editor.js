@@ -21,12 +21,49 @@ export async function editor(origin, map) {
     errors.push(e.message);
     console.log(e.message);
   });
-  const click = (id) => page.click("#" + id);
+  const libraryTab = async () => {
+    if (await page.locator("#assets").isHidden())
+      await page.click("#libraryTab");
+  };
+  async function reveal(target) {
+    if (await page.locator("#properties").isHidden())
+      await page.click("#propertiesTab");
+    const group = page
+      .locator("#properties > details[name=inspector]")
+      .filter({ has: target });
+    if ((await group.count()) && !(await group.evaluate((el) => el.open)))
+      await group.locator(":scope > summary").click();
+    return target;
+  }
+  const inspectButton = async (label) =>
+    (await reveal(page.getByText(label, { exact: true }))).click();
+  const click = async (id) => {
+    if (["convert", "newSymbol", "importImage"].includes(id))
+      await libraryTab();
+    if (
+      ["sheet", "videoExport", "swfExport", "xflExport", "flaExport"].includes(
+        id,
+      )
+    )
+      await reveal(page.locator("#" + id));
+    await page.click("#" + id);
+    if (id === "blank") {
+      await page.selectOption("#preset", "800x440");
+      await page.click("#confirmnew");
+    }
+    if (id === "publish") await page.click("#confirmpublish");
+    if (id === "aiApply") {
+      await page.click("#undoDraft");
+      await page.click("#aiApply");
+      await page.click("#aiCancel");
+    }
+  };
   const set = async (target, v) => {
     await target.fill(String(v));
     await target.press("Tab");
   };
-  const prop = (label, v) => set(page.getByLabel(label, { exact: true }), v);
+  const prop = async (label, v) =>
+    set(await reveal(page.getByLabel(label, { exact: true })), v);
   const edit = async (text) => {
     await click("actions");
     await page.fill("#script", text);
@@ -55,6 +92,15 @@ export async function editor(origin, map) {
       buffer: Buffer.from(JSON.stringify(data)),
     });
   try {
+    await page.route("**/workspace.js", (r) =>
+      r.fulfill({
+        contentType: "text/javascript",
+        body: instrument(
+          "apps/desktop/workspace.js",
+          "apps/desktop/workspace.js",
+        ),
+      }),
+    );
     await page.route("**/editor.js", (r) =>
       r.fulfill({
         contentType: "text/javascript",
@@ -121,6 +167,15 @@ export async function editor(origin, map) {
     await (
       await import("./limits.js")
     ).checkLimits(page, upload, click, download);
+    await (
+      await import("./hints.js")
+    ).checkHints(page, upload, click, download);
+    await (
+      await import("./folders.js")
+    ).checkFolders(page, upload, click, download);
+    await (
+      await import("./layer-copy.js")
+    ).checkLayerCopy(page, upload, click, download);
     for (const [id, title] of [
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
@@ -132,7 +187,42 @@ export async function editor(origin, map) {
       assert.equal(await page.inputValue("#name"), title);
       await click("projects");
     }
+    await page.click("#blank");
+    await page.fill("#projectTitle", "  ");
+    await click("confirmnew");
+    assert.equal(await page.inputValue("#name"), "Untitled");
+    await click("projects");
     await click("blank");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const summary = page.locator("#properties summary").first();
+    await summary.click();
+    assert.equal(await page.locator("#properties details[open]").count(), 0);
+    await summary.click();
+    await click("dockToggle");
+    assert.equal(
+      await page.locator("aside").evaluate((el) => el.offsetWidth),
+      48,
+    );
+    await click("libraryTab");
+    assert.ok(await page.isVisible("#assets"));
+    await click("propertiesTab");
+    const grip = page.locator("#dockGrip");
+    await grip.press("ArrowLeft");
+    await grip.press("ArrowRight");
+    await grip.press("Home");
+    const gripBounds = await grip.boundingBox();
+    await page.mouse.move(gripBounds.x + 2, gripBounds.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(gripBounds.x - 38, gripBounds.y + 40);
+    await page.mouse.up();
+    assert.ok(
+      await page.locator("aside").evaluate((el) => el.offsetWidth > 340),
+    );
+    await grip.dblclick();
+    await click("timeToggle");
+    assert.ok(await page.isHidden("#rows"));
+    await click("timeToggle");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.keyboard.press("F8");
     assert.equal(await page.locator("#symbolDialog").isVisible(), false);
     await page.keyboard.press("Control+F8");
@@ -141,6 +231,7 @@ export async function editor(origin, map) {
     await click("makeClip");
     await draw("rect", 368, 200, 64, 40);
     await page.locator("#crumbs button").first().click();
+    await libraryTab();
     const free = page
       .locator("#library")
       .getByText("Free symbol", { exact: true });
@@ -178,11 +269,11 @@ export async function editor(origin, map) {
     await prop("Rotation", 90);
     await prop("Scale X %", 0);
     const inPlace = page.getByText("Edit in place", { exact: true });
-    await inPlace.click();
+    await (await reveal(inPlace)).click();
     assert.match(await page.innerText("#note"), /flattened/);
     await prop("Scale X %", 100);
     await frame(7);
-    await inPlace.click();
+    await (await reveal(inPlace)).click();
     await click("onion");
     await click("onion");
     await draw("rect", 64, 112, -16, 32);
@@ -194,7 +285,7 @@ export async function editor(origin, map) {
       await page.getByLabel("Y", { exact: true }).inputValue(),
       "16",
     );
-    await inPlace.click();
+    await (await reveal(inPlace)).click();
     assert.equal(await page.locator("#crumbs button").count(), 3);
     await surface.dblclick();
     await surface.dblclick();
@@ -236,6 +327,7 @@ export async function editor(origin, map) {
         const source = page
           .locator("#library")
           .getByText("Wrapped rect", { exact: true });
+        await libraryTab();
         await source.dragTo(surface, { targetPosition: { x: 265, y: 120 } });
         assert.equal(await page.getByLabel("Pivot X").inputValue(), "64");
         await click("undo");
@@ -285,7 +377,7 @@ export async function editor(origin, map) {
       await page.mouse.up();
     };
     await page.click('[title="rigLeftArm · 1"]');
-    await page.getByLabel("Layer height").selectOption("2");
+    await (await reveal(page.getByLabel("Layer height"))).selectOption("2");
     await swipe(false);
     assert.equal(
       await page.locator(".track:not(:first-child) .hidden:checked").count(),
@@ -317,7 +409,7 @@ export async function editor(origin, map) {
       .getByText("rigRightHand", { exact: true })
       .click();
     await click("makeClip");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     assert.equal(await page.locator("#joints circle").count(), 3);
     assert.equal(
       await page.getByTitle("rigRightArm · 13", { exact: true }).innerText(),
@@ -331,7 +423,7 @@ export async function editor(origin, map) {
     await click("convert");
     await page.selectOption("#clipType", "button");
     await click("makeClip");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     await page.keyboard.press("F5");
     await page.keyboard.press("Shift+F5");
     assert.equal(
@@ -431,7 +523,7 @@ export async function editor(origin, map) {
       assert.deepEqual(await sizeOfRow(), [width, 26]);
     }
     await click("shortRows");
-    await page.getByLabel("Layer height").selectOption("3");
+    await (await reveal(page.getByLabel("Layer height"))).selectOption("3");
     assert.deepEqual(await sizeOfRow(), [20, 54]);
     await click("undo");
     assert.deepEqual(await sizeOfRow(), [20, 18]);
@@ -444,6 +536,7 @@ export async function editor(origin, map) {
     await click("key");
     await prop("X", 240);
     await frame(3);
+    await click("onion");
     await page.selectOption("#onionSize", "2");
     const opacity = (x) =>
       page
@@ -496,7 +589,9 @@ export async function editor(origin, map) {
     await click("onionLines");
     const wire = page.getByLabel("Outline · rangeBox");
     await wire.click();
-    await page.getByLabel("Layer outline color").fill("#ff0000");
+    await (
+      await reveal(page.getByLabel("Layer outline color"))
+    ).fill("#ff0000");
     const wirePixel = (x) =>
       page
         .locator("#art canvas")
@@ -576,7 +671,7 @@ export async function editor(origin, map) {
     await page.locator("#crumbs button").first().click();
     await rangeCell(1).click();
     await op("copy");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     await op("paste");
     assert.match(await page.innerText("#note"), /recursive/);
     await click("projects");
@@ -621,23 +716,50 @@ export async function editor(origin, map) {
     await click("undo");
     await click("undo");
     await click("ask");
+    await page.fill("#aiPrompt", "");
+    await page.selectOption("#provider", "local");
+    await click("aiGenerate");
     await page.fill("#aiPrompt", "stop");
-    await click("aiLocal");
+    await page.selectOption("#provider", "local");
+    await click("aiGenerate");
     await page
       .locator("#aiStatus")
-      .filter({ hasText: "Local recipe" })
+      .filter({ hasText: "Local recipe supports" })
       .waitFor();
-    await click("aiGenerate");
+    await page.selectOption("#provider", "openai");
+    await page.locator("#aiPrompt").press("Control+Enter");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
     assert.equal(await page.inputValue("#aiCode"), "stop();");
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (value) => {
+        window.copied = value;
+      };
+    });
+    await click("copyDraft");
+    assert.equal(await page.evaluate(() => window.copied), "stop();");
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => {
+        throw Error("Denied");
+      };
+    });
+    await click("copyDraft");
+    assert.equal(await page.innerText("#copyDraft"), "Select all");
+    await page.evaluate(() => {
+      delete navigator.clipboard.writeText;
+    });
+    await page.locator("#aiPrompt").press("a");
+    await page.locator("#aiPrompt").press("Shift+Enter");
+    assert.ok(await page.isHidden("#review"));
+    await page.locator("#aiPrompt").fill("");
     await click("aiCancel");
     await click("actions");
     assert.equal(await page.inputValue("#script"), "");
     await page.click("#code [data-close]");
     await click("ask");
     await click("rigExample");
-    await click("aiLocal");
+    await page.selectOption("#provider", "local");
+    await click("aiGenerate");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
     assert.match(await page.inputValue("#aiCode"), /startDrag/);
     await click("aiApply");
@@ -670,16 +792,16 @@ export async function editor(origin, map) {
     const kinematics = page.getByLabel("Kinematics");
     assert.equal(await kinematics.inputValue(), "ik");
     const deformation = page.getByLabel("Deformation");
-    await deformation.selectOption("@solid");
+    await (await reveal(deformation)).selectOption("@solid");
     await prop("Root width", 36);
     await prop("Tip width", 14);
     await prop("Bend radius", 27);
-    await page.getByLabel("Skin color").fill("#ab4512");
-    await deformation.selectOption({ index: 2 });
+    await (await reveal(page.getByLabel("Skin color"))).fill("#ab4512");
+    await (await reveal(deformation)).selectOption({ index: 2 });
     assert.equal(await page.getByLabel("Bend radius").inputValue(), "27");
-    await deformation.selectOption("");
+    await (await reveal(deformation)).selectOption("");
     for (let i = 0; i < 7; i++) await click("undo");
-    await kinematics.selectOption("fk");
+    await (await reveal(kinematics)).selectOption("fk");
     assert.ok(Math.abs(Number(await tip()) - Number(original) + 32) < 0.001);
     await prop("Upper angle", 0);
     await prop("Bend angle", -90);
@@ -688,7 +810,7 @@ export async function editor(origin, map) {
     assert.ok(Number(await tip()) > fkTip);
     await dragBone("bend", 0, 32);
     assert.ok(Number(await page.getByLabel("Upper angle").inputValue()) > 0);
-    await kinematics.selectOption("ik");
+    await (await reveal(kinematics)).selectOption("ik");
     assert.equal(await kinematics.inputValue(), "ik");
     await frame(2);
     await dragBone("bend", -16, 24);
@@ -738,10 +860,13 @@ export async function editor(origin, map) {
     }
     await click("ask");
     await click("rigExample");
-    await click("aiLocal");
+    await page.selectOption("#provider", "local");
+    await click("aiGenerate");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
     assert.match(await page.innerText("#aiStatus"), /leftHand/);
-    await click("aiApply");
+    await click("editDraft");
+    assert.ok(await page.isDisabled("#mainSource"));
+    await click("apply");
     await page.click('[title="leftUpperArm · 1"]');
     assert.equal(
       await page.getByLabel("Lower bone").inputValue(),
@@ -772,7 +897,8 @@ export async function editor(origin, map) {
     await click("blank");
     await click("ask");
     await click("orbExample");
-    await click("aiLocal");
+    await page.selectOption("#provider", "local");
+    await click("aiGenerate");
     await page.waitForSelector("#aiApply:enabled", { timeout: 15000 });
     assert.match(await page.inputValue("#aiCode"), /gotoAndPlay/);
     await click("aiApply");
@@ -797,20 +923,43 @@ export async function editor(origin, map) {
     await page.click("#code [data-close]");
     await click("projects");
     await click("blank");
+    await (await import("./stacking.js")).checkStacking(page, click, download);
     await click("kit");
     await page.setInputFiles("#kitFile", {
       name: "bad.json",
       mimeType: "application/json",
       buffer: Buffer.from("{}"),
     });
+    await click("confirmkit");
     await page.getByText(/No supported visible/).waitFor();
     await page.setInputFiles("#kitFile", "coverage/selection.json");
+    await page.evaluate(async () => {
+      const file = document.querySelector("#kitFile").files[0];
+      const body = await file.text();
+      file.text = () =>
+        new Promise((resolve) => {
+          window.finishImport = () => resolve(body);
+        });
+      document.querySelector("#confirmkit").click();
+      document.querySelector("#kitDialog").close();
+      window.finishImport();
+    });
+    await click("kit");
+    await page.setInputFiles("#kitFile", "coverage/selection.json");
+    await click("confirmkit");
     await page.getByText(/Library updated/).waitFor();
-    const library = (title) =>
-      page.locator("#library").getByText(title, { exact: true }).last().click();
+    const library = async (title) => {
+      await libraryTab();
+      await page
+        .locator("#library")
+        .getByText(title, { exact: true })
+        .last()
+        .click();
+    };
+    await libraryTab();
     await page.check("#linkedKit");
     await library("Avatar");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     await library("Avatar");
     await page.getByText("A symbol cannot contain itself.").waitFor();
     await page.locator("#crumbs button").first().click();
@@ -819,9 +968,10 @@ export async function editor(origin, map) {
       await page.getByLabel("Library name").inputValue(),
       "Avatar · clip",
     );
-    await page.getByText("Break apart", { exact: true }).click();
+    await inspectButton("Break apart");
     await library("Avatar");
-    await page.getByText("Break apart", { exact: true }).click();
+    await inspectButton("Break apart");
+    await libraryTab();
     await page.uncheck("#linkedKit");
     await library("Avatar");
     await prop("Width", 85);
@@ -844,13 +994,31 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("station");
+    await click("zoomIn");
+    assert.equal(await page.innerText("#zoomFit"), "125%");
+    await click("zoomOut");
+    assert.equal(await page.innerText("#zoomFit"), "100%");
+    await click("zoomFit");
+    await click("ask");
+    await click("departExample");
+    await page.route("**/assistant", (route) => {
+      setTimeout(() => route.abort().catch(() => {}), 700);
+    });
+    await click("aiGenerate");
+    await click("stopGeneration");
+    await page.getByText("Generation stopped.").waitFor();
+    await page.unroute("**/assistant");
+    await click("newChat");
+    await click("aiCancel");
     await frame(25);
     await soundEditor(page);
     await frame(25);
     assert.equal(await page.evaluate(() => window.tones), 0);
     await frame(1);
     await page.click('[title="east · 1"]');
-    await page.getByLabel("Playback", { exact: true }).selectOption("loop");
+    await (
+      await reveal(page.getByLabel("Playback", { exact: true }))
+    ).selectOption("loop");
     await click("onion");
     await click("onion");
     await prop("First frame", 7);
@@ -859,10 +1027,11 @@ export async function editor(origin, map) {
     assert.equal(await page.getByLabel("First frame").inputValue(), "1");
     await click("undo");
     await prop("Library name", "Clock face");
+    await libraryTab();
     await page.fill("#search", "FACE");
     assert.equal(await page.locator("#library button:visible").count(), 1);
     await page.fill("#search", "");
-    await page.getByLabel("Swap symbol").selectOption("light");
+    await (await reveal(page.getByLabel("Swap symbol"))).selectOption("light");
     assert.equal(await page.getByLabel("First frame").inputValue(), "1");
     assert.equal(
       await page.getByLabel("Instance", { exact: true }).inputValue(),
@@ -870,15 +1039,19 @@ export async function editor(origin, map) {
     );
     await click("undo");
     await frame(10);
-    await page.getByLabel("Playback", { exact: true }).selectOption("single");
-    await page.getByLabel("Playback", { exact: true }).selectOption("");
+    await (
+      await reveal(page.getByLabel("Playback", { exact: true }))
+    ).selectOption("single");
+    await (
+      await reveal(page.getByLabel("Playback", { exact: true }))
+    ).selectOption("");
     await frame(1);
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     await page.click('[title="hand · 1"]');
     await prop("Rotation", -15);
     await click("cutFrame");
     await click("undo");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     assert.equal(await page.getByLabel("Symbol name").inputValue(), "needle");
     await page.locator("#crumbs button").first().click();
     await click("extend");
@@ -920,7 +1093,7 @@ export async function editor(origin, map) {
     await page.click("#groupBox summary");
     await page.locator("#members input").nth(1).check();
     await click("makeClip");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     assert.equal(await page.locator("#rows .track").count(), 3);
     await click("projects");
     await upload(small);
@@ -1102,10 +1275,7 @@ export async function editor(origin, map) {
     await guideRow.click({ button: "right" });
     await click("guideCommand");
     await guideRow.click();
-    await page
-      .locator("#properties")
-      .getByText("Make guide", { exact: true })
-      .click();
+    await inspectButton("Make guide");
     const guidePixels = async () => {
       await click("test");
       const c = page.frameLocator("iframe").locator("canvas");
@@ -1126,13 +1296,17 @@ export async function editor(origin, map) {
       [255, 0, 0],
     ]);
     await page.locator(".track:first-child button:first-child").click();
-    await page.getByLabel("Publish hidden layers").selectOption("exclude");
+    await (
+      await reveal(page.getByLabel("Publish hidden layers"))
+    ).selectOption("exclude");
     assert.deepEqual(await guidePixels(), [
       [0, 0, 255],
       [0, 0, 255],
     ]);
     await download("sheet");
-    await page.getByLabel("Publish hidden layers").selectOption("include");
+    await (
+      await reveal(page.getByLabel("Publish hidden layers"))
+    ).selectOption("include");
     await download("sheet");
     await click("projects");
     const videoDoc = structuredClone(sprites);
@@ -1280,7 +1454,7 @@ export async function editor(origin, map) {
     const archive = await download("sheet");
     await archive.saveAs("coverage/frames.zip");
     await page.click('[title="box · 1"]');
-    await page.getByText("Pick frame", { exact: true }).click();
+    await inspectButton("Pick frame");
     await page.getByTitle("Choose frame 2", { exact: true }).click();
     assert.equal(await page.getByLabel("First frame").inputValue(), "2");
     const bytes = await readFile(await archive.path());
@@ -1342,9 +1516,9 @@ export async function editor(origin, map) {
     await frame(46);
     await prop("Scene start", "Opening");
     await prop("Scene start", "Credits");
-    await page.getByLabel("Go to scene").selectOption("1");
+    await (await reveal(page.getByLabel("Go to scene"))).selectOption("1");
     await click("extend");
-    await page.getByLabel("Go to scene").selectOption("47");
+    await (await reveal(page.getByLabel("Go to scene"))).selectOption("47");
     assert.equal(await page.inputValue("#frame"), "47");
     await click("cutFrame");
     await prop("Scene start", "");
@@ -1394,15 +1568,15 @@ export async function editor(origin, map) {
     await cdp.detach();
     const profile = page.getByLabel("Width profile");
     assert.equal(await profile.inputValue(), "pressure");
-    await profile.selectOption("tilt");
+    await (await reveal(profile)).selectOption("tilt");
     await prop("Stroke width", 12);
     await draw("pencil", 460, 200, 100, 48);
-    await profile.selectOption("taper");
-    await profile.selectOption("brush");
-    await profile.selectOption("");
+    await (await reveal(profile)).selectOption("taper");
+    await (await reveal(profile)).selectOption("brush");
+    await (await reveal(profile)).selectOption("");
     await prop("Stroke width", 8);
-    await page.getByLabel("Line style").selectOption("dot");
-    await page.getByLabel("Paint style").selectOption("radial");
+    await (await reveal(page.getByLabel("Line style"))).selectOption("dot");
+    await (await reveal(page.getByLabel("Paint style"))).selectOption("radial");
     await prop("Height", 85);
     await color("Fill", "#aabbcc");
     await draw("line", 450, 350, 100, 0);
@@ -1417,14 +1591,14 @@ export async function editor(origin, map) {
     await prop("Outline", 3);
     await color("Outline color", "#aabbcc");
     const paint = page.getByLabel("Paint style");
-    await paint.selectOption("linear");
+    await (await reveal(paint)).selectOption("linear");
     await prop("Angle", 45);
     await color("End color", "#ff00ff");
-    await page.getByLabel("Line style").selectOption("dash");
+    await (await reveal(page.getByLabel("Line style"))).selectOption("dash");
     await draw("select", 72, 72, 32, 32);
     await page.keyboard.press("F8");
     await click("makeClip");
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Edit symbol");
     await prop("Symbol name", "Card");
     await prop("Frames", 12);
     await keyCell("content", 1).click();
@@ -1438,8 +1612,8 @@ export async function editor(origin, map) {
     await edit("stop(); content.x=12;");
     await frame(1);
     await draw("circle", 280, 180, 40, 40);
-    await page.getByText("Make unique", { exact: true }).click();
-    await page.getByText("Edit symbol", { exact: true }).click();
+    await inspectButton("Make unique");
+    await inspectButton("Edit symbol");
     assert.equal(await page.locator("#crumbs button").count(), 3);
     await page.locator("#crumbs button").nth(1).click();
     await page.locator("#crumbs button").first().click();
@@ -1448,7 +1622,7 @@ export async function editor(origin, map) {
     await prop("AS3 class", "FirstCard");
     await prop("AS3 class", "");
     await prop("AS3 class", "PanelCard");
-    await page.getByText("Pick frame", { exact: true }).click();
+    await inspectButton("Pick frame");
     await page.getByText("Later", { exact: true }).click();
     await page.getByText("Earlier", { exact: true }).click();
     const idle = page.getByTitle("Choose frame 6 · idle");
@@ -1463,8 +1637,9 @@ export async function editor(origin, map) {
     assert.equal(await page.getByLabel("First frame").inputValue(), "6");
     await click("undo");
     assert.equal(await page.getByLabel("First frame").inputValue(), "1");
-    await page.getByText("Duplicate", { exact: true }).click();
-    await page.getByText("Delete", { exact: true }).click();
+    await inspectButton("Duplicate");
+    await inspectButton("Delete");
+    await libraryTab();
     await page.locator("#library button").first().click();
     await click("undo");
     await click("redo");
@@ -1480,9 +1655,9 @@ export async function editor(origin, map) {
     await prop("Scale X %", 200);
     await prop("Scale Y %", 50);
     await prop("Opacity %", 40);
-    await page.getByText("Copy pose", { exact: true }).click();
+    await inspectButton("Copy pose");
     await frame(9);
-    await page.getByText("Paste pose", { exact: true }).click();
+    await inspectButton("Paste pose");
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),
       "400",
@@ -1509,12 +1684,14 @@ export async function editor(origin, map) {
       "236",
     );
     await frame(1);
-    await page.getByLabel("Easing").selectOption("in");
+    await (await reveal(page.getByLabel("Easing"))).selectOption("in");
     await prop("Bend X", 10);
     await prop("Bend Y", -20);
-    await page.getByLabel("Motion channel").selectOption("rotation");
+    await (
+      await reveal(page.getByLabel("Motion channel"))
+    ).selectOption("rotation");
     const curve = page.getByLabel("Channel curve");
-    await curve.selectOption("custom");
+    await (await reveal(curve)).selectOption("custom");
     await prop("Time 1", 0.5);
     await prop("Value 1", 0);
     await prop("Time 2", 0.5);
@@ -1525,14 +1702,14 @@ export async function editor(origin, map) {
       "11.25",
     );
     await frame(1);
-    await curve.selectOption("out");
+    await (await reveal(curve)).selectOption("out");
     await frame(11);
     assert.equal(
       await page.getByLabel("Rotation", { exact: true }).inputValue(),
       "67.5",
     );
     await frame(1);
-    await curve.selectOption("");
+    await (await reveal(curve)).selectOption("");
     await frame(11);
     assert.equal(
       await page.getByLabel("X", { exact: true }).inputValue(),
@@ -1564,17 +1741,17 @@ export async function editor(origin, map) {
     await set(page.locator("#label"), "");
     await set(page.locator("#label"), "begin");
     await draw("rect", 650, 310, 65, 80);
-    await page.getByText("Shape key", { exact: true }).click();
+    await inspectButton("Shape key");
     await color("Key fill", "#ff0000");
     await click("tween");
     await frame(21);
-    await page.getByText("Shape key", { exact: true }).click();
-    await page.getByLabel("Key shape").selectOption("ellipse");
+    await inspectButton("Shape key");
+    await (await reveal(page.getByLabel("Key shape"))).selectOption("ellipse");
     await color("Key fill", "#0000ff");
     await frame(11);
-    await page.getByText("Shape key", { exact: true }).click();
+    await inspectButton("Shape key");
     assert.equal(await page.getByLabel("Key fill").inputValue(), "#800080");
-    await page.getByLabel("Key shape").selectOption("diamond");
+    await (await reveal(page.getByLabel("Key shape"))).selectOption("diamond");
     await click("undo");
     await frame(1);
     await page.click(".track:first-child button:first-child");
@@ -1585,11 +1762,10 @@ export async function editor(origin, map) {
     await frame(1);
     await draw("circle", 240, 16, 80, 80);
     await prop("Width", 88);
-    await paint.selectOption("linear");
-    await page.getByText("Paste pose", { exact: true }).click();
-    await page.getByText("Clear key · ⇧F6", { exact: true }).click();
-    const layer = (label) =>
-      page.getByRole("button", { name: label, exact: true }).click();
+    await (await reveal(paint)).selectOption("linear");
+    await inspectButton("Paste pose");
+    await inspectButton("Clear key · ⇧F6");
+    const layer = inspectButton;
     await layer("Lower layer");
     await layer("Raise layer");
     await layer("Hide layer");
@@ -1601,7 +1777,9 @@ export async function editor(origin, map) {
     await page.locator(".track").last().locator("button").first().click();
     await layer("Unlock layer");
     await prop("Library name", "");
-    await page.getByLabel("Swap symbol").selectOption({ label: "Card" });
+    await (
+      await reveal(page.getByLabel("Swap symbol"))
+    ).selectOption({ label: "Card" });
     await click("undo");
     await prop("Rotation", 90);
     await draw("select", 210, 40, 0, 0);
@@ -1609,7 +1787,9 @@ export async function editor(origin, map) {
       await page.getByLabel("Rotation", { exact: true }).inputValue(),
       "90",
     );
-    await page.getByLabel("Blend mode").selectOption("multiply");
+    await (
+      await reveal(page.getByLabel("Blend mode"))
+    ).selectOption("multiply");
     await prop("Pivot X", 21);
     await prop("Pivot Y", 32);
     await layer("Center pivot");
@@ -1618,27 +1798,29 @@ export async function editor(origin, map) {
     assert.equal(await page.getByLabel("Pivot Y").inputValue(), "44");
     await layer("Reset pivot");
     const effect = page.getByLabel("Effect", { exact: true });
-    await effect.selectOption("shadow");
+    await (await reveal(effect)).selectOption("shadow");
     await prop("Softness", 0);
     await prop("Offset X", 12);
     await prop("Offset Y", 7);
     await color("Effect color", "#dd0044");
-    await effect.selectOption("glow");
-    await effect.selectOption("blur");
-    await effect.selectOption("color");
+    await (await reveal(effect)).selectOption("glow");
+    await (await reveal(effect)).selectOption("blur");
+    await (await reveal(effect)).selectOption("color");
     await prop("Brightness %", 120);
     await prop("Contrast %", 110);
     await prop("Saturation %", 30);
     await prop("Hue", 40);
-    await effect.selectOption("");
+    await (await reveal(effect)).selectOption("");
     await click("undo");
     assert.equal(await effect.inputValue(), "color");
-    await page.getByText("Shape key", { exact: true }).click();
+    await inspectButton("Shape key");
     await prop("Outline", 4);
-    await paint.selectOption("radial");
+    await (await reveal(paint)).selectOption("radial");
     await prop("Instance", "aperture");
     await page.click('[title="panel · 1"]');
-    await page.getByLabel("Mask layer").selectOption("aperture");
+    await (
+      await reveal(page.getByLabel("Mask layer"))
+    ).selectOption("aperture");
     await page.click('[title="aperture · 1"]');
     await prop("Instance", "windowShape");
     await layer("Delete");
@@ -1655,11 +1837,13 @@ export async function editor(origin, map) {
     await draw("rect", 40, 330, 80, 10);
     await prop("Instance", "upperBone");
     const lower = page.getByLabel("Lower bone");
-    await lower.selectOption("lowerBone");
-    await lower.selectOption("");
-    await lower.selectOption("lowerBone");
-    await page.getByLabel("IK target").selectOption("goal");
-    await page.getByLabel("Elbow", { exact: true }).selectOption("reverse");
+    await (await reveal(lower)).selectOption("lowerBone");
+    await (await reveal(lower)).selectOption("");
+    await (await reveal(lower)).selectOption("lowerBone");
+    await (await reveal(page.getByLabel("IK target"))).selectOption("goal");
+    await (
+      await reveal(page.getByLabel("Elbow", { exact: true }))
+    ).selectOption("reverse");
     await prop("Upper length", 90);
     await prop("Lower length", 70);
     await page.click('[title="lowerBone · 1"]');
@@ -1684,19 +1868,23 @@ export async function editor(origin, map) {
       ["Typeface", "monospace"],
       ["Weight", "700"],
     ])
-      await page.getByLabel(title, { exact: true }).selectOption(v);
+      await (
+        await reveal(page.getByLabel(title, { exact: true }))
+      ).selectOption(v);
     await prop("Tracking", 2);
     await prop("Type size", 26);
     await color("Text color", "#212121");
     await draw("input", 400, 120, 220, 48);
     await prop("Max characters", 5);
     const mode = page.getByLabel("Entry mode");
-    await mode.selectOption("password");
-    await mode.selectOption("multiline");
+    await (await reveal(mode)).selectOption("password");
+    await (await reveal(mode)).selectOption("multiline");
     await draw("button", 400, 200, 150, 50);
     await prop("Caption", "");
     await prop("Caption", "Start");
-    await page.getByLabel("Effect", { exact: true }).selectOption("shadow");
+    await (
+      await reveal(page.getByLabel("Effect", { exact: true }))
+    ).selectOption("shadow");
     await color("Over", "#987654");
     await color("Down", "#654321");
     await prop("Hit padding", 10);
@@ -1716,10 +1904,10 @@ export async function editor(origin, map) {
       'import flash.events.MouseEvent;\nstop();\nvar card:PanelCard=new PanelCard();\ncard.gotoAndStop(6);\ncard.y=250;\naddChild(card);\ntrace("Library",card.content.x,panel.currentFrame);\nstartButton.addEventListener(MouseEvent.CLICK,go);\nfunction go(e:MouseEvent):void {trace("Jump to", 2);gotoAndPlay(1,"Second");}',
     );
     await click("actions");
-    await page.selectOption("#source", "main");
+    await click("mainSource");
     await click("apply");
     await click("actions");
-    await page.selectOption("#source", "action");
+    await click("frameSource");
     await page.click("#code [data-close]");
     const saved = await download("save");
     await click("projects");

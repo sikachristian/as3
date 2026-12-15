@@ -26,7 +26,7 @@
       "children":[{"name":"hand","symbol":"needle","track":["rotation",1,24,0,345,"linear"]}]},
     "needle":{"frames":12,"art":[["rect",-2,-32,4,34,"#d94429"],["circle",0,0,5,"#122633"]],
       "children":[{"name":"tip","symbol":"light","y":-26,"track":["y",1,12,-26,-13,"linear"]}]},
-    "train":{"frames":1,"art":[
+    "train":{"w":362,"h":86,"frames":1,"art":[
       ["circle",44,72,14,"#749998"],["circle",288,72,14,"#749998"],
       ["rect",0,0,328,68,"#ffb947"],["circle",328,34,34,"#ffb947"],
       ["rect",0,13,350,24,"#122633"],["rect",0,49,352,4,"#d94429"],

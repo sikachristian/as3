@@ -1,3 +1,4 @@
+import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
   easeAt,
   solveBones,
@@ -27,7 +28,20 @@ let path = [],
   players = [],
   past = [],
   future = [];
-const note = (message) => ($("note").textContent = message);
+let toastTimer;
+const note = (message) => {
+  const status = $("note");
+  status.textContent = message;
+  status.classList.toggle("hint", message.startsWith("Select a layer or drag"));
+  clearTimeout(toastTimer);
+  status.classList.toggle(
+    "toast",
+    /Saved locally|exported|already exists|failed|Rendering PNG|Encoding WebM/i.test(
+      message,
+    ),
+  );
+  toastTimer = setTimeout(() => status.classList.remove("toast"), 2600);
+};
 const symbol = (p) => scene.symbols[p.symbol];
 const current = () => items[selected];
 const snapshot = () => clone({ doc, selected, frame, path, contexts });
@@ -68,6 +82,7 @@ async function openProject(data) {
   const cache = new Map();
   for (const d of Object.values(data.scene.symbols))
     if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
+  zoom = null;
   images = cache;
   $("onionSize").value = "2";
   $("onionLines").classList.remove("active");
@@ -76,6 +91,7 @@ async function openProject(data) {
   $("anchorOnion").classList.remove("active");
   copiedPose = null;
   frameClipboard = null;
+  layerClipboard = null;
   $("linkedKit").checked = false;
   $("search").value = "";
   doc = clone(data);
@@ -97,17 +113,23 @@ async function openProject(data) {
 for (const id of ["timing", "reach", "workshop", "posing"])
   $(id).onclick = async () => openProject(await (await fetch("/" + id)).json());
 $("ink").onclick = () => openProject(ink);
-$("station").onclick = () => openProject(station);
+$("station").onclick = () => openProject({ ...station, name: "Northbound" });
 $("form").onclick = () => openProject(form);
-$("blank").onclick = () =>
+$("blank").onclick = () => {
+  $("newForm").reset();
+  $("newDialog").showModal();
+  $("projectTitle").select();
+};
+$("newForm").onsubmit = () => {
+  const [width, height] = $("preset").value.split("x").map(Number);
   openProject({
-    name: "Untitled",
+    name: $("projectTitle").value.trim() || "Untitled",
     main: form.main,
     actions: {},
     scene: {
       version: 1,
-      width: 800,
-      height: 440,
+      width,
+      height,
       fps: 24,
       root: "scene",
       symbols: {
@@ -116,11 +138,12 @@ $("blank").onclick = () =>
           children: [],
           scripts: {},
           labels: {},
-          art: [["rect", 0, 0, 800, 440, "#ffffff"]],
+          art: [["rect", 0, 0, width, height, "#ffffff"]],
         },
       },
     },
   });
+};
 import { readXfl, writeXfl, readFolder, checksum } from "./xfl.js";
 function saveLegacy(extension) {
   try {
@@ -503,7 +526,10 @@ function download(content, extension) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
-$("save").onclick = () => download(JSON.stringify(doc, null, 2), ".as3studio");
+$("save").onclick = () => {
+  download(JSON.stringify(doc, null, 2), ".as3studio");
+  note("Saved locally");
+};
 $("name").onchange = (e) => {
   checkpoint();
   doc.name = e.target.value;
@@ -526,6 +552,126 @@ function keyJoint(layer, patch) {
   } else Object.assign(layer, patch);
 }
 const degrees = (a) => (a * 180) / Math.PI;
+let showHints = true;
+function shapeSegments(p) {
+  const times = Object.keys(p.keys).map(Number);
+  const i = times.indexOf(frame);
+  const previous = p.keys[times[i - 1]],
+    here = p.keys[frame],
+    next = p.keys[times[i + 1]];
+  return {
+    outgoing: here.tween && next?.shape,
+    incoming:
+      previous?.tween && previous.shape && previous.hints?.length
+        ? previous
+        : null,
+  };
+}
+function shapeHintControls(box, p) {
+  const { incoming, outgoing } = shapeSegments(p);
+  const key = p.keys[frame];
+  if (outgoing) {
+    const add = button(box, "Add shape hint", () => {
+      checkpoint();
+      key.hints ??= [];
+      key.hints.push([null, null]);
+      showHints = true;
+      refresh();
+    });
+    add.disabled = key.hints?.length >= 26;
+  }
+  if (incoming || key.hints?.length) {
+    button(
+      box,
+      "Show shape hints",
+      () => {
+        showHints = !showHints;
+        refresh();
+      },
+      showHints,
+    );
+    button(box, "Remove all shape hints", () => {
+      checkpoint();
+      if (incoming) delete incoming.hints;
+      delete key.hints;
+      refresh();
+    });
+  }
+}
+function drawHints() {
+  const svg = $("hints"),
+    p = current();
+  svg.replaceChildren();
+  if (!showHints || !p?.keys?.[frame]?.shape || p.locked || p.hidden) return;
+  svg.setAttribute("viewBox", $("joints").getAttribute("viewBox"));
+  const { incoming, outgoing } = shapeSegments(p);
+  const d = symbol(p),
+    key = p.keys[frame],
+    matrix = placementMatrix(pose(p, frame), p);
+  const coords = key.shape.points.map(([x, y]) =>
+    matrix.transformPoint({ x: x * d.w, y: y * d.h }),
+  );
+  const center = matrix.transformPoint({ x: d.w / 2, y: d.h / 2 });
+  for (const [side, owner] of [
+    [0, outgoing && key],
+    [1, incoming],
+  ]) {
+    if (!owner?.hints) continue;
+    owner.hints.forEach((pair, i) => {
+      const index = pair[side];
+      const at = coords[index] ?? center;
+      const group = document.createElementNS(svg.namespaceURI, "g");
+      const letter = String.fromCharCode(97 + i);
+      group.setAttribute(
+        "aria-label",
+        "Shape hint " + letter + (side ? " end" : " start"),
+      );
+      group.innerHTML =
+        '<circle r="10"/><text y="4" text-anchor="middle">' +
+        letter +
+        "</text>";
+      const move = ({ x, y }) =>
+        group.setAttribute("transform", "translate(" + x + " " + y + ")");
+      move(at);
+      group.setAttribute(
+        "fill",
+        index === null ? "#ff6464" : side ? "#65e897" : "#ffdc54",
+      );
+      svg.append(group);
+      group.onpointerdown = (e) => {
+        e.stopPropagation();
+        stop();
+        group.setPointerCapture(e.pointerId);
+        group.onpointermove = (ev) => move(point(ev, false));
+        group.onpointerup = group.onpointercancel = (ev) => {
+          group.onpointermove =
+            group.onpointerup =
+            group.onpointercancel =
+              null;
+          if (ev.type === "pointercancel") return drawHints();
+          const rect = $("surface").getBoundingClientRect();
+          checkpoint();
+          if (
+            ev.clientX < rect.left ||
+            ev.clientX > rect.right ||
+            ev.clientY < rect.top ||
+            ev.clientY > rect.bottom
+          )
+            owner.hints.splice(i, 1);
+          else {
+            const q = point(ev, false);
+            const distances = coords.map((v) =>
+              Math.hypot(q.x - v.x, q.y - v.y),
+            );
+            const nearest = Math.min(...distances);
+            pair[side] = nearest <= 16 ? distances.indexOf(nearest) : null;
+          }
+          refresh();
+        };
+      };
+    });
+  }
+}
 function jointOverlay() {
   const svg = $("joints");
   svg.replaceChildren();
@@ -676,6 +822,18 @@ function offset(axis) {
 }
 function highlight(b) {
   $("selection").hidden = !b?.visible;
+  $("selectionInfo").textContent =
+    b?.visible && current()
+      ? current().name +
+        "　/　X " +
+        Math.round(b.x) +
+        "　Y " +
+        Math.round(b.y) +
+        "　W " +
+        Math.round(b.w) +
+        "　H " +
+        Math.round(b.h)
+      : "";
   if (b)
     Object.assign($("selection").style, {
       transformOrigin: "0 0",
@@ -686,11 +844,34 @@ function highlight(b) {
       height: (100 * b.h) / scene.height + "%",
     });
 }
-function layout() {
-  const scale = Math.min(
-    ($("mat").clientWidth - 54) / scene.width,
-    ($("mat").clientHeight - 54) / scene.height,
+let zoom = null;
+function adjustZoom(ratio) {
+  zoom = Math.min(
+    4,
+    Math.max(
+      0.1,
+      ($("surface").getBoundingClientRect().width / scene.width) * ratio,
+    ),
   );
+  layout();
+}
+$("zoomIn").onclick = () => adjustZoom(1.25);
+$("zoomOut").onclick = () => adjustZoom(0.8);
+$("zoomFit").onclick = () => {
+  zoom = null;
+  layout();
+};
+function layout() {
+  const scale =
+    zoom ??
+    Math.min(
+      $("work").classList.contains("rail") ||
+        $("work").classList.contains("compactTime")
+        ? 1.25
+        : 1,
+      ($("mat").clientWidth - 54) / scene.width,
+      ($("mat").clientHeight - 54) / scene.height,
+    );
   Object.assign($("surface").style, {
     width: scene.width * scale + "px",
     height: scene.height * scale + "px",
@@ -700,6 +881,8 @@ function layout() {
   m.f *= scale;
   $("overlays").style.transform = m.toString();
   $("overlays").classList.toggle("inPlace", !!contexts[path.length - 1]);
+  $("stageSize").textContent = scene.width + " × " + scene.height;
+  $("zoomFit").textContent = Math.round(scale * 100) + "%";
   $("guide").style.backgroundSize = scale * 8 + "px " + scale * 8 + "px";
 }
 new ResizeObserver(() => {
@@ -725,7 +908,7 @@ function scrubStart(event) {
       ),
     );
     if (next === frame) return;
-    for (const row of $("rows").children) {
+    for (const row of timelineTracks()) {
       row.children[frame].classList.remove("active");
       row.children[next].classList.add("active");
     }
@@ -927,6 +1110,7 @@ function paint() {
     });
   }
   jointOverlay();
+  drawHints();
   highlight(current() && !current().hidden && bounds(current()));
 }
 function button(parent, text, click, active = false) {
@@ -1851,15 +2035,16 @@ function inspect() {
       if (layer.ik?.lower === p.name) layer.ik.lower = n;
       if (layer.ik?.target === p.name) layer.ik.target = n;
     }
+    delete p.layerName;
     p.name = n;
   });
   field("X", Number(v.x.toFixed(3)), (x) => move(p, x, v.y), "number");
   field("Y", Number(v.y.toFixed(3)), (y) => move(p, v.x, y), "number");
   for (const [k, label] of Object.entries({
-    rotation: "Rotation",
-    alpha: "Opacity %",
     scaleX: "Scale X %",
     scaleY: "Scale Y %",
+    rotation: "Rotation",
+    alpha: "Opacity %",
   })) {
     const factor = k === "rotation" ? 1 : 100;
     field(
@@ -2048,6 +2233,7 @@ function inspect() {
         shape.kind = kind;
         shape.points = contour(kind);
       });
+      shapeHintControls(box, p);
       field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
     }
   }
@@ -2239,7 +2425,7 @@ function selectFrames(numbers, indices = [selected]) {
     .querySelectorAll(".keySelected")
     .forEach((cell) => cell.classList.remove("keySelected"));
   for (const i of selectedRows) {
-    const row = $("rows").children[i + 1];
+    const row = timelineTracks()[i + 1];
     for (const [n, cell] of Array.from(row.children).entries())
       cell.classList.toggle("keySelected", match.has(n));
   }
@@ -2287,9 +2473,11 @@ function reverseFrames(p, start, end) {
   times.forEach((f, i) => {
     const key = pose(p, f);
     for (const name of ["ease", "curves", "bendX", "bendY"]) delete key[name];
+    delete key.hints;
     key.tween = i > 0;
     if (i) {
       const from = p.keys[times[i - 1]];
+      if (from.hints) key.hints = from.hints.map(([a, b]) => [b, a]);
       key.ease = reverseEase(from.ease);
       key.bendX = from.bendX;
       key.bendY = from.bendY;
@@ -2501,7 +2689,7 @@ function keyControls(row, p, i) {
         const hit = document
           .elementFromPoint(move.clientX, move.clientY)
           ?.closest(".track");
-        target = Array.from($("rows").children).indexOf(hit) - 1;
+        target = timelineTracks().indexOf(hit) - 1;
         if (target < 0) target = i;
         const moving = target === i && sources.length === 1 ? chosen : span;
         const width = cell.getBoundingClientRect().width;
@@ -2513,7 +2701,7 @@ function keyControls(row, p, i) {
             Math.max(1 - Math.min(...moving), delta),
           );
         for (const index of sources) {
-          const row = $("rows").children[index + target - i + 1];
+          const row = timelineTracks()[index + target - i + 1];
           if (row && index + target >= i)
             Array.from(row.children).forEach((c, n) =>
               c.classList.toggle("keyDrop", moving.includes(n - dest + f)),
@@ -2592,61 +2780,65 @@ $("guideCommand").onclick = () => {
   guideSource.guide = !guideSource.guide;
   refresh();
 };
-function layerSwitches(head, index) {
+function layerSwitches(head, layers, name, all = false) {
   for (const [property, label] of [
     ["hidden", "Visibility"],
     ["locked", "Lock"],
     ["wire", "Outline"],
   ]) {
-    const layer = items[index],
-      input = document.createElement("input");
+    const input = document.createElement("input");
     input.type = "checkbox";
     input.className = "switch " + property;
-    if (property === "wire") input.style.color = layer?.wireColor ?? "#65baff";
-    input.checked = layer ? !!layer[property] : items.every((p) => p[property]);
-    input.disabled = !items.length;
-    input.title = label + " · " + (layer?.name ?? "all layers");
+    if (property === "wire")
+      input.style.color = layers[0]?.wireColor ?? "#65baff";
+    input.checked = layers.length > 0 && layers.every((p) => p[property]);
+    input.indeterminate = !input.checked && layers.some((p) => p[property]);
+    input.disabled = !layers.length;
+    input.title = label + " · " + name;
     input.setAttribute("aria-label", input.title);
     input.onclick = (event) => {
       stop();
       checkpoint();
-      if (!layer) for (const p of items) p[property] = input.checked;
-      else if (event.altKey) {
-        const reset = items.every((p) => !!p[property] === (p !== layer));
-        for (const p of items) p[property] = !reset && p !== layer;
-      } else layer[property] = input.checked;
+      if (!all && event.altKey) {
+        const inside = new Set(layers);
+        const reset = items.every((p) => !!p[property] === !inside.has(p));
+        for (const p of items) p[property] = !reset && !inside.has(p);
+      } else for (const p of layers) p[property] = input.checked;
       refresh();
     };
-    if (layer)
+    if (!all)
       input.onpointerdown = (start) => {
         input.setPointerCapture(start.pointerId);
-        const tracks = Array.from($("rows").children).slice(1);
+        const rows = Array.from($("rows").children)
+          .slice(1)
+          .filter((r) => !r.hidden);
+        const index = rows.indexOf(head.parentElement);
         let end = index;
         input.onpointermove = (move) => {
-          end = Math.max(
-            0,
-            tracks.findLastIndex(
-              (row) => row.getBoundingClientRect().top <= move.clientY,
-            ),
-          );
-          for (const [n, row] of Array.from($("rows").children).entries())
+          const hit = rows.findIndex((row) => {
+            const rect = row.getBoundingClientRect();
+            return move.clientY >= rect.top && move.clientY < rect.bottom;
+          });
+          if (hit !== -1) end = hit;
+          rows.forEach((row, n) =>
             row.classList.toggle(
               "layerRange",
-              n - 1 >= Math.min(index, end) && n - 1 <= Math.max(index, end),
-            );
+              n >= Math.min(index, end) && n <= Math.max(index, end),
+            ),
+          );
         };
         input.onpointercancel = input.onpointerup = (event) => {
           input.onpointercancel =
             input.onpointerup =
             input.onpointermove =
               null;
-          for (const row of $("rows").children)
-            row.classList.remove("layerRange");
+          for (const row of rows) row.classList.remove("layerRange");
           if (event.type === "pointercancel" || end === index) return;
           stop();
           checkpoint();
-          const value = !layer[property];
-          for (const n of interval(index, end)) items[n][property] = value;
+          const value = !input.checked;
+          for (const n of interval(index, end))
+            for (const p of leaves(rows[n].layerNode)) p[property] = value;
           refresh();
         };
       };
@@ -2715,7 +2907,8 @@ function updatePreviews() {
   if (!mode) return;
   const copy = canvasScene();
   copy.root = path.at(-1);
-  const cells = new WeakMap();
+  const cells = new WeakMap(),
+    tracks = timelineTracks();
   thumbnails = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -2727,7 +2920,7 @@ function updatePreviews() {
     { root: rows },
   );
   items.forEach((layer, i) => {
-    Array.from(rows.children[i + 1].children).forEach((cell, f) => {
+    Array.from(tracks[i + 1].children).forEach((cell, f) => {
       if (f && !cell.classList.contains("blank")) {
         cells.set(cell, [layer, f]);
         thumbnails.observe(cell);
@@ -2736,6 +2929,327 @@ function updatePreviews() {
   });
 }
 $("framePreview").onchange = updatePreviews;
+// Keep the playback display list flat. The editor stores folder headers at
+// insertion positions and records the containing folder on each direct child.
+const timelineTracks = () =>
+  Array.from($("rows").querySelectorAll(":scope > .track")).sort(
+    (a, b) => a.dataset.index - b.dataset.index,
+  );
+let dragLayer, folderSelection, layerClipboard;
+const leaves = (node) =>
+  node.children ? node.children.flatMap(leaves) : [node.value];
+function copyBranch(node) {
+  const copy = { value: clone(node.value) };
+  if (node.children) copy.children = node.children.map(copyBranch);
+  return copy;
+}
+function detachBranches(branches) {
+  for (const branch of branches) {
+    const siblings = branch.parent.children;
+    siblings.splice(siblings.indexOf(branch), 1);
+  }
+}
+function layerCommand(op) {
+  const { tree, node, branches } = folderSelection;
+  const siblings = node.parent?.children;
+  const index = siblings?.indexOf(node);
+  if (op === "Copy" || op === "Cut") {
+    layerClipboard = {
+      branches: branches.map(copyBranch),
+      frames: root.frames,
+    };
+    if (op === "Copy")
+      return note("Copied " + branches.map((b) => b.value.name).join(", "));
+  }
+  if (op === "Delete" || op === "Cut") {
+    checkpoint();
+    detachBranches(branches);
+    const removed = new Set(branches.flatMap(leaves).map((p) => p.name));
+    for (const p of items) {
+      if (removed.has(p.mask)) delete p.mask;
+      if (removed.has(p.ik?.lower) || removed.has(p.ik?.target)) delete p.ik;
+    }
+    return saveTree(tree);
+  }
+  const paste = op === "Paste";
+  const source = paste ? layerClipboard : { branches, frames: root.frames };
+  if (!source) return note("Copy a layer or folder first.");
+  const copies = source.branches.map(copyBranch);
+  const layers = copies.flatMap(leaves);
+  if (layers.some((p) => !symbol(p) || recursive(p.symbol)))
+    return note("Cannot paste missing or recursive symbols.");
+  if (root.stateButton && source.frames > 4)
+    return note("Button timelines have four states.");
+  checkpoint();
+  const used = new Set(items.map((p) => p.name));
+  const names = new Map();
+  function identify(branch) {
+    const data = branch.value;
+    if (branch.children) {
+      data.id = crypto.randomUUID();
+      for (const child of branch.children) identify(child);
+    } else {
+      const original = data.name;
+      let suffix = 1;
+      while (used.has(data.name)) data.name = original + "_copy" + suffix++;
+      used.add(data.name);
+      names.set(original, data.name);
+    }
+  }
+  for (const copy of copies) {
+    identify(copy);
+    if (!paste && copy.children) copy.value.name += " copy";
+  }
+  for (const layer of layers) {
+    if (names.has(layer.mask)) layer.mask = names.get(layer.mask);
+    if (names.has(layer.motionGuide))
+      layer.motionGuide = names.get(layer.motionGuide);
+    if (layer.ik) {
+      for (const key of ["lower", "target"])
+        if (names.has(layer.ik[key])) layer.ik[key] = names.get(layer.ik[key]);
+    }
+  }
+  if (paste && node.children) {
+    node.children.push(...copies);
+    node.value.closed = false;
+  } else if (paste) siblings.splice(index, 0, ...copies);
+  else {
+    // Keep each duplicate in its original folder, including disjoint selections.
+    for (const [i, branch] of branches.entries()) {
+      const list = branch.parent.children;
+      list.splice(list.indexOf(branch), 0, copies[i]);
+    }
+  }
+  root.frames = Math.max(root.frames, source.frames);
+  saveTree(tree);
+}
+for (const dialog of [$("folderMenu"), $("layerMenu")]) {
+  const actions = document.createElement("div");
+  actions.className = "bar";
+  dialog.append(actions);
+  for (const op of ["Copy", "Cut", "Paste", "Duplicate", "Delete"])
+    button(actions, op + " layers", () => {
+      dialog.close();
+      layerCommand(op);
+    });
+}
+function folderTree() {
+  const folders = root.layerFolders ?? [];
+  const parents = new Map(
+    folders.map((f) => [f.id, { value: f, children: [] }]),
+  );
+  const tree = { value: {}, children: [] };
+  const order = items.map((value) => ({ value }));
+  for (const folder of folders.slice().reverse())
+    order.splice(folder.at, 0, parents.get(folder.id));
+  for (const node of order) {
+    const parent = parents.get(node.value.folder) ?? tree;
+    node.parent = parent;
+    if (root.frontFirst) parent.children.unshift(node);
+    else parent.children.push(node);
+  }
+  return tree;
+}
+function saveTree(tree) {
+  const active = current();
+  items.length = 0;
+  root.layerFolders = [];
+  function visit(parent) {
+    for (const node of root.frontFirst
+      ? parent.children.slice().reverse()
+      : parent.children) {
+      const data = node.value;
+      data.folder = parent.value?.id;
+      if (node.children) {
+        data.at = items.length;
+        root.layerFolders.push(data);
+        visit(node);
+      } else items.push(data);
+    }
+  }
+  visit(tree);
+  selected = items.indexOf(active);
+  refresh();
+}
+function insertFolder(parent, index) {
+  checkpoint();
+  parent.children.splice(index, 0, {
+    value: { name: "Folder", id: crypto.randomUUID() },
+    children: [],
+  });
+  saveTree(folderSelection.tree);
+}
+$("rootFolder").onclick = () => {
+  $("timelineMenu").close();
+  insertFolder(folderSelection.tree, 0);
+};
+$("rootPaste").onclick = () => {
+  $("timelineMenu").close();
+  layerCommand("Paste");
+};
+$("newFolder").onclick = () => {
+  $("layerMenu").close();
+  const { node } = folderSelection;
+  insertFolder(node.parent, node.parent.children.indexOf(node));
+};
+$("insideFolder").onclick = () => {
+  $("folderMenu").close();
+  insertFolder(folderSelection.node, 0);
+};
+$("renameFolder").onclick = () => {
+  const name = $("folderName").value.trim();
+  if (!name) return;
+  checkpoint();
+  folderSelection.node.value.name = name;
+  $("folderMenu").close();
+  refresh();
+};
+$("ungroupFolder").onclick = () => {
+  const { tree, node } = folderSelection;
+  checkpoint();
+  const siblings = node.parent.children;
+  siblings.splice(siblings.indexOf(node), 1, ...node.children);
+  $("folderMenu").close();
+  saveTree(tree);
+};
+for (const id of ["collapseFolders", "expandFolders"])
+  $(id).onclick = () => {
+    for (const folder of root.layerFolders)
+      folder.closed = id === "collapseFolders";
+    $("folderMenu").close();
+    refresh();
+  };
+function folderRows(rows) {
+  const tree = folderTree(),
+    tracks = timelineTracks();
+  dragLayer = null;
+  const visible = [],
+    picked = new Set();
+  let anchor;
+  function paintSelection() {
+    for (const n of visible) {
+      n.handle.classList.toggle("active", picked.has(n));
+      n.handle.setAttribute("aria-pressed", String(picked.has(n)));
+    }
+  }
+  function selectName(event, node) {
+    stop();
+    if (event.shiftKey && anchor) {
+      picked.clear();
+      for (const i of interval(visible.indexOf(anchor), visible.indexOf(node)))
+        picked.add(visible[i]);
+    } else {
+      if (!event.ctrlKey && !event.metaKey) picked.clear();
+      if (picked.has(node)) picked.delete(node);
+      else picked.add(node);
+      anchor = node;
+    }
+    paintSelection();
+  }
+  function selection(node) {
+    if (!picked.has(node)) selectName({}, node);
+    const branches = visible.filter((n) => {
+      if (!picked.has(n)) return false;
+      for (let parent = n.parent; parent; parent = parent.parent)
+        if (picked.has(parent)) return false;
+      return true;
+    });
+    return { tree, node, branches };
+  }
+  tracks[0].firstChild.firstChild.oncontextmenu = (event) => {
+    event.preventDefault();
+    stop();
+    folderSelection = { tree, node: tree };
+    $("timelineMenu").showModal();
+  };
+  function visit(node, depth, hidden) {
+    const data = node.value;
+    let row, head;
+    if (node.children) {
+      row = document.createElement("div");
+      row.className = "folderRow";
+      head = document.createElement("div");
+      head.className = "layerHead";
+      row.append(head);
+      const fold = button(head, "", (event) => {
+        if (event.target === arrow) {
+          data.closed = !data.closed;
+          refresh();
+        } else selectName(event, node);
+      });
+      const arrow = document.createElement("span");
+      arrow.className = "disclosure";
+      arrow.textContent = data.closed ? "▸ " : "▾ ";
+      fold.append(arrow, data.name);
+      fold.setAttribute("aria-expanded", String(!data.closed));
+      fold.oncontextmenu = (e) => {
+        e.preventDefault();
+        stop();
+        folderSelection = selection(node);
+        $("folderName").value = data.name;
+        $("folderMenu").showModal();
+      };
+      layerSwitches(head, leaves(node), "folder " + data.name);
+    } else {
+      row = tracks[items.indexOf(data) + 1];
+      head = row.firstChild;
+      const open = head.firstChild.oncontextmenu;
+      head.firstChild.oncontextmenu = (e) => {
+        folderSelection = selection(node);
+        open(e);
+      };
+    }
+    row.layerNode = node;
+    rows.append(row);
+    row.hidden = hidden;
+    const handle = head.firstChild;
+    node.handle = handle;
+    if (!hidden) {
+      visible.push(node);
+      if (data === current()) {
+        anchor = node;
+        picked.add(node);
+      }
+    }
+    if (!node.children) {
+      const activate = handle.onclick;
+      handle.onclick = (e) => {
+        if (e.shiftKey || e.ctrlKey || e.metaKey) selectName(e, node);
+        else activate(e);
+      };
+    }
+    handle.style.paddingLeft = 8 + depth * 12 + "px";
+    handle.draggable = true;
+    handle.ondragstart = (e) => {
+      stop();
+      dragLayer = selection(node).branches;
+      e.dataTransfer.setData("text/plain", data.name);
+    };
+    handle.ondragend = () => (dragLayer = null);
+    handle.ondragover = (e) => e.preventDefault();
+    handle.ondrop = (e) => {
+      e.preventDefault();
+      if (!dragLayer || dragLayer.includes(node)) return;
+      const parent = node.children && !e.shiftKey ? node : node.parent;
+      for (let cursor = parent; cursor; cursor = cursor.parent)
+        if (dragLayer.includes(cursor))
+          return note("A folder cannot contain itself.");
+      checkpoint();
+      detachBranches(dragLayer);
+      if (parent === node) {
+        node.children.push(...dragLayer);
+        data.closed = false;
+      } else
+        parent.children.splice(parent.children.indexOf(node), 0, ...dragLayer);
+      saveTree(tree);
+    };
+    if (node.children)
+      for (const child of node.children)
+        visit(child, depth + 1, hidden || data.closed);
+  }
+  for (const node of tree.children) visit(node, 0, false);
+  paintSelection();
+}
 function timeline() {
   keySelection = [];
   selectedRows = [];
@@ -2746,6 +3260,7 @@ function timeline() {
   for (let i = -1; i < items.length; i++) {
     const row = document.createElement("div");
     row.className = "track";
+    row.dataset.index = i;
     rows.append(row);
     const p = items[i];
     if (p?.rowHeight) row.style.setProperty("--height-factor", p.rowHeight);
@@ -2756,7 +3271,7 @@ function timeline() {
       head,
       i < 0
         ? sceneList(root).findLast((s) => s.start <= frame).name
-        : (p.guide ? "⌖ " : "") + p.name,
+        : (p.guide ? "⌖ " : "") + (p.layerName ?? p.name),
       () => {
         selected = i;
         refresh();
@@ -2771,7 +3286,8 @@ function timeline() {
         $("guideCommand").textContent = p.guide ? "Remove guide" : "Make guide";
         $("layerMenu").showModal();
       };
-    layerSwitches(head, i);
+    if (p) layerSwitches(head, [p], p.name);
+    else layerSwitches(head, items, "all layers", true);
     if (!p) {
       const handle = document.createElement("div");
       handle.id = "namesGrip";
@@ -2816,6 +3332,7 @@ function timeline() {
     }
     if (p && !p.locked) keyControls(row, p, i);
   }
+  folderRows(rows);
   updatePreviews();
   rows.scrollLeft = sx;
   rows.scrollTop = sy;
@@ -2860,6 +3377,13 @@ function filterLibrary() {
   const q = $("search").value.trim().toLowerCase();
   for (const item of $("library").children)
     item.hidden = !item.textContent.toLowerCase().includes(q);
+  const count = $("library").querySelectorAll("button:not([hidden])").length;
+  $("libraryCount").textContent =
+    "Symbols　 /　 " + String(count).padStart(2, "0");
+  $("emptyLibrary").hidden = !!count;
+  $("emptyLibrary").textContent = q
+    ? "No results. Try another name."
+    : "Import an image or create your first symbol.";
 }
 $("search").oninput = filterLibrary;
 // Follow the same midpoint quadratic segments as the pencil artwork.
@@ -2958,6 +3482,17 @@ function refresh() {
       const item = button($("library"), scene.symbols[id].title ?? id, () =>
         place(id),
       );
+      const def = scene.symbols[id];
+      item.dataset.kind = def.button
+        ? "Button"
+        : def.field
+          ? "Input"
+          : def.bitmap
+            ? "Image"
+            : def.kind
+              ? "Graphic"
+              : "MovieClip";
+      item.prepend(icon(def.button ? "rectangle-horizontal" : "box"));
       item.title = "Place a linked instance";
       item.oncontextmenu = (event) => {
         event.preventDefault();
@@ -2984,6 +3519,11 @@ function refresh() {
     ).dataset.kit = "true";
   filterLibrary();
   inspect();
+  organizeInspector(
+    current()?.name,
+    path.length,
+    current() && symbol(current()),
+  );
   timeline();
   paint();
   localStorage.setItem(storage, JSON.stringify(doc));
@@ -3022,8 +3562,7 @@ function showAudio(id) {
 $("audio").onclick = () => {
   stop();
   pendingSound = null;
-  $("soundStatus").textContent =
-    "Choose a WAV or MP3 file. Click inside Test Movie to enable playback.";
+  $("soundStatus").textContent = "";
   $("wave").getContext("2d").clearRect(0, 0, 512, 100);
   $("assignSound").disabled = true;
   $("sounds").replaceChildren();
@@ -3468,9 +4007,9 @@ $("play").onclick = () => {
     });
   }, 1000 / scene.fps);
 };
-function point(e) {
+function point(e, snap = true) {
   const rect = $("surface").getBoundingClientRect(),
-    unit = $("snap").checked ? 8 : 1;
+    unit = snap && $("snap").checked ? 8 : 1;
   const local = contextMatrix()
     .inverse()
     .transformPoint({
@@ -3626,25 +4165,56 @@ $("surface").onpointerup = (e) => {
 const assistant = $("assistant");
 let draft;
 function clearDraft() {
+  if (draft && assistant.open) addMessage($("aiStatus").textContent, "reply");
   draft = null;
+  $("review").hidden = true;
   $("aiApply").disabled = true;
   $("aiCode").value = "";
   $("aiStatus").textContent = "";
+  $("aiApply").textContent = "Apply to frame";
+  $("editDraft").hidden = false;
+  $("undoDraft").hidden = true;
+  $("reviewHint").textContent = "Review the script before running it.";
 }
 $("ask").onclick = () => {
   stop();
   clearDraft();
+  $("frameChip").textContent = "Frame " + String(frame).padStart(2, "0");
   $("aiContext").textContent =
-    (root.title ?? path.at(-1)) +
-    " · Frame " +
-    frame +
-    " · " +
-    items.length +
-    " instances";
+    doc.name +
+    "　 /　 " +
+    $("crumbs").lastElementChild.textContent +
+    "　 /　 " +
+    $("frameChip").textContent;
+  $("departExample").hidden = !items.some((x) => x.name === "departButton");
+  $("provider").value = "openai";
+  $("provider").onchange();
+  $("chatHistory").replaceChildren();
+  $("aiWelcome").hidden = false;
   assistant.showModal();
   $("aiPrompt").focus();
 };
+$("newChat").onclick = () => {
+  clearDraft();
+  $("aiPrompt").value = "";
+  $("chatHistory").replaceChildren();
+  $("aiWelcome").hidden = false;
+  $("aiPrompt").focus();
+};
 $("aiPrompt").oninput = clearDraft;
+$("departExample").onclick = () => {
+  clearDraft();
+  $("provider").value = "openai";
+  $("provider").onchange();
+  $("aiPrompt").value =
+    'Make departButton jump to the "departure" label when clicked.';
+};
+$("provider").onchange = () => {
+  const label =
+    $("provider").value == "local" ? "Run local recipe" : "Send to OpenAI";
+  $("aiGenerate").title = label;
+  $("aiGenerate").setAttribute("aria-label", label);
+};
 $("rigExample").onclick = () => {
   clearDraft();
   $("aiPrompt").value =
@@ -3657,28 +4227,40 @@ $("orbExample").onclick = () => {
 };
 async function ask(local) {
   clearDraft();
+  const prompt = $("aiPrompt").value.trim();
+  if (!prompt) {
+    $("aiPrompt").focus();
+    return;
+  }
+  addMessage(prompt, "user");
+  assistant.setAttribute("aria-busy", "true");
   const busy = [
     $("aiGenerate"),
-    $("aiLocal"),
+    $("provider"),
+    $("newChat"),
     $("aiPrompt"),
     $("orbExample"),
     $("rigExample"),
     $("aiCancel"),
   ];
   for (const control of busy) control.disabled = true;
+  const controller = new AbortController();
+  $("stopGeneration").hidden = false;
+  $("stopGeneration").onclick = () => controller.abort();
   assistant.oncancel = (e) => e.preventDefault();
   $("aiStatus").textContent = local
     ? "Compiling local recipe…"
     : "Requesting AS3 from OpenAI and checking it with the compiler…";
   try {
     const response = await fetch("/assistant", {
+      signal: controller.signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         project: doc,
         id: path.at(-1),
         frame,
-        prompt: $("aiPrompt").value,
+        prompt,
         selection: current()?.name,
         local,
       }),
@@ -3688,43 +4270,92 @@ async function ask(local) {
     $("aiCode").value = draft.code;
     $("aiStatus").textContent = "Compiled · " + draft.summary;
     $("aiApply").disabled = false;
+    $("review").hidden = false;
+    $("aiPrompt").value = "";
+    $("aiStatus").scrollIntoView({ block: "start" });
   } catch (err) {
-    $("aiStatus").textContent = err.message;
+    $("aiStatus").textContent = controller.signal.aborted
+      ? "Generation stopped."
+      : err.message;
   } finally {
     for (const control of busy) control.disabled = false;
+    $("stopGeneration").hidden = true;
+    assistant.removeAttribute("aria-busy");
     assistant.oncancel = null;
   }
 }
-$("aiLocal").onclick = () => ask(true);
-$("aiGenerate").onclick = () => ask(false);
-$("aiApply").onclick = () => {
-  checkpoint();
+$("aiGenerate").onclick = () => ask($("provider").value === "local");
+$("editDraft").onclick = () => {
+  assistant.close();
+  openActions(false, true);
+  $("script").value = draft.code;
+  numberLines();
+};
+$("undoDraft").onclick = () => {
+  history(past, future);
+  $("aiApply").textContent = "Apply to frame";
+  $("aiApply").disabled = false;
+  $("editDraft").hidden = false;
+  $("undoDraft").hidden = true;
+  $("reviewHint").textContent = "Changes undone.";
+};
+function insertDraftItems() {
   for (const binding of draft.bindings ?? [])
     items.find((c) => c.name === binding.name).ik = binding.ik;
   Object.assign(scene.symbols, draft.defs);
   items.push(...draft.additions);
+}
+$("aiApply").onclick = () => {
+  checkpoint();
+  insertDraftItems();
   actions[frame] = draft.code;
-  assistant.close();
+  $("aiApply").disabled = true;
+  $("aiApply").textContent =
+    "Applied to frame " + String(frame).padStart(2, "0");
+  $("editDraft").hidden = true;
+  $("undoDraft").hidden = false;
+  $("reviewHint").textContent = "Test Movie to try the interaction.";
   refresh();
   note(
     "Applied AS3. Review in Actions or run Test Movie. Undo restores the previous version.",
   );
 };
-function loadSource() {
-  $("script").value =
-    $("source").value === "main" ? doc.main : (actions[frame] ?? "");
+let mainSource = false;
+function numberLines() {
+  const count = $("script").value.split("\n").length;
+  $("lineNumbers").textContent = Array.from(
+    { length: count },
+    (_, i) => i + 1,
+  ).join("\n");
+  $("lineNumbers").scrollTop = $("script").scrollTop;
 }
-$("actions").onclick = () => {
+$("script").oninput = numberLines;
+$("script").onscroll = numberLines;
+function loadSource(main) {
+  mainSource = main;
+  $("frameSource").setAttribute("aria-pressed", String(!main));
+  $("mainSource").setAttribute("aria-pressed", String(main));
+  $("codeContext").textContent = main
+    ? "Main.as"
+    : $("crumbs").lastElementChild.textContent +
+      "　/　Frame " +
+      String(frame).padStart(2, "0");
+  $("script").value = main ? doc.main : (actions[frame] ?? "");
+  numberLines();
+}
+function openActions(main, editing = false) {
+  $("mainSource").disabled = $("frameSource").disabled = editing;
   stop();
-  $("source").options[0].text =
-    (root.title ?? path.at(-1)) + " · Frame " + frame;
-  loadSource();
+  loadSource(main);
   $("code").showModal();
-};
-$("source").onchange = loadSource;
+}
+$("actions").onclick = () => openActions(mainSource);
+$("mainSource").onclick = () => loadSource(true);
+$("frameSource").onclick = () => loadSource(false);
 $("apply").onclick = () => {
   checkpoint();
-  if ($("source").value === "main") doc.main = $("script").value;
+  if ($("mainSource").disabled) insertDraftItems();
+  if (mainSource) doc.main = $("script").value;
   else if ($("script").value.trim()) actions[frame] = $("script").value;
   else delete actions[frame];
   $("code").close();
@@ -3772,11 +4403,23 @@ async function compile(publish) {
     return;
   }
   $("result").textContent = "Test Movie";
+  iframe.style.setProperty(
+    "--preview-height",
+    Math.max(384, scene.height) + "px",
+  );
   iframe.hidden = false;
   iframe.srcdoc = body.replace("<title>", '<meta name="as3-preview"><title>');
 }
 $("test").onclick = () => compile(false);
-$("publish").onclick = () => compile(true);
+$("publish").onclick = () => {
+  stop();
+  $("publishName").textContent = doc.name;
+  $("publishDialog").showModal();
+};
+$("publishForm").onsubmit = () => {
+  $("publishDialog").close();
+  compile(true);
+};
 
 $("importImage").onclick = () => $("imageFile").click();
 $("imageFile").onchange = async (e) => {
@@ -3813,14 +4456,29 @@ $("imageFile").onchange = async (e) => {
   }
 };
 import { readKit } from "./figma.js";
-$("kit").onclick = () => $("kitFile").click();
-$("kitFile").onchange = async (e) => {
+$("kit").onclick = () => {
+  $("kitForm").reset();
+  $("kitName").textContent = "Choose a kit JSON file";
+  $("kitError").textContent = "";
+  $("asClip").checked = $("linkedKit").checked;
+  $("kitDialog").showModal();
+};
+$("kitFile").onchange = () => {
+  $("kitName").textContent = $("kitFile").files[0].name;
+  $("kitError").textContent = "";
+};
+$("kitForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const selectedFile = $("kitFile").files[0];
+  $("confirmkit").disabled = true;
   try {
-    const { kit, warnings } = readKit(
-      JSON.parse(await e.target.files[0].text()),
-    );
+    const { kit, warnings } = readKit(JSON.parse(await selectedFile.text()));
+    if (!$("kitDialog").open || selectedFile !== $("kitFile").files[0]) return;
     checkpoint();
+    $("linkedKit").checked = $("asClip").checked;
+    $("kitDialog").close();
     doc.kit = [...(doc.kit ?? []), ...kit];
+    $("libraryTab").click();
     refresh();
     note(
       "Library updated · " +
@@ -3831,24 +4489,52 @@ $("kitFile").onchange = async (e) => {
     $("note").title = $("note").textContent;
     $("library").lastChild.scrollIntoView({ block: "nearest" });
   } catch (err) {
-    note(err.message);
+    $("kitError").textContent = err.message;
+  } finally {
+    $("confirmkit").disabled = false;
   }
-  e.target.value = "";
 };
 function placeComponent(component) {
   const linked = $("linkedKit").checked;
+  const inset =
+    component.width === scene.width && component.height === scene.height
+      ? 0
+      : 32;
   if (linked && component.link) {
     if (recursive(component.link))
       return note("A symbol cannot contain itself.");
-    return place(component.link);
+    return place(component.link, true, inset, inset);
   }
   checkpoint();
   const children = [];
+  const target = linked ? {} : root;
+  target.frontFirst = true;
+  const folders = new Map();
   for (const layer of component.layers) {
+    let folder;
+    for (const group of layer.groups ?? []) {
+      if (!folders.has(group.key)) {
+        const header = {
+          id: crypto.randomUUID(),
+          name: group.name,
+          folder,
+          at: linked ? children.length : items.length,
+        };
+        (target.layerFolders ??= []).push(header);
+        folders.set(group.key, header.id);
+      }
+      folder = folders.get(group.key);
+    }
     const id = "ui" + crypto.randomUUID().slice(0, 8);
     scene.symbols[id] = clone(layer.definition);
-    if (linked) children.push({ name: id, symbol: id, x: layer.x, y: layer.y });
-    else items.push({ name: id, symbol: id, x: 32 + layer.x, y: 32 + layer.y });
+    const entry = {
+      name: id,
+      symbol: id,
+      folder,
+      layerName: layer.layerName ?? component.title,
+    };
+    if (linked) children.push({ ...entry, x: layer.x, y: layer.y });
+    else items.push({ ...entry, x: inset + layer.x, y: inset + layer.y });
   }
   if (linked) {
     const id = "kit" + crypto.randomUUID().slice(0, 8);
@@ -3858,6 +4544,7 @@ function placeComponent(component) {
     const w = Math.max(...children.map((c) => c.x + symbol(c).w)) - left;
     const h = Math.max(...children.map((c) => c.y + symbol(c).h)) - top;
     scene.symbols[id] = {
+      ...target,
       title: component.title + " · clip",
       frames: 1,
       w,
@@ -3866,7 +4553,7 @@ function placeComponent(component) {
       top,
       children,
     };
-    return place(id, false);
+    return place(id, false, inset, inset);
   }
   selected = items.length - 1;
   refresh();

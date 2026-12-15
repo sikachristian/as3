@@ -99,6 +99,9 @@ export function studio(config) {
         "/workshop": "examples/Symbol workshop.as3studio",
         "/posing": "examples/Pose Lab.as3studio",
         "/reach": "examples/Reach.as3studio",
+        "/workspace.css": "apps/desktop/workspace.css",
+        "/workspace.js": "apps/desktop/workspace.js",
+        "/inter.woff2": "apps/desktop/inter.woff2",
         "/studio.css": "apps/desktop/studio.css",
         "/editor.js": "apps/desktop/editor.js",
         "/player.js": "packages/runtime/index.js",
@@ -118,6 +121,7 @@ export function studio(config) {
             as3studio: "application/json",
             html: "text/html; charset=utf-8",
             css: "text/css",
+            woff2: "font/woff2",
             js: "text/javascript",
           }[path.split(".").pop()],
         })

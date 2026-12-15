@@ -2,7 +2,8 @@
  "name":"AS3 Studio · Export selection",
  "api":"1.0.0",
  "main":"export.js",
- "editorType":["figma"],
+ "editorType":["figma","dev"],
+ "capabilities":["inspect"],
  "documentAccess":"dynamic-page",
  "networkAccess":{"allowedDomains":["none"]}
 }
