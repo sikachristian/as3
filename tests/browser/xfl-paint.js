@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+export async function checkXflPaint(page) {
+  const result=await page.evaluate(async()=>{
+    const {readFolder}=await import("/xfl.js");
+    const {pose,placementMatrix,graphicFrame}=await import("/player.js");
+    const file=(name,text)=>Object.assign(new Blob([text]),{webkitRelativePath:"Artwork/"+name});
+    const ns='xmlns="http://ns.adobe.com/xfl/2008/"';
+    const timeline=body=>"<DOMTimeline><layers>"+body+"</layers></DOMTimeline>";
+    const layer=(frames,attrs="")=>"<DOMLayer "+attrs+"><frames>"+frames+"</frames></DOMLayer>";
+    const frame=(n,content,attrs="")=>'<DOMFrame index="'+n+'" '+attrs+'><elements>'+content+'</elements></DOMFrame>';
+    const inst=(name,matrix,ink="",extra="")=>'<DOMSymbolInstance libraryItemName="Art" name="'+name+'" symbolType="graphic" '+extra+'><matrix><Matrix '+matrix+'/></matrix>'+ink+'</DOMSymbolInstance>';
+    const tint='<color><Color tintMultiplier="1" tintColor="#00ff00"/></color>';
+    const gradient='<DOMShape><fills><FillStyle index="1"><LinearGradient><GradientEntry color="#ff0000" ratio="0"/><GradientEntry color="#00ff00" ratio="0.4" alpha="0.3"/><GradientEntry color="#0000ff" ratio="1"/></LinearGradient></FillStyle></fills><edges><Edge fillStyle1="1" edges="!0 0|400 0|400 400|0 400|0 0"/></edges></DOMShape>';
+    const frames=frame(0,inst("first",'a="2" b="1" c="3" d="-2"',tint,'loop="play once" firstFrame="1"'),'duration="3" tweenType="motion"')+
+      frame(3,inst("next",''),'duration="3" tweenType="motion"')+
+      frame(6,inst("last",'c="0.5"',tint));
+    const base=timeline(layer(frames)+layer(frame(0,'<DOMGroup name="group"><members>'+inst("flat",'a="0" c="-2" d="0"','<color><Color brightness="-0.5"/></color>')+'</members></DOMGroup>'),'locked="true" layerType="guide"'));
+    const doc=await readFolder([
+      file("DOMDocument.xml",'<DOMDocument '+ns+' frameRate="24"><symbols><Include href="Art.xml"/></symbols><timelines>'+base+'</timelines></DOMDocument>'),
+      file("LIBRARY/Art.xml",'<DOMSymbolItem '+ns+' name="Art"><timeline>'+timeline(layer(frame(0,gradient,'duration="4"')))+'</timeline></DOMSymbolItem>'),
+    ],"Artwork");
+    const symbols=doc.scene.symbols;
+    const [group,p,q]=symbols.scene.children;
+    const flat=symbols[group.symbol].children[0];
+    const coeff=p=>Array.from(placementMatrix(p,p).toFloat64Array()).filter((_,i)=>[0,1,4,5].includes(i)).map(n=>Math.round(n*1000)/1000+0);
+    return {first:coeff(p),flat:coeff(flat),locked:group.locked,guide:group.guide,
+      mult:flat.colorEffect.values[0],clock:[1,2,3,4].map(n=>graphicFrame(p,n,4)),
+      middle:Object.values(symbols).find(d=>d.gradientStops).gradientStops[1],
+      forward:pose(p,2).colorEffect.values[5],back:pose(q,5).colorEffect.values[5],
+      skew:pose(q,5).shearX};
+  });
+  assert.deepEqual(result.first,[2,1,3,-2]);
+  assert.deepEqual(result.flat,[0,0,-2,0]);
+  assert(result.locked && result.guide);
+  assert.equal(result.mult,50);
+  assert.deepEqual(result.clock,[2,3,4,4]);
+  assert.deepEqual(result.middle,{color:"#00ff00",offset:0.4,alpha:0.3});
+  assert.equal(result.forward,170);
+  assert.equal(result.back,85);
+  assert.equal(result.skew,1/6);
+}

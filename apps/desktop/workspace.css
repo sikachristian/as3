@@ -1566,6 +1566,12 @@ dialog .closeWindow,
   cursor: crosshair;
   user-select: none;
 }
+#soundDialog .audioFields { padding-inline-end:20px; }
+#soundPrecision, #soundPrecision label { display:flex; align-items:center; gap:8px; }
+#soundPrecision { flex-wrap:wrap; margin:4px 0; justify-content:space-between; }
+#soundPrecision input { width:116px; }
+#soundPrecision select { width:150px; }
+#soundRuler { cursor:crosshair; user-select:none; }
 #soundHint {
   font-size: 12px;
   line-height: 1.35;

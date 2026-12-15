@@ -217,7 +217,6 @@ export async function checkXflMore(page) {
     "DOMBitmapItem retained as a library reference only",
     "DOMSoundItem retained as a library reference only",
     "DOMUnsupported skipped",
-    "Skew approximated with rotation and scale",
     "Shape tweens kept as keyframes",
     "Filters omitted",
     "ActionScript preserved as inactive source",

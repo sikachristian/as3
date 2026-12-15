@@ -616,3 +616,19 @@ Select **Image…** in the Library and open one GIF in a browser with WebCodecs 
 Set the document frame rate before import. An animation whose timestamps match the document cadence within GIF’s hundredth-second precision gets one exposure per drawing. Other animations use accumulated frame delays sampled at document frame starts. Very short drawings can remain only in the Library. Extending a fractional looping cycle beyond the sampled timeline may shift phase. Zero delays default to 100 ms.
 
 Limits are 48 MiB per GIF, 1,200 drawings, 128 million source pixels in total, 2,000 timeline frames and a 64 MiB estimated project size.
+
+### Set the length of a movie or sound export
+
+Choose a first frame in Video export options. **Frame count** sets a number of drawings, **Through timeline end** finishes on the last frame, and **Duration in seconds** accepts milliseconds up to 600 seconds within the 2,000-frame limit. A longer duration can repeat the timeline while nested movie clips keep playing. These linear exports skip scripts, including `stop()`. MP4, MOV and WebM can end partway through the last frame. GIF uses hundredths of a second with a two-hundredth minimum delay, so a shorter tail extends the preceding drawing. WAV uses the nearest sample.
+
+### Audition and edit a sound
+
+Switch the waveform ruler between Seconds, Frames and Samples. Samples refer to the 44.1 kHz Studio mix. Enable snapping to align trim handles, envelope points and playback to a frame or sample. Click the ruler or enter **Play from** to hear a section without changing the cue. Left and right gains share up to eight point times.
+
+### Draw with a pen tablet
+
+Brush and Eraser retain pressure and tilt when supplied by the browser. The tools use intermediate pointer samples between screen updates. A stretched or reflected symbol keeps the selected stage brush size while you edit inside it. Pressure and tilt tests use simulated input.
+
+### Recover editable XFL artwork
+
+The timeline importer preserves skew and reflection, gradient stop positions and opacity, tint and channel adjustments, guide and lock state, and the first frame of Graphic instances. Color and skew can change during a motion span. Check recovered projects against a reference render before relying on them for production.

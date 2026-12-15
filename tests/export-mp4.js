@@ -167,3 +167,10 @@ assert(Math.abs(num / den - 29.97) < 0.001);
 console.log(
   "MP4 stream validation, H.264 padding, fractional fps, silent and AAC exports passed",
 );
+for (const value of ["abc", "12.3", "0", "600001", "250", "401"]) {
+  await assert.rejects(encodeMP4(valid, false, null, value), /Invalid/);
+}
+await assert.rejects(encodeMP4(valid, false, { loop: true }, "399"), /Invalid/);
+const [trimmed] = probe(await encodeMP4(valid, false, null, "390"));
+assert.equal(trimmed.nb_frames, "12");
+assert.equal(+trimmed.duration, 0.39);

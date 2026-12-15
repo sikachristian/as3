@@ -68,7 +68,7 @@ function frames(body, offset, width, height, count) {
 
 // One local export at a time bounds aggregate encoder CPU and temporary disk.
 let running = false;
-export async function encodeMP4(body, alpha = false, gif = null) {
+export async function encodeMP4(body, alpha = false, gif = null, milliseconds) {
   if (running) throw Error("An MP4 export is already running");
   check(Buffer.isBuffer(body) && body.length >= 24 && body.length <= limit);
   const width = body.readUInt32BE(0),
@@ -76,6 +76,13 @@ export async function encodeMP4(body, alpha = false, gif = null) {
   const count = body.readUInt32BE(8),
     audio = body.readUInt32BE(12);
   const fps = body.readDoubleBE(16);
+  const ms = Number(milliseconds);
+  if (milliseconds !== undefined) {
+    check(Number.isInteger(ms) && ms > 0 && ms <= 600000);
+    check(ms * fps > (count - 1) * 1000 && ms <= count * 1000 / fps + (gif ? 20 : 1e-6));
+    if (gif) check(ms >= 20 && ms % 10 === 0);
+  }
+  const duration = ms ? ms / 1000 : count / fps;
   check(
     width &&
       height &&
@@ -87,12 +94,12 @@ export async function encodeMP4(body, alpha = false, gif = null) {
       width * height * count <= 2e9 &&
       fps >= 1 &&
       fps <= 120 &&
-      count / fps <= 600,
+      duration <= 600,
   );
   check(
     24 + audio < body.length &&
       audio % 4 === 0 &&
-      (!audio || Math.abs(audio / 4 - (count * 44100) / fps) <= 1),
+      (!audio || Math.abs(audio / 4 - duration * 44100) <= 1),
   );
   if (gif) check(!audio && fps <= 50);
   const images = frames(body, 24 + audio, width, height, count);
@@ -161,6 +168,7 @@ export async function encodeMP4(body, alpha = false, gif = null) {
               "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=sierra2_4a",
               "-c:v", "gif", "-loop", gif.loop ? "0" : "-1",
               "-gifflags", "-offsetting-transdiff",
+              ...(ms ? ["-final_delay", String(ms / 10 - Math.round((count - 1) * 100 / fps))] : []),
             ]
           : alpha
           ? ["-c:v", "png", "-pix_fmt", "rgba", "-threads:v", "2"]
@@ -178,6 +186,14 @@ export async function encodeMP4(body, alpha = false, gif = null) {
               "-pix_fmt",
               "yuv420p",
             ]),
+        // Keep the authored presentation times. A fixed-duration export
+        // shortens just the final packet, even for a fractional frame rate.
+        ...(ms && !gif ? [
+          "-bf", "0", "-enc_time_base:v", "1:1000000",
+          "-fps_mode", "passthrough",
+          "-bsf:v", "setts=duration=if(eq(N\\," + (count - 1) + ")\\," + ms * 1000 + "-PTS\\,DURATION)",
+          "-movie_timescale", "1000000", "-video_track_timescale", "1000000",
+        ] : []),
         ...(gif ? [] : ["-movflags", "+faststart"]),
         "-fs",
         String(limit),

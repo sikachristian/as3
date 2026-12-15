@@ -216,8 +216,13 @@ export function timelineProject(docs, project, num, check) {
           ? "radial"
           : "linear";
         def.angle = (Math.atan2(num(m, "b"), num(m, "a", 1)) * 180) / Math.PI;
-        def.fill = ink;
-        def.endColor = color(stops[stops.length - 1]);
+        def.gradientStops = [...stops].map((node,i) => ({
+          offset: Math.min(1, Math.max(0, num(node, "ratio", i / Math.max(1, stops.length-1)))),
+          color: color(node).slice(0,7),
+          alpha: num(node, "alpha", 1),
+        })).sort((a,b) => a.offset - b.offset);
+        def.fill = def.gradientStops[0].color;
+        def.endColor = def.gradientStops.at(-1).color;
       }
       if (el.localName === "DOMRectangleObject") {
         const x = num(el, "x"),
@@ -246,16 +251,30 @@ export function timelineProject(docs, project, num, check) {
       c = num(m, "c"),
       d = num(m, "d", 1),
       scaleX = Math.hypot(a, b);
-    if (Math.abs(a * c + b * d) > 1e-4)
-      warnings.add("Skew approximated with rotation and scale");
-    return {
-      x: num(m, "tx"),
-      y: num(m, "ty"),
-      rotation: (Math.atan2(b, a) * 180) / Math.PI,
-      scaleX,
-      scaleY: scaleX ? (a * d - b * c) / scaleX : d,
-      alpha: num(el.querySelector("Color") ?? el, "alphaMultiplier", 1),
+    const ink = el.querySelector(":scope > color > Color") ?? el;
+    const result = {
+      x: num(m, "tx"), y: num(m, "ty"),
+      rotation: (scaleX ? Math.atan2(b,a) : Math.atan2(-c,d)) * 180 / Math.PI,
+      scaleX, scaleY: scaleX ? (a*d-b*c)/scaleX : Math.hypot(c,d),
+      alpha: num(ink, "alphaMultiplier", 1),
     };
+    // R * S * shearX reconstructs the second matrix column including
+    // reflections. A zero first column is represented by the rotated Y axis.
+    if (scaleX && a*c+b*d) result.shearX = (a*c+b*d)/(scaleX*scaleX);
+    if (ink !== el) {
+      const factor = num(ink, "tintMultiplier");
+      const rgb = ink.getAttribute("tintColor") ?? "#000000";
+      check(/^#[a-f0-9]{6}$/i.test(rgb));
+      const brightness = num(ink,"brightness");
+      const names = ["red","green","blue"];
+      const mult = names.map(k=>num(ink,k+"Multiplier",1-Math.abs(brightness)-factor)*100);
+      const offsets = names.map((k,i)=>num(ink,k+"Offset",
+        Math.max(0,brightness)*255 + factor*parseInt(rgb.slice(1+i*2,3+i*2),16)));
+      const values = [...mult,100,...offsets,num(ink,"alphaOffset")];
+      if (values.some((v,i)=>v !== (i<4 ? 100 : 0)))
+        result.colorEffect = {mode:"advanced", values};
+    }
+    return result;
   }
   function instance(el, title, depth = 0) {
     check(depth < 24 && ++placements < 6000);
@@ -356,9 +375,14 @@ export function timelineProject(docs, project, num, check) {
             layer.getAttribute("visible") === "false"
           )
             p.hidden = true;
-          if (el.getAttribute("symbolType") === "graphic")
-            p.sync =
-              el.getAttribute("loop") === "single frame" ? "single" : "loop";
+          if (layer.getAttribute("layerType") === "guide") p.guide = true;
+          if (layer.getAttribute("locked") === "true") p.locked = true;
+          if (el.getAttribute("symbolType") === "graphic") {
+            const mode = el.getAttribute("loop");
+            p.sync = mode === "single frame" ? "single" : mode === "play once" ? "once" : "loop";
+            const first = num(el,"firstFrame");
+            if (first > 0) p.start = Math.floor(first)+1;
+          }
           if (frame.getAttribute("tweenType") === "motion") {
             const next = frames[i + 1]?.querySelector("elements")?.children[j];
             if (
@@ -370,10 +394,16 @@ export function timelineProject(docs, project, num, check) {
               if (end > start) {
                 const to = transform(next),
                   last = { visible: true };
-                for (const k of Object.keys(pos))
-                  last[k] =
-                    pos[k] +
-                    ((to[k] - pos[k]) * (end - start)) / (end - start + 1);
+                const t = (end-start)/(end-start+1);
+                const blend = (a,b) => a+(b-a)*t;
+                for (const k of new Set([...Object.keys(pos), ...Object.keys(to)])) {
+                  if (k === "colorEffect") {
+                    const neutral=[100,100,100,100,0,0,0,0];
+                    const source=pos.colorEffect?.values ?? neutral;
+                    const target=to.colorEffect?.values ?? neutral;
+                    last.colorEffect={mode:"advanced",values:source.map((v,i)=>blend(v,target[i]))};
+                  } else last[k]=blend(pos[k] ?? 0,to[k] ?? 0);
+                }
                 p.keys[end] = last;
               }
               p.keys[end + 1] = { visible: false };
@@ -392,7 +422,7 @@ export function timelineProject(docs, project, num, check) {
       if (v.art?.length !== 1 || v.art[0][0] !== "paint" || p.keys) continue;
       const [, , , paths, , fill] = v.art[0];
       const angle = (p.rotation * Math.PI) / 180,
-        dx = v.left * p.scaleX,
+        dx = (v.left + (p.shearX ?? 0) * v.top) * p.scaleX,
         dy = v.top * p.scaleY;
       p.x += dx * Math.cos(angle) - dy * Math.sin(angle);
       p.y += dx * Math.sin(angle) + dy * Math.cos(angle);
@@ -402,7 +432,7 @@ export function timelineProject(docs, project, num, check) {
           point[1] = round(point[1] - v.top);
         }
       v.kind = "paint";
-      v.fill = fill;
+      if (!v.gradient) v.fill = fill;
       v.polygons = paths.map((path) =>
         path.map(([x, y]) => [
           Math.round((100000 * x) / v.w) / 100000,
@@ -425,7 +455,7 @@ export function timelineProject(docs, project, num, check) {
       if (p.show?.[0] === 1 && p.show[1] === def.frames) delete p.show;
       for (const x of [0, child.w])
         for (const y of [0, child.h]) {
-          const u = ((child.left ?? 0) + x) * p.scaleX,
+          const u = ((child.left ?? 0) + x + (p.shearX ?? 0) * ((child.top ?? 0) + y)) * p.scaleX,
             v = ((child.top ?? 0) + y) * p.scaleY;
           b.add(
             p.x + u * Math.cos(angle) - v * Math.sin(angle),

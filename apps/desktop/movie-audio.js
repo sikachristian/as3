@@ -128,14 +128,19 @@ export function playCue(context, buffer, cue, t, elapsed) {
   return source;
 }
 
+function sampleCount(scene, count, rate, ms) {
+  return Math.round(ms ? (ms * rate) / 1000 : (count * rate) / scene.fps);
+}
+
 export async function mixTimeline(
   scene,
   skip = 0,
   count = scene.symbols[scene.root].frames,
   exporting = false,
   rate = 44100,
+  ms,
 ) {
-  const length = Math.round((count * rate) / scene.fps);
+  const length = sampleCount(scene, count, rate, ms);
   if (length * 4 > pcmLimit)
     throw Error("MP4 audio exceeds the 128 MiB PCM limit.");
   const list = voices(scene, skip + count, exporting);
@@ -176,10 +181,11 @@ export async function movieAudio(
   first = 1,
   count = scene.symbols[scene.root].frames,
   rate = 44100,
+  ms,
 ) {
-  const mix = await mixTimeline(scene, first - 1, count, true, rate);
+  const mix = await mixTimeline(scene, first - 1, count, true, rate, ms);
   if (!mix) return new Uint8Array();
-  const length = Math.round((count * rate) / scene.fps);
+  const length = sampleCount(scene, count, rate, ms);
   const pcm = new Uint8Array(length * 4);
   const view = new DataView(pcm.buffer);
   let audible = false;
@@ -199,11 +205,11 @@ export async function movieAudio(
 
 // WAV is a standalone audio file, so preserve the duration even for a
 // completely silent range. Video exports may omit a silent track instead.
-export async function timelineWav(scene, first, count) {
-  const length = Math.round((count * rate) / scene.fps) * 4;
+export async function timelineWav(scene, first, count, ms) {
+  const length = sampleCount(scene, count, rate, ms) * 4;
   if (length > pcmLimit)
     throw Error("Reduce the WAV range to fit the 128 MiB PCM limit.");
-  const pcm = await movieAudio(scene, first, count);
+  const pcm = await movieAudio(scene, first, count, rate, ms);
   const header = new DataView(new ArrayBuffer(44));
   header.setUint32(0, 0x52494646); // RIFF
   header.setUint32(4, length + 36, true);

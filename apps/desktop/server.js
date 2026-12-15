@@ -114,7 +114,8 @@ export function studio(config) {
           const alpha = req.headers["x-video-format"] === "MOV";
           const gif = req.headers["x-video-format"] === "GIF";
           const movie = await encodeMP4(Buffer.concat(chunks), alpha,
-            gif ? {loop: req.headers["x-gif-loop"] === "true"} : null);
+            gif ? {loop: req.headers["x-gif-loop"] === "true"} : null,
+            req.headers["x-movie-milliseconds"]);
           res.writeHead(200, { "Content-Type": gif ? "image/gif" : alpha ? "video/quicktime" : "video/mp4" }).end(movie);
           return;
         }

@@ -658,7 +658,7 @@ async function encodeOpus(pcm, duration) {
 }
 // EBML element IDs follow the Matroska/WebM registry. Four-byte size
 // fields and a fixed time base keep this writer limited to small movies.
-function webMovie(width, height, fps, frames, audio) {
+function webMovie(width, height, fps, frames, audio, milliseconds) {
   const bytes = (...args) => Uint8Array.from(args);
   const uint = (n) => bytes(n >>> 24, n >>> 16, n >>> 8, n);
   const text = (s) => new TextEncoder().encode(s);
@@ -677,7 +677,7 @@ function webMovie(width, height, fps, frames, audio) {
     element([0x42, 0x85], bytes(2)),
   );
   const duration = new DataView(new ArrayBuffer(8));
-  duration.setFloat64(0, (1000 * frames.length) / fps);
+  duration.setFloat64(0, milliseconds ?? (1000 * frames.length) / fps);
   const info = element(
     [0x15, 0x49, 0xa9, 0x66],
     element([0x2a, 0xd7, 0xb1], uint(1000000)),
@@ -737,6 +737,15 @@ function webMovie(width, height, fps, frames, audio) {
       time,
       packet.key && !packet.padding ? 128 : 0,
     );
+    // A partial final frame must override the track's default duration.
+    if (milliseconds && packet === frames.at(-1)) {
+      blocks.push(element(
+        [0xa0],
+        element([0xa1], block, packet.data),
+        element([0x9b], uint(Math.max(1, milliseconds - ms))),
+      ));
+      continue;
+    }
     blocks.push(
       packet.padding
         ? element(
@@ -759,18 +768,41 @@ $("exportMp4").onclick = quickMovie;
 function quickMovie() {
   return exportMovie(1, scene.symbols[scene.root].frames, true, false);
 }
+function movieRange() {
+  const first = $("movieFirst").valueAsNumber;
+  if ($("movieRange").value === "end")
+    return { first, count: scene.symbols[scene.root].frames - first + 1 };
+  if ($("movieRange").value === "frames")
+    return { first, count: $("movieCount").valueAsNumber };
+  const ms = Math.round($("movieSeconds").valueAsNumber * 1000);
+  let count = Math.ceil(ms * scene.fps / 1000 - 1e-9);
+  // A one-centisecond GIF frame is commonly displayed as a tenth of a
+  // second. Extend the previous frame instead of flashing a short tail.
+  if ($("movieFormat").value === "gif" && count > 1 &&
+      ms / 10 - Math.round((count - 1) * 100 / scene.fps) < 2) count--;
+  return { first, count, ms };
+}
 function movieSummary() {
-  const count = $("movieCount").valueAsNumber;
+  const mode = $("movieRange").value;
+  const seconds = $("movieSeconds");
+  seconds.parentElement.hidden = seconds.disabled = mode !== "seconds";
+  $("movieCount").parentElement.hidden = $("movieCount").disabled = mode !== "frames";
   const audio = $("movieFormat").value === "wav";
   const gif = $("movieFormat").value === "gif";
+  seconds.min = gif ? 0.02 : 0.001;
+  seconds.step = gif ? 0.01 : 0.001;
+  const { count, ms } = movieRange();
+  $("movieRange").setCustomValidity(count > 2000 ? "Use 2,000 frames or fewer." : "");
   $("gifOptions").hidden = !gif;
   $("movieSound").parentElement.hidden = audio || gif;
   $("movieRender").textContent = audio ? "Export WAV" : gif ? "Export GIF" : "Export video";
   const format = audio
     ? "Stereo · 44.1 kHz · 16-bit PCM"
     : scene.width + " × " + scene.height;
-  $("movieSummary").textContent =
-    format + " · " + scene.fps + " fps · " + (count / scene.fps).toFixed(2) + " s";
+  const duration = ms ? (ms / 1000).toFixed(3) : (count / scene.fps).toFixed(2);
+  $("movieSummary").textContent = count > 0
+    ? format + " · " + scene.fps + " fps · " + count + " frames · " + duration + " s"
+    : "Choose a valid export range.";
 }
 function chooseMovie(format) {
   $("movieForm").reset();
@@ -781,6 +813,7 @@ function chooseMovie(format) {
     path.length === 1 && playbackRange ? playbackRange : [1, length];
   $("movieFirst").value = first;
   $("movieCount").value = last - first + 1;
+  $("movieSeconds").value = ((last - first + 1) / scene.fps).toFixed(3);
   movieSummary();
   $("movieOptions").showModal();
 }
@@ -789,31 +822,31 @@ $("exportMp4").oncontextmenu = (e) => {
   chooseMovie();
 };
 $("movieFormat").onchange = movieSummary;
-$("movieCount").oninput = movieSummary;
+$("movieRange").onchange = movieSummary;
+$("movieFirst").oninput = $("movieSeconds").oninput = $("movieCount").oninput = movieSummary;
 $("movieForm").onsubmit = (event) => {
   event.preventDefault();
   $("movieOptions").close();
-  const first = $("movieFirst").valueAsNumber;
-  const count = $("movieCount").valueAsNumber;
+  const { first, count, ms } = movieRange();
   const format = $("movieFormat").value;
   if (format === "gif")
-    return exportMovie(first, count, false, $("gifAlpha").checked, { loop: $("gifLoop").checked });
-  if (format === "wav") return exportWav(first, count);
-  if (format === "webm") return renderMovie(first, count, $("movieSound").checked);
-  exportMovie(first, count, $("movieSound").checked, format === "mov");
+    return exportMovie(first, count, false, $("gifAlpha").checked, { loop: $("gifLoop").checked }, ms);
+  if (format === "wav") return exportWav(first, count, ms);
+  if (format === "webm") return renderMovie(first, count, $("movieSound").checked, ms);
+  exportMovie(first, count, $("movieSound").checked, format === "mov", null, ms);
 };
-async function exportWav(first, count) {
+async function exportWav(first, count, ms) {
   const name = doc.name;
   try {
     note("Mixing WAV audio…");
-    const audio = await timelineWav(scene, first, count);
+    const audio = await timelineWav(scene, first, count, ms);
     download(audio, ".wav", name);
     note("WAV exported · " + count + " frames · stereo 44.1 kHz.");
   } catch (error) {
     note("WAV export failed. " + error.message);
   }
 }
-async function exportMovie(first, count, sound, alpha, gif) {
+async function exportMovie(first, count, sound, alpha, gif, ms) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
   const { width, height, fps } = copy;
@@ -829,7 +862,7 @@ async function exportMovie(first, count, sound, alpha, gif) {
       width * height > 16777216 ||
       count > 2000 ||
       count * width * height > 2e9 ||
-      count / fps > 600 ||
+      (ms ? ms / 1000 : count / fps) > 600 ||
       fps > (gif ? 50 : 120)
     )
       throw Error(
@@ -850,7 +883,7 @@ async function exportMovie(first, count, sound, alpha, gif) {
           " needs canvas layers. Use Publish for native text and buttons.",
       );
     const audio = sound
-      ? await movieAudio(soundScene, first, count)
+      ? await movieAudio(soundScene, first, count, 44100, ms)
       : new Uint8Array();
     for (let n = 1; n < first; n++) player.step();
     const header = new DataView(new ArrayBuffer(24));
@@ -877,7 +910,11 @@ async function exportMovie(first, count, sound, alpha, gif) {
     note("Encoding " + format + " with local FFmpeg…");
     const response = await fetch("/export-mp4", {
       method: "POST",
-      headers: { "X-Video-Format": format, "X-GIF-Loop": String(!!gif?.loop) },
+      headers: {
+        "X-Video-Format": format,
+        "X-GIF-Loop": String(!!gif?.loop),
+        ...(ms && { "X-Movie-Milliseconds": String(ms) }),
+      },
       body: new Blob(parts, { type: "application/octet-stream" }),
     });
     if (!response.ok) throw Error(await response.text());
@@ -895,7 +932,7 @@ async function exportMovie(first, count, sound, alpha, gif) {
     player?.destroy();
   }
 }
-async function renderMovie(first, count, sound) {
+async function renderMovie(first, count, sound, ms) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
   const { width, height, fps } = copy;
@@ -917,7 +954,7 @@ async function renderMovie(first, count, sound) {
         "Use Publish for native text and buttons. WebM needs canvas layers.",
       );
     const audio = sound
-      ? await encodeOpus(await movieAudio(soundScene, first, count, 48000), count / fps)
+      ? await encodeOpus(await movieAudio(soundScene, first, count, 48000, ms), ms ? ms / 1000 : count / fps)
       : null;
     for (let n = 1; n < first; n++) player.step();
     encoder = new VideoEncoder({
@@ -954,7 +991,7 @@ async function renderMovie(first, count, sound) {
         timestamp: Math.round((i * 1e6) / fps),
       });
       try {
-        encoder.encode(frame, { keyFrame: i % fps === 0 });
+        encoder.encode(frame, { keyFrame: Math.floor(i / fps) !== Math.floor((i - 1) / fps) });
       } finally {
         frame.close();
       }
@@ -962,7 +999,7 @@ async function renderMovie(first, count, sound) {
       note("Encoding WebM " + (i + 1) + " / " + count);
     }
     await encoder.flush();
-    const file = webMovie(width, height, fps, frames, audio);
+    const file = webMovie(width, height, fps, frames, audio, ms);
     if (file.size > 250000000 || frames.length !== count)
       throw Error("Reduce the video length or dimensions.");
     download(file, ".webm", name);
@@ -8384,9 +8421,9 @@ function inspect() {
       field(
         "FPS",
         scene.fps,
-        (v) => (scene.fps = Math.min(120, Math.max(1, Math.round(v)))),
+        (v) => (scene.fps = Math.min(120, Math.max(1, Math.round(v * 1000) / 1000))),
         "number",
-      );
+      ).step = 0.001;
     } else
       field(
         "Symbol name",
@@ -11564,17 +11601,44 @@ let soundZoom = 1,
 function trimSeconds(key) {
   return +$("sound-" + key).value / soundUnit;
 }
-function soundTime(frames) {
+// Studio decodes and mixes on a 44.1 kHz timeline. Samples refer to
+// that grid, even when a file was recorded at another sample rate.
+const mixRate = 44100;
+const cursor = $("soundCursor");
+function snapSound(seconds) {
+  const mode = $("soundSnap").value;
+  const rate = mode === "frame" ? scene.fps : mixRate;
+  return mode === "free" ? seconds : Math.round(seconds * rate) / rate;
+}
+function cursorTime() {
+  return cursor.value === "" ? null : snapSound(cursor.valueAsNumber / soundUnit);
+}
+function positionSound(seconds) {
+  cursor.value = seconds === null ? "" : +(seconds * soundUnit).toFixed(9);
+  paintEnvelope();
+}
+cursor.oninput = paintEnvelope;
+cursor.onchange = $("soundSnap").onchange = () => positionSound(cursorTime());
+$("soundRuler").onclick = (event) => {
+  const box = $("soundRuler").getBoundingClientRect();
+  const asset = pendingSound ?? scene.sounds[$("sounds").value];
+  positionSound(snapSound((event.clientX - box.left) * asset.duration / box.width));
+};
+function soundTime(unit) {
   const start = trimSeconds("start"),
-    end = trimSeconds("end");
-  soundUnit = frames ? scene.fps : 1;
+    end = trimSeconds("end"),
+    seek = cursorTime();
+  soundUnit = { Seconds: 1, Frames: scene.fps, Samples: mixRate }[unit];
+  const suffix = { Seconds: "s", Frames: "fr", Samples: "samples" }[unit];
   $("sound-start").value = start * soundUnit;
   $("sound-end").value = end * soundUnit;
-  $("soundSeconds").setAttribute("aria-pressed", String(!frames));
-  $("soundFrames").setAttribute("aria-pressed", String(frames));
-  $("soundIn").textContent = frames ? "Trim start (fr)" : "Trim start (s)";
-  $("soundOut").textContent = frames ? "Trim end (fr)" : "Trim end (s)";
-  paintEnvelope();
+  for (const name of ["Seconds", "Frames", "Samples"])
+    $("sound" + name).setAttribute("aria-pressed", String(name === unit));
+  $("soundIn").textContent = "Trim start (" + suffix + ")";
+  $("soundOut").textContent = "Trim end (" + suffix + ")";
+  $("soundSeek").textContent = "Play from (" + suffix + ")";
+  cursor.step = unit === "Seconds" ? "0.001" : "1";
+  positionSound(seek);
 }
 function zoomSound(factor) {
   const viewport = $("soundView");
@@ -11583,8 +11647,8 @@ function zoomSound(factor) {
   paintEnvelope();
   viewport.scrollLeft = center * factor - viewport.clientWidth / 2;
 }
-$("soundSeconds").onclick = () => soundTime(false);
-$("soundFrames").onclick = () => soundTime(true);
+for (const unit of ["Seconds", "Frames", "Samples"])
+  $("sound" + unit).onclick = () => soundTime(unit);
 $("soundZoomIn").onclick = () => zoomSound(2);
 $("soundZoomOut").onclick = () => zoomSound(0.5);
 
@@ -11653,6 +11717,11 @@ function paintEnvelope() {
       ctx.fillRect(px - 3, py - 3, 6, 6);
     }
   }
+  const seek = cursorTime();
+  if (seek !== null) {
+    ctx.fillStyle = "#7fe7da";
+    ctx.fillRect((width * seek) / asset.duration, 0, 2, 100);
+  }
 }
 
 // Capture the pointer on the canvas so a handle can be pulled outside to
@@ -11690,7 +11759,7 @@ $("wave").onpointerdown = (event) => {
         ) / 100,
       ),
     );
-  const local = (e) => (seconds(e) - start) / (end - start);
+  const local = (e) => (snapSound(seconds(e)) - start) / (end - start);
   let index;
   if (trim) {
     if (Math.abs(pos - trimSeconds(edge)) > tolerance) return;
@@ -11723,22 +11792,25 @@ $("wave").onpointerdown = (event) => {
   wave.setPointerCapture(event.pointerId);
   wave.onpointermove = (move) => {
     if (trim) {
-      const increment = 1 / 44100;
-      const t = seconds(move);
+      const t = snapSound(seconds(move));
+      if (
+        $("soundSnap").value !== "free" &&
+        (edge === "start" ? t >= end : t <= start)
+      ) return;
       const v =
         edge === "start"
-          ? Math.min(end - increment, Math.max(0, t))
-          : Math.max(start + increment, Math.min(duration, t));
-      $("sound-" + edge).value = +(v * soundUnit).toFixed(6);
+          ? Math.min(end - 1 / mixRate, Math.max(0, t))
+          : Math.max(start + 1 / mixRate, Math.min(duration, t));
+      $("sound-" + edge).value = v * soundUnit;
     } else {
       if (interior) {
         const before = soundPoints[index - 1][0],
           after = soundPoints[index + 1][0];
-        const gap = Math.min(0.001, (after - before) / 3);
-        soundPoints[index][0] = Math.max(
-          before + gap,
-          Math.min(after - gap, local(move)),
-        );
+        const time = local(move);
+        if ($("soundSnap").value === "free") {
+          const gap = Math.min(0.001, (after - before) / 3);
+          soundPoints[index][0] = Math.max(before + gap, Math.min(after - gap, time));
+        } else if (time > before && time < after) soundPoints[index][0] = time;
       }
       soundPoints[index][channel] = level(move);
     }
@@ -12020,7 +12092,9 @@ function showAudio(id) {
   for (const key of ["mode", "volume", "plays", "start", "end"])
     $("sound-" + key).value = config[key];
   soundUnit = 1;
-  soundTime(false);
+  cursor.value = "";
+  $("soundSnap").value = "free";
+  soundTime("Seconds");
   $("sound-guide").checked = !!config.guide;
   $("soundLoop").checked = !!config.loop;
   $("soundExtend").checked = false;
@@ -12214,6 +12288,21 @@ $("soundPlay").onclick = async () => {
   const asset = pendingSound ?? scene.sounds[$("sounds").value];
   const cue = draftCue(asset);
   if (!cue) return;
+  // Seek only the audition. Preserve the cue's trim, loop phase and any
+  // stream split, including a split crossing the end of a play.
+  const span = cue.end - cue.start;
+  let [begin, finish] = cue.segment ?? [0, span * cue.plays];
+  const seek = cursorTime();
+  if (seek !== null) {
+    const phase = seek - cue.start;
+    let offset = Math.floor(begin / span) * span + phase;
+    if (offset < begin) offset += span;
+    if (phase < 0 || phase >= span || offset >= finish) {
+      $("soundStatus").textContent = "Choose a position inside this trimmed segment or clear Play from.";
+      return;
+    }
+    begin = offset;
+  }
   const context = (audition = new AudioContext());
   $("soundPlay").disabled = true;
   $("soundStop").disabled = false;
@@ -12226,10 +12315,6 @@ $("soundPlay").onclick = async () => {
     source.loop = !!cue.loop || cue.plays > 1;
     source.loopStart = cue.start;
     source.loopEnd = cue.end;
-    const [begin, finish] = cue.segment ?? [
-      0,
-      (cue.end - cue.start) * cue.plays,
-    ];
     connectCue(source, context.destination, cue, context.currentTime, begin);
     source.onended = () => {
       if (audition === context) stopAudition();
@@ -13369,11 +13454,16 @@ function usePaintTool({ x, y }) {
   }
   note("Click an editable fill or stroke.");
 }
+const brushSizing = {
+  screen: "Fixed screen size",
+  stage: "Zoom size with Stage",
+};
 function eraserSettings() {
   return {
     size: 24,
     mode: "normal",
     shape: "round",
+    pressure: "off",
     angle: 0,
     sizing: "screen",
     ...doc.eraser,
@@ -13404,6 +13494,15 @@ function eraserControls() {
     settings.shape,
     { round: "Round", square: "Square" },
     (shape) => set("shape", shape),
+  );
+  options("Eraser sizing", settings.sizing, brushSizing, (sizing) =>
+    set("sizing", sizing),
+  );
+  options(
+    "Pen pressure",
+    settings.pressure,
+    { off: "Off", on: "On" },
+    (pressure) => set("pressure", pressure),
   );
   const size = field(
     "Eraser size",
@@ -13580,10 +13679,7 @@ function brushControls(box) {
     "color",
   );
   adjust("Brush size", "size", 1, 200);
-  select("Brush sizing", "sizing", {
-    screen: "Fixed screen size",
-    stage: "Scale with stage",
-  });
+  select("Brush sizing", "sizing", brushSizing);
   select("Tip shape", "shape", { round: "Round", angled: "Angled" });
   if (s.shape === "angled") {
     adjust("Tip angle", "angle", -180, 180);
@@ -13634,36 +13730,80 @@ function brushSweep(a, b) {
   }
   return [...half(sorted), ...half(sorted.reverse())];
 }
-function brushMove(e) {
-  let { x, y } = point(e, false);
-  if (drag && e.shiftKey) {
-    if (Math.abs(x - drag.x) > Math.abs(y - drag.y)) y = drag.y;
-    else x = drag.x;
-  }
-  const s = drag?.brush ?? (tool === "eraser" ? eraserSettings() : brushSettings());
-  const m = contextMatrix();
-  let radius = s.size / 2,
-    angle = (s.angle * Math.PI) / 180;
-  if (s.sizing === "screen")
-    radius *=
-      scene.width /
-      $("surface").getBoundingClientRect().width /
-      Math.hypot(m.a, m.b);
-  if (e.pointerType === "pen") {
-    if (s.pressure === "on") radius *= Math.max(0.05, e.pressure);
-    if (s.tilt === "on") angle += Math.atan2(e.tiltY, e.tiltX);
-  }
-  const stamp = s.shape === "square"
-    ? [[x-radius,y-radius],[x+radius,y-radius],[x+radius,y+radius],[x-radius,y+radius]]
-    : Array.from({ length: 24 }, (_, i) => {
-    const a = (i * Math.PI) / 12,
-      u = radius * Math.cos(a),
-      v = radius * Math.sin(a) * (s.shape === "round" ? 1 : s.thickness / 100);
-    return [
-      x + u * Math.cos(angle) - v * Math.sin(angle),
-      y + u * Math.sin(angle) + v * Math.cos(angle),
+function brushMove(event) {
+  const s =
+    drag?.brush ?? (tool === "eraser" ? eraserSettings() : brushSettings());
+  const m = contextMatrix(),
+    inverse = m.inverse();
+  const rect = $("surface").getBoundingClientRect(),
+    scale = scene.width / rect.width;
+  // A stylus can report several positions, pressure peaks and changes of
+  // direction per display frame. Update the SVG just once for the batch.
+  const samples =
+    drag && event.pointerType === "pen" && event.getCoalescedEvents?.();
+  let stamp;
+  for (const e of samples?.length ? samples : [event]) {
+    const local = inverse.transformPoint({
+      x: (e.clientX - rect.left) * scale,
+      y: ((e.clientY - rect.top) * scene.height) / rect.height,
+    });
+    let x = local.x - offset("width"),
+      y = local.y - offset("height");
+    if (drag && !drag.last) Object.assign(drag, { x, y });
+    if (drag && e.shiftKey) {
+      if (Math.abs(x - drag.x) > Math.abs(y - drag.y)) y = drag.y;
+      else x = drag.x;
+    }
+    let radius = s.size / 2,
+      angle = s.shape === "angled" ? (s.angle * Math.PI) / 180 : 0;
+    if (s.sizing === "screen") radius *= scale;
+    let aspect = s.shape === "angled" ? s.thickness / 100 : 1;
+    if (e.pointerType === "pen") {
+      if (s.pressure === "on") radius *= Math.max(0.05, e.pressure);
+      if (s.tilt === "on") {
+        angle += Math.atan2(e.tiltY, e.tiltX);
+        if (s.shape === "round")
+          aspect = Math.max(
+            0.1,
+            Math.cos(
+              (Math.min(90, Math.hypot(e.tiltX, e.tiltY)) * Math.PI) / 180,
+            ),
+          );
+      }
+      if (drag)
+        (drag.samples ??= []).push([x, y, e.pressure, e.tiltX, e.tiltY]);
+    }
+    // Construct the tip in stage coordinates, then map its axes back into
+    // the edited instance. A reflected or stretched parent must not distort it.
+    const tip = (u, v) => [
+      x + inverse.a * u + inverse.c * v,
+      y + inverse.b * u + inverse.d * v,
     ];
-  });
+    stamp =
+      s.shape === "square"
+        ? [
+            tip(-radius, -radius),
+            tip(radius, -radius),
+            tip(radius, radius),
+            tip(-radius, radius),
+          ]
+        : Array.from({ length: 24 }, (_, i) => {
+            const a = (i * Math.PI) / 12,
+              u = radius * Math.cos(a),
+              v = radius * Math.sin(a) * aspect;
+            return tip(
+              u * Math.cos(angle) - v * Math.sin(angle),
+              u * Math.sin(angle) + v * Math.cos(angle),
+            );
+          });
+    if (m.a * m.d < m.b * m.c) stamp.reverse();
+    if (drag) {
+      const poly = drag.last ? brushSweep(drag.last, stamp) : stamp;
+      drag.last = stamp;
+      drag.polys.push(poly);
+      drag.preview += "M" + poly.join("L") + "Z";
+    }
+  }
   const ghost = $("brushGhost");
   ghost.removeAttribute("hidden");
   ghost.setAttribute(
@@ -13671,18 +13811,13 @@ function brushMove(e) {
     [-offset("width"), -offset("height"), scene.width, scene.height].join(" "),
   );
   $("brushCursor").setAttribute("points", stamp.join(" "));
-  if (!drag) return;
-  const poly = drag.last ? brushSweep(drag.last, stamp) : stamp;
-  drag.last = stamp;
-  drag.polys.push(poly);
-  drag.preview += "M" + poly.join("L") + "Z";
-  $("brushPreview").setAttribute("d", drag.preview);
+  if (drag) $("brushPreview").setAttribute("d", drag.preview);
 }
 $("surface").addEventListener("pointerleave", () =>
   $("brushGhost").setAttribute("hidden", ""),
 );
 function finishBrush() {
-  const { brush, polys, x, y } = drag;
+  const { brush, polys, x, y, samples } = drag;
   drag = null;
   $("brushPreview").removeAttribute("d");
   if (tool === "eraser") return finishErasure({ brush, polys, x, y });
@@ -13718,6 +13853,10 @@ function finishBrush() {
   paintShape(p, polys, $("paint").value);
   const d = symbol(p);
   d.brush = brush;
+  if (samples)
+    d.penSamples = samples.map(([u, v, ...pen]) => [
+      (u - p.x) / d.w, (v - p.y) / d.h, ...pen,
+    ]);
   if (target >= 0) {
     const layer = items[target],
       m = placementMatrix(resolvedPoses()[target], layer);
@@ -14148,7 +14287,7 @@ $("surface").onpointerdown = (e) => {
     $("surface").setPointerCapture(e.pointerId);
     const erasing = tool === "eraser";
     const brush = erasing ? eraserSettings() : brushSettings();
-    drag = { ...point(e, false), brush, polys: [], preview: "" };
+    drag = { brush, polys: [], preview: "" };
     $("brushPreview").setAttribute("fill", erasing ? "#ffffffaa" : $("paint").value);
     return brushMove(e);
   }

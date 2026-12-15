@@ -845,15 +845,23 @@
           </select>
         </label>
         <label>Export from frame <input id="movieFirst" type="number" min="1" required /></label>
+        <label>Export range
+          <select id="movieRange">
+            <option value="frames">Frame count</option>
+            <option value="end">Through timeline end</option>
+            <option value="seconds">Duration in seconds</option>
+          </select>
+        </label>
         <label>Frame count <input id="movieCount" type="number" min="1" max="2000" required /></label>
+        <label hidden>Seconds <input id="movieSeconds" type="number" min="0.001" step="0.001" max="600" required disabled /></label>
         <div id="gifOptions" hidden>
           <label><input id="gifLoop" type="checkbox" checked /> Loop forever</label>
           <label><input id="gifAlpha" type="checkbox" /> Transparent background</label>
-          <small>GIF uses 256 colors per frame, binary transparency and 0.01 s timing. Use 50 fps or less.</small>
+          <small>GIF uses 256 colors per frame, binary transparency and 0.01 s timing. Each frame needs at least 0.02 s. Use 50 fps or less.</small>
         </div>
         <label><input id="movieSound" type="checkbox" checked /> Include timeline sound</label>
         <small id="movieSummary"></small>
-        <small>Longer exports repeat the timeline. QuickTime removes the stage background. Scripts and interactive controls are omitted.</small>
+        <small>Longer exports repeat the timeline. Independent clips keep playing. QuickTime removes the stage background. Frame scripts, including stop(), and interactive controls are omitted.</small>
         <div class="dialogActions"><button type="button" data-close>Cancel</button><button class="primary" id="movieRender">Export video</button></div>
       </form>
     </dialog>
@@ -915,6 +923,7 @@
             <button id="soundStop" type="button" disabled>Stop</button>
             <button id="soundSeconds" type="button" aria-pressed="true">Seconds</button>
             <button id="soundFrames" type="button" aria-pressed="false">Frames</button>
+            <button id="soundSamples" type="button" aria-pressed="false" title="Studio mix at 44.1 kHz">Samples</button>
             <button id="soundZoomOut" type="button" aria-label="Zoom out of sound">−</button>
             <button id="soundZoomIn" type="button" aria-label="Zoom into sound">+</button>
           </div>
@@ -924,7 +933,15 @@
               <div id="soundRuler"></div>
             </div>
           </div>
-          <div id="soundHint">Drag white handles to trim. Click above for left or below for right. Drag a point outside to remove it.</div>
+          <div id="soundPrecision">
+            <label><span id="soundSeek">Play from (s)</span><input id="soundCursor" type="number" min="0" placeholder="Cue start" /></label>
+            <label>Snap<select id="soundSnap">
+              <option value="free">Free</option>
+              <option value="frame">Frame</option>
+              <option value="sample">Sample · 44.1 kHz</option>
+            </select></label>
+          </div>
+          <div id="soundHint">Click the ruler to seek. Drag white handles to trim. Click above for left or below for right. Drag a point outside to remove it.</div>
         </div>
         <label
           >Playback
