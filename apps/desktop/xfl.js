@@ -145,6 +145,38 @@ export function writeXfl(doc, pose, matrix) {
   return files;
 }
 // Read only XML members, in memory. Bound both compressed and inflated sizes.
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++)
+    value = (value >>> 1) ^ ((value & 1) * 0xedb88320);
+  return value;
+});
+export function checksum(bytes) {
+  let crc = -1;
+  for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
+  return ~crc >>> 0;
+}
+function parseMember(bytes) {
+  const text = new TextDecoder().decode(bytes);
+  supported(!/<!DOCTYPE/i.test(text));
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  supported(
+    !doc.querySelector("parsererror,Actionscript,script,media") &&
+      doc.documentElement.namespaceURI === ns,
+  );
+  return doc;
+}
+export async function readFolder(files, main) {
+  const docs = new Map();
+  let total = 0;
+  for (const file of files) {
+    const path = file.webkitRelativePath.split("/").slice(1).join("/");
+    if (path !== "DOMDocument.xml" && !/^LIBRARY\/.*\.xml$/i.test(path))
+      continue;
+    supported((total += file.size) <= 8000000 && docs.size < 512);
+    docs.set(path, parseMember(new Uint8Array(await file.arrayBuffer())));
+  }
+  return project(docs, files[0].webkitRelativePath.split("/")[0], main);
+}
 async function unpack(file) {
   supported(file.size <= 16000000);
   const buf = await file.arrayBuffer(),
@@ -158,7 +190,8 @@ async function unpack(file) {
     total = 0;
   for (let n = 0; n < word(end + 10); n++) {
     supported(long(offset) === 0x02014b50);
-    const local = long(offset + 42),
+    const expected = long(offset + 16),
+      local = long(offset + 42),
       length = long(offset + 20),
       size = long(offset + 24),
       method = word(offset + 10);
@@ -183,14 +216,8 @@ async function unpack(file) {
       bytes.set(chunk, i);
       i += chunk.length;
     }
-    const text = new TextDecoder().decode(bytes);
-    supported(i === size && !/<!DOCTYPE/i.test(text));
-    const doc = new DOMParser().parseFromString(text, "application/xml");
-    supported(
-      !doc.querySelector("parsererror,Actionscript,script,media") &&
-        doc.documentElement.namespaceURI === ns,
-    );
-    docs.set(name, doc);
+    supported(i === size && checksum(bytes) === expected);
+    docs.set(name, parseMember(bytes));
   }
   return docs;
 }
@@ -200,7 +227,9 @@ function num(el, name, fallback = 0) {
   return value;
 }
 export async function readXfl(file, main) {
-  const docs = await unpack(file);
+  return project(await unpack(file), file.name.slice(0, -4), main);
+}
+function project(docs, name, main) {
   const doc = supported(docs.get("DOMDocument.xml")),
     stage = doc.documentElement;
   const width = num(stage, "width"),
@@ -322,7 +351,7 @@ export async function readXfl(file, main) {
     root.children.length * root.frames <= 12000 && root.children.length,
   );
   return {
-    name: file.name.slice(0, -4),
+    name,
     main,
     actions: {},
     scene: { version: 1, width, height, fps, root: "scene", symbols },

@@ -1,6 +1,6 @@
 import { compressedXfl } from "../xfl.js";
 import { deflateSync, crc32 } from "node:zlib";
-import { readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -980,6 +980,50 @@ export async function editor(origin, map) {
     assert.match(warning.message(), /Unsupported XFL/);
     await warning.accept();
     await badArchive;
+    const folder = "coverage/XFL-Project";
+    await mkdir(folder + "/LIBRARY", { recursive: true });
+    await writeFile(folder + "/project.xfl", "marker");
+    const chooseFolder = async () => {
+      const picker = page.waitForEvent("filechooser");
+      await click("folderOpen");
+      await (await picker).setFiles(folder);
+    };
+    const badFolder = page.waitForEvent("dialog");
+    const invalidFolder = chooseFolder();
+    const missing = await badFolder;
+    assert.match(missing.message(), /Unsupported XFL/);
+    await missing.accept();
+    await invalidFolder;
+    const packed = await readFile(await xfl.path());
+    let index = 0;
+    while (packed.readUInt32LE(index) === 0x04034b50) {
+      const size = packed.readUInt32LE(index + 18),
+        base = index + 30,
+        start = base + packed.readUInt16LE(index + 26);
+      const name = packed.toString("utf8", base, start);
+      assert.ok(["DOMDocument.xml", "LIBRARY/Artwork1.xml"].includes(name));
+      await writeFile(
+        folder + "/" + name,
+        packed.subarray(start, start + size),
+      );
+      index = start + size;
+    }
+    await chooseFolder();
+    await page.waitForSelector("#work:visible");
+    assert.equal(await page.inputValue("#name"), "XFL-Project");
+    await page.getByTitle("box · 2", { exact: true }).click();
+    assert.equal(
+      await page.getByLabel("X", { exact: true }).inputValue(),
+      "40",
+    );
+    await click("projects");
+    packed[60] ^= 1;
+    const corrupt = page.waitForEvent("dialog");
+    const attempt = chooseLegacy("corrupt.xfl", packed);
+    const notice = await corrupt;
+    assert.match(notice.message(), /Unsupported XFL/);
+    await notice.accept();
+    await attempt;
     await chooseLegacy("Square.fla", compressedXfl());
     await page.getByTitle("actor · 4", { exact: true }).click();
     assert.equal(await page.getByLabel("X", { exact: true }).inputValue(), "0");

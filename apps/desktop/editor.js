@@ -121,7 +121,7 @@ $("blank").onclick = () =>
       },
     },
   });
-import { readXfl, writeXfl } from "./xfl.js";
+import { readXfl, writeXfl, readFolder, checksum } from "./xfl.js";
 function saveLegacy(extension) {
   try {
     download(bundle(writeXfl(doc, pose, placementMatrix)), extension);
@@ -196,6 +196,16 @@ $("projects").onclick = () => {
   $("home").hidden = false;
   $("restore").hidden = false;
 };
+$("folderOpen").onclick = () => $("folderInput").click();
+$("folderInput").onchange = async (event) => {
+  const files = Array.from(event.target.files);
+  event.target.value = "";
+  try {
+    await openProject(await readFolder(files, form.main));
+  } catch (error) {
+    alert(error.message);
+  }
+};
 $("open").onclick = () => $("file").click();
 $("file").onchange = async (e) => {
   try {
@@ -227,18 +237,11 @@ function bundle(files) {
     size = 0;
   const word = (...nums) => Uint8Array.from(nums.flatMap((n) => [n, n >>> 8]));
   const long = (...nums) => word(...nums.flatMap((n) => [n, n >>> 16]));
-  const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-    for (let bit = 0; bit < 8; bit++)
-      value = (value >>> 1) ^ ((value & 1) * 0xedb88320);
-    return value;
-  });
   for (const [path, bytes] of files) {
     const name = new TextEncoder().encode(path);
-    let crc = -1;
-    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
     const fields = [
       word(20, 0, 0, 0, 33),
-      long(~crc, bytes.length, bytes.length),
+      long(checksum(bytes), bytes.length, bytes.length),
       word(name.length, 0),
     ];
     parts.push(long(0x04034b50), ...fields, name, bytes);
