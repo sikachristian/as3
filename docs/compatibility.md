@@ -43,7 +43,7 @@ Verified here means observed for the stated operation on the Mac with Chrome 159
 | Device simulation | Preview-only hardware key pairs, accelerometer and location updates, two-point spread | No native sensor polling or gesture recognition |
 | Legacy platform | E4X, namespaces, runtime loading, binary SWCs, AIR, Stage3D, arbitrary networking | Excluded |
 | SWF interchange | Bitmap-frame SWF 8 export and embedded image recovery from FWS and CWS | No original display list, vector, script or audio reconstruction |
-| XFL and FLA | ZIP and folder import, graphic playback modes, nested frames and labels, quadratic vectors, linear and radial gradients, solid and dashed strokes, dynamic text | Export covers rectangular symbols and sampled transforms only. Classic binary FLA, full text runs and authored vector tween interpolation remain unsupported |
+| XFL and FLA | ZIP and folder import, graphic playback modes, nested frames and labels, quadratic vectors, linear and radial gradients, solid and dashed strokes, dynamic text | Export covers rectangular symbols and sampled transforms only. [Classic binary recovery](binary-recovery.md) is partial. Full text runs and authored vector tween interpolation remain unsupported |
 
 The compiler accepts a constrained Main class shape and simple single-line frame imports. It rejects diagnostics, unknown linked dependencies and unsupported Language helpers. A general AS3 conformance validator is pending. Code outside the profile can still compile and behave differently, especially JS coercion and dynamic access. Block public publishing until unsupported semantics are diagnosed. The editor allows local publishing of trusted projects only.
 

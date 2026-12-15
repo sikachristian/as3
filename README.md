@@ -108,6 +108,7 @@ The player supports nested timelines, named children, library class instances, t
 | CreateJS | Offline EaselJS sprite sheet, reusable sprite factory, preview and report listing frame actions to translate. The sprite is flattened. |
 | WebM | Silent VP8 timeline capture with stage background. Requires browser encoding support. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
+| [Legacy FLA recovery](docs/binary-recovery.md) | Recover nested timelines, vector artwork, text, bitmaps, original PCM samples and VP6 footage. Extract media and inspect inactive scripts and unresolved placements. |
 | XFL / FLA beta | Import a subset of nested vector symbols, dynamic text and frame-by-frame animation from XFL folders and ZIP-based archives. Export supports named scenes with shared layers, frame labels, rectangles and sampled transforms. Adobe CS6 round trips remain unverified. |
 
 **Use trusted projects only.** Test Movie runs generated code. Keep the server on loopback. Check the [editor guide](apps/desktop/README.md) for file-size limits and the [compatibility guide](docs/compatibility.md) for runtime limits. Longer armatures and complex shape interpolation still have known gaps.
@@ -151,6 +152,8 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
 Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
+
+See the [98 Flash Professional CC 2015 authoring checks](docs/flash-authoring.md) for drawing, animation, video, audio and publishing comparisons.
 
 ## License
 

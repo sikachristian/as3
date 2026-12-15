@@ -6,7 +6,13 @@ import { createHash } from "node:crypto";
 
 fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
+await (await import("./recover-video.js")).checkRecoverVideo();
 await import("./collect.js");
+(await import("./binary-text.js")).checkBinaryText();
+await import("./binary-actions.js");
+await import("./binary-fla.js");
+await import("./import-names.js");
+(await import("./binary-video.js")).checkBinaryVideo();
 (await import("./bytes.js")).checkBytes();
 (await import("./movieclip.js")).movieclip();
 const { exercise } = await import("./browser/station.js");

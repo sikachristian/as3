@@ -419,6 +419,7 @@ export interface Keyframe extends Partial<Transform>, JointPose {
   shape?: { kind?: string; fill: string; points: [number, number][] };
 }
 export interface Placement extends Partial<Transform>, JointPose {
+  shearX?: number;
   accessibleName?: string;
   description?: string;
   tabIndex?: number;

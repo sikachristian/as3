@@ -53,7 +53,24 @@ export async function checkMaskExport(page, upload, click, download) {
       },
       red: rect(200, 32, "#ff0000"),
       blue: rect(200, 32, "#0000ff"),
-      window: rect(60, 112, "#ccff00"),
+      aperture: rect(60, 112, "#ccff00"),
+      window: {
+        frames: 1,
+        w: 60,
+        h: 112,
+        art: [],
+        children: [
+          { name: "visiblePane", symbol: "aperture", x: 0, y: 0 },
+          {
+            name: "hiddenPane",
+            shearX: 0.5,
+            symbol: "aperture",
+            x: 60,
+            y: 0,
+            keys: { 1: { visible: false } },
+          },
+        ],
+      },
     },
   };
   await upload({

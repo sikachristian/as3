@@ -84,8 +84,9 @@ export function studio(config) {
         assert(["/compile", "/assistant"].includes(req.url));
         assert.equal(req.headers["content-type"], "application/json");
         assert(
-          +req.headers["content-length"] <= 4 * 1024 * 1024,
-          "Project exceeds 4 MiB",
+          +req.headers["content-length"] <=
+            (req.url === "/compile" ? 96 : 4) * 1024 * 1024,
+          "Request exceeds local size limit",
         );
         let body = "";
         for await (const chunk of req.setEncoding("utf8")) body += chunk;
@@ -120,6 +121,14 @@ export function studio(config) {
         "/player.js": "packages/runtime/index.js",
         "/xfl-text.js": "apps/desktop/xfl-text.js",
         "/xfl-shape.js": "apps/desktop/xfl-shape.js",
+        "/preview-frames.js": "apps/desktop/preview-frames.js",
+        "/archive-store.js": "apps/desktop/archive-store.js",
+        "/binary-fla.js": "apps/desktop/binary-fla.js",
+        "/binary-actions.js": "apps/desktop/binary-actions.js",
+        "/binary-video.js": "apps/desktop/binary-video.js",
+        "/binary-text.js": "apps/desktop/binary-text.js",
+        "/binary-bitmap.js": "apps/desktop/binary-bitmap.js",
+        "/import-names.js": "apps/desktop/import-names.js",
         "/xfl.js": "apps/desktop/xfl.js",
         "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
         "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",

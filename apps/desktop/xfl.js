@@ -256,6 +256,11 @@ function num(el, name, fallback = 0) {
   return value;
 }
 export async function readXfl(file, main) {
+  if (new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] === 0xd0) {
+    const { readBinaryFla } = await import("./binary-fla.js");
+    const { nameImport } = await import("./import-names.js");
+    return nameImport(await readBinaryFla(file, main));
+  }
   return project(await unpack(file), file.name.slice(0, -4), main);
 }
 function project(docs, name, main) {

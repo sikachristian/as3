@@ -1,5 +1,6 @@
 import { organizeInspector, addMessage, icon } from "./workspace.js";
 import {
+  graphicFrame,
   paintPath,
   easeAt,
   extendingWidth,
@@ -148,14 +149,21 @@ async function openProject(data) {
   contexts = [];
   bind();
   selected = -1;
-  frame = 1;
+  frame =
+    Number.isInteger(data.initialFrame) &&
+    data.initialFrame >= 1 &&
+    data.initialFrame <= root.frames
+      ? data.initialFrame
+      : 1;
+  $("recoverAssets").hidden = !doc.legacy?.recovery;
   past = [];
   future = [];
   $("home").hidden = true;
   $("work").hidden = false;
   choose("select");
   refresh();
-  if (doc.importNotes?.length) note(doc.importNotes.join(" · "));
+  if (doc.legacy?.warnings?.length) note(doc.legacy.warnings.join(" · "));
+  else if (doc.importNotes?.length) note(doc.importNotes.join(" · "));
   else if (!missingVideo())
     note(
       "Select a layer or drag on the stage to draw. Click a library item to place it.",
@@ -270,10 +278,10 @@ async function importMovie(file) {
     "SWF images placed in definition order. Original scripts, vectors, audio and timing were not imported.",
   );
 }
+import { saveDraft, restoreDraft } from "./archive-store.js";
 const storage = "studio.v1";
 $("restore").hidden = !localStorage.getItem(storage);
-$("restore").onclick = () =>
-  openProject(JSON.parse(localStorage.getItem(storage)));
+$("restore").onclick = () => restoreDraft(storage, openProject, note);
 $("projects").onclick = () => {
   stop();
   $("work").hidden = true;
@@ -901,6 +909,10 @@ function download(content, extension) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+$("recoverAssets").onclick = async () => {
+  const { recoveredFiles } = await import("./binary-fla.js");
+  download(bundle(recoveredFiles(doc)), "-recovery.zip");
+};
 $("save").onclick = () => {
   download(serializeProject(2), ".as3studio");
   note("Saved locally");
@@ -1641,6 +1653,7 @@ function outlineLayer(clip, inherited) {
   clip._wire = color;
   for (const child of clip.children) outlineLayer(child, color);
 }
+import { previewExposures } from "./preview-frames.js";
 function paint() {
   layout();
   for (const p of players) p.destroy();
@@ -1667,6 +1680,13 @@ function paint() {
         if (!p.sync)
           p.start =
             (((p.start ?? 1) + frame - 2) % copy.symbols[p.symbol].frames) + 1;
+    if (!ghost && !levels.length)
+      previewExposures(
+        copy,
+        frame,
+        graphicFrame,
+        doc.legacy?.importReport?.expanded,
+      );
     createPlayer({
       container,
       images,
@@ -2667,7 +2687,9 @@ function inspect() {
     for (const layer of items)
       if (
         layer !== p &&
-        ["ellipse", "circle", "rect"].includes(symbol(layer).kind)
+        (["ellipse", "circle", "rect"].includes(symbol(layer).kind) ||
+          symbol(layer).children?.length ||
+          symbol(layer).inlineArt)
       )
         masks[layer.name] = layer.name;
     const available = items.filter(
@@ -4639,7 +4661,7 @@ function refresh() {
   );
   timeline();
   paint();
-  localStorage.setItem(storage, serializeProject());
+  saveDraft(storage, serializeProject(), note);
 }
 $("frame").onchange = (e) => {
   frame = Math.max(1, Math.min(root.frames, Math.round(+e.target.value)));
@@ -5701,7 +5723,7 @@ async function compile(publish, debug) {
   const response = await fetch("/compile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...doc, debug }),
+    body: JSON.stringify({ ...doc, legacy: undefined, debug }),
   });
   const body = await response.text();
   if (!response.ok) {

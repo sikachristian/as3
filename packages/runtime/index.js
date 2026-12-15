@@ -969,11 +969,15 @@ export class Point {
 export function placementMatrix(v, p) {
   const px = p.pivotX ?? 0,
     py = p.pivotY ?? 0;
-  return new DOMMatrix()
+  const matrix = new DOMMatrix()
     .translate(v.x + px, v.y + py)
     .rotate(v.rotation)
-    .scale(v.scaleX, v.scaleY)
-    .translate(-px, -py);
+    .scale(v.scaleX, v.scaleY);
+  if (Number.isFinite(p.shearX)) {
+    matrix.c += matrix.a * p.shearX;
+    matrix.d += matrix.b * p.shearX;
+  }
+  return matrix.translate(-px, -py);
 }
 function world(clip) {
   let result = new DOMMatrix();
@@ -1099,6 +1103,11 @@ function maskPath(mask, wire = false) {
         path.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
       }
     }
+  // A graphic mask may contain a synchronized timeline of nested shapes.
+  for (const child of mask.children) {
+    if (child._shown !== false && child.visible)
+      path.addPath(maskPath(child, wire));
+  }
   if (wire && (mask.bitmap || mask.button))
     path.rect(0, 0, mask.def.w, mask.def.h);
   for (const item of mask.graphics.paths)

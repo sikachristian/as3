@@ -119,7 +119,12 @@ export async function editor(origin, map) {
         ),
       }),
     );
-    for (const name of ["xfl-text.js", "xfl-shape.js"])
+    for (const name of [
+      "xfl-text.js",
+      "xfl-shape.js",
+      "binary-bitmap.js",
+      "archive-store.js",
+    ])
       await page.route("**/" + name, (r) =>
         r.fulfill({
           contentType: "text/javascript",
@@ -222,6 +227,10 @@ export async function editor(origin, map) {
     await (
       await import("./tab-order.js")
     ).checkTabOrder(page, upload, click, download);
+    await (
+      await import("./binary-text.js")
+    ).checkBinaryTextImport(page, click, download);
+    await (await import("./binary-bitmap.js")).checkBinaryBitmap(page);
     await (
       await import("./folders.js")
     ).checkFolders(page, upload, click, download);
