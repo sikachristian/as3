@@ -37,7 +37,11 @@ const build = (args = [], env = process.env) => {
     ["--import", "./tests/collect.js", "packages/compiler/build.js", ...args],
     { encoding: "utf8", env },
   );
-  if (!args.length || args[0] === "examples/form")
+  if (
+    !args.length ||
+    args[0] === "examples/form" ||
+    args[0] === "coverage/nested"
+  )
     assert.equal(r.status, 0, r.stderr);
   else assert.notEqual(r.status, 0);
   return r.stderr;
@@ -53,6 +57,18 @@ const hash = () =>
     )
     .digest("hex");
 const map = coverageLib.createCoverageMap({});
+fs.cpSync("examples/station", "coverage/nested", { recursive: true });
+const nestedScene = structuredClone(scene);
+nestedScene.symbols.clock.labels = { hold: 1 };
+nestedScene.symbols.clock.actions = {
+  1: "stop(); hand.x = 36; hand.gotoAndStop(3);",
+  7: "stop(); hand.x = 52; hand.gotoAndStop(4);",
+};
+nestedScene.symbols.needle.actions = { 3: "stop(); tip.x=17;" };
+nestedScene.symbols.light.actions = { 1: "alpha = 0.75;" };
+fs.writeFileSync("coverage/nested/project.json", JSON.stringify(nestedScene));
+build(["coverage/nested"]);
+await (await import("./browser/nested.js")).nested(map);
 build(["examples/form"]);
 await (await import("./browser/form.js")).form(map);
 build();

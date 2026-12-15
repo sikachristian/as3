@@ -183,10 +183,12 @@ function linkDocument(link) {
   };
   const goog = {
     provide(name) {
-      if (name !== "Main") throw Error("Unknown document " + name);
+      if (name !== "Main" && !/^StudioSymbol\d+$/.test(name))
+        throw Error("Unknown document " + name);
     },
     require(name) {
       if (
+        !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.display.MovieClip",
           "flash.events.Event",
@@ -353,7 +355,8 @@ export async function createPlayer({ container, project, autoplay = false }) {
     for (const child of def.children ?? []) {
       if (child.name in MovieClip.prototype || Object.hasOwn(clip, child.name))
         throw Error("Reserved instance " + child.name);
-      clip[child.name] = mount(new MovieClip(), child);
+      const Type = Main.symbols?.get(child.symbol) ?? MovieClip;
+      clip[child.name] = mount(new Type(), child);
       clip.addChild(clip[child.name]);
     }
     if (def.field) {
@@ -388,10 +391,11 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip.button = button;
       host.append(button);
     }
-    clip.enter(clip.currentFrame);
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
+  // Attach all named children before running the first frame of any timeline.
+  for (const clip of clips.slice().reverse()) clip.enter(clip.currentFrame);
   function render(clip, ancestorShown = true) {
     const shown = ancestorShown && clip.visible && clip._shown !== false;
     ctx.save();

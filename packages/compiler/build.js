@@ -18,46 +18,82 @@ for (const name of "Object Class String Number Boolean Function int uint Array".
   " ",
 ))
   write("build/src/" + name + ".as", "package {public class " + name + " {}}");
-const imports = new Set(["import flash.text.TextField;"]),
-  mappings = [];
-let source = read(dir + "/src/Main.as");
+const mappings = [];
+const linked = new Map();
+for (const [id, def] of Object.entries(scene.symbols)) {
+  if (def !== root && Object.keys(def.actions ?? {}).length) {
+    linked.set(id, "StudioSymbol" + linked.size);
+  }
+}
+function emit(className, def, source, actions) {
+  const imports = new Set(["import flash.text.TextField;"]);
+  source = source.replace(/}\s*}\s*$/, "");
+  for (const child of def.children ?? []) {
+    const type =
+      linked.get(child.symbol) ??
+      (scene.symbols[child.symbol].field ? "TextField" : "MovieClip");
+    source += "\npublic var " + child.name + ":" + type + ";";
+  }
+  for (const [frame, { file, text }] of Object.entries(actions)) {
+    assert(
+      /^[1-9]\d*$/.test(frame) && +frame <= def.frames,
+      "Invalid script frame",
+    );
+    assert(
+      typeof text === "string" && !/\binclude\b|\[\s*Embed\b/i.test(text),
+      "File inclusion is disabled",
+    );
+    const body = text.replace(/^\s*import[ \t]+[\w.]+;/gm, (m) => {
+      imports.add(m.trim());
+      return m.replace(/[^\n]/g, " ");
+    });
+    source += "\npublic function frame" + frame + "():void {\n";
+    mappings.push({
+      className,
+      file,
+      line: source.split("\n").length,
+      count: body.split("\n").length,
+    });
+    source += body + "\n}\n";
+  }
+  if (def === root)
+    for (const name of linked.values())
+      source += "\nprivate var __ref" + name + ":" + name + ";";
+  source =
+    source.replace(/package\s*\{/, (m) => m + [...imports].join(" ")) + "\n}}";
+  write("build/src/" + className + ".as", source);
+}
+const source = read(dir + "/src/Main.as");
 assert(
   /public class Main extends MovieClip\s*\{/.test(source) &&
     /}\s*}\s*$/.test(source),
   "Expected Main extends MovieClip",
 );
-source = source.replace(/}\s*}\s*$/, "");
-for (const child of root.children)
-  source +=
-    "\npublic var " +
-    child.name +
-    (scene.symbols[child.symbol].field ? ":TextField;" : ":MovieClip;");
-for (const [frame, file] of Object.entries(root.scripts)) {
-  assert(
-    Number.isInteger(+frame) &&
-      +frame >= 1 &&
-      +frame <= root.frames &&
-      /^\w+\.as$/.test(file),
-    "Invalid script",
-  );
-  const body = read(dir + "/frames/" + file).replace(
-    /^\s*import[ \t]+[\w.]+;/gm,
-    (m) => {
-      imports.add(m.trim());
-      return m.replace(/[^\n]/g, " ");
-    },
-  );
-  source += "\npublic function frame" + frame + "():void {\n";
-  mappings.push({
-    file,
-    line: source.split("\n").length,
-    count: body.split("\n").length,
-  });
-  source += body + "\n}\n";
+const frames = {};
+for (const [f, file] of Object.entries(root.scripts)) {
+  assert(/^\w+\.as$/.test(file), "Invalid script");
+  frames[f] = { file, text: read(dir + "/frames/" + file) };
 }
-source =
-  source.replace(/package\s*\{/, (m) => m + [...imports].join(" ")) + "\n}}";
-write("build/src/Main.as", source);
+emit("Main", root, source, frames);
+for (const [id, name] of linked) {
+  const def = scene.symbols[id];
+  const actions = {};
+  def.scripts = {};
+  for (const [f, text] of Object.entries(def.actions)) {
+    const file = id + "/frame" + f + ".as";
+    actions[f] = { file, text };
+    def.scripts[f] = file;
+  }
+  delete def.actions;
+  emit(
+    name,
+    def,
+    "package { import flash.display.MovieClip; public class " +
+      name +
+      " extends MovieClip {}}",
+    actions,
+  );
+}
 write("build/lines.json", JSON.stringify(mappings));
 const out = "build/js/bin/js-debug";
 const helpers = out + "/org/apache/royale/utils";
@@ -94,16 +130,23 @@ const log = result.stdout + result.stderr;
 write("build/compiler.log", log);
 if (result.status !== 0 || /Error:|Warning:/.test(log)) {
   console.error(
-    log.replace(/[^\n]*Main\.as\((\d+)\)/g, (match, n) => {
-      const m = mappings.find((m) => n >= m.line && n < m.line + m.count);
-      return m
-        ? dir + "/frames/" + m.file + "(" + (n - m.line + 1) + ")"
-        : match;
-    }),
+    log.replace(
+      /[^\n]*(Main|StudioSymbol\d+)\.as\((\d+)\)/g,
+      (match, className, n) => {
+        const m = mappings.find(
+          (m) =>
+            m.className === className && n >= m.line && n < m.line + m.count,
+        );
+        return m
+          ? dir + "/frames/" + m.file + "(" + (n - m.line + 1) + ")"
+          : match;
+      },
+    ),
   );
   process.exit(1);
 }
-const code = read(out + "/Main.js");
+const classes = [...linked.values(), "Main"];
+const code = classes.map((name) => read(out + "/" + name + ".js")).join("\n");
 for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   assert(
     [
@@ -112,7 +155,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
       "flash.text.TextField",
       "flash.events.MouseEvent",
       "org.apache.royale.utils.Language",
-    ].includes(name),
+    ].includes(name) || classes.includes(name),
     "Unsupported dependency " + name,
   );
 for (const [, member] of code.matchAll(/Language\.(\w+)/g))
@@ -122,9 +165,15 @@ write(
   "build/site/project.js",
   "export default {scene:" +
     JSON.stringify(scene) +
-    ",link({goog,flash,org}){let Main;\n" +
+    ",link({goog,flash,org}){let " +
+    classes.join(",") +
+    ";\n" +
     code +
-    "\nreturn Main;}};\n",
+    "\nMain.symbols=new Map([" +
+    [...linked]
+      .map(([id, name]) => "[" + JSON.stringify(id) + "," + name + "]")
+      .join(",") +
+    "]);return Main;}};\n",
 );
 const npm = (...args) => execFileSync("npm", args, { encoding: "utf8" }).trim();
 const archive = npm(
