@@ -354,9 +354,20 @@ function inspect() {
     p.symbol = id;
     p.start = Math.min(p.start ?? 1, symbol(p).frames);
   });
+  if (!d.field && !d.button) {
+    const masks = { "": "No mask" };
+    for (const layer of items)
+      if (
+        layer !== p &&
+        ["ellipse", "circle", "rect"].includes(symbol(layer).kind)
+      )
+        masks[layer.name] = layer.name;
+    options("Mask layer", p.mask ?? "", masks, (name) => (p.mask = name));
+  }
   field("Instance", p.name, (n) => {
     if (!/^[A-Za-z_]\w*$/.test(n) || items.some((i) => i.name === n))
       return note("Use a unique AS3 identifier.");
+    for (const layer of items) if (layer.mask === p.name) layer.mask = n;
     p.name = n;
   });
   field("X", v.x, (x) => move(p, x, v.y), "number");
@@ -464,6 +475,7 @@ function inspect() {
   });
   button(box, "Delete", () => {
     checkpoint();
+    for (const layer of items) if (layer.mask === p.name) delete layer.mask;
     items.splice(selected, 1);
     selected = -1;
     refresh();

@@ -93,6 +93,7 @@ export class Graphics {
 // Function constructors are required by Royale's generated base calls.
 export function MovieClip() {
   this.graphics = new Graphics();
+  this.mask = null;
   this.parent = null;
   this.name = "";
   this.placement = {};
@@ -412,7 +413,42 @@ MovieClip.prototype.globalToLocal = function (point) {
   return projectPoint(world(this).inverse(), point);
 };
 let probe;
+function maskPath(mask) {
+  const path = new Path2D();
+  if (mask._shown === false) return path;
+  for (const [kind, x, y, a, b, , radius = 0] of mask.def.art ?? []) {
+    if (kind === "rect") path.roundRect(x, y, a, b, radius);
+    if (kind === "circle") {
+      path.moveTo(x + a, y);
+      path.arc(x, y, a, 0, 2 * Math.PI);
+    }
+    if (kind === "ellipse") {
+      path.moveTo(x + a, y + b / 2);
+      path.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, 2 * Math.PI);
+    }
+  }
+  for (const item of mask.graphics.paths)
+    if (item.fill) path.addPath(item.path);
+  const result = new Path2D();
+  result.addPath(
+    path,
+    new DOMMatrix()
+      .translate(mask.x, mask.y)
+      .rotate(mask.rotation)
+      .scale(mask.scaleX, mask.scaleY),
+  );
+  return result;
+}
+function isMask(clip) {
+  return clip.parent?.children.some((child) => child.mask === clip);
+}
 function hit(clip, point, exact) {
+  if (isMask(clip)) return null;
+  if (clip.mask && clip.parent) {
+    const pos = clip.parent.globalToLocal(point);
+    const test = new OffscreenCanvas(1, 1).getContext("2d");
+    if (!test.isPointInPath(maskPath(clip.mask), pos.x, pos.y)) return null;
+  }
   if (!clip.visible || clip._shown === false) return null;
   for (let i = clip.children.length - 1; i >= 0; i--) {
     const target = hit(clip.children[i], point, exact);
@@ -661,6 +697,9 @@ export async function createPlayer({ container, project, autoplay = false }) {
       clip[child.name] = mount(new Type(), child);
       clip.addChild(clip[child.name]);
     }
+    for (const child of clip.children)
+      if (child.placement.mask)
+        child.mask = clip.getChildByName(child.placement.mask);
     if (def.field) {
       const input = def.field === "input";
       const element = document.createElement(input ? "input" : "output");
@@ -752,8 +791,10 @@ export async function createPlayer({ container, project, autoplay = false }) {
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip.currentFrame);
   function render(clip, ancestorShown = true) {
-    const shown = ancestorShown && clip.visible && clip._shown !== false;
+    const shown =
+      ancestorShown && clip.visible && clip._shown !== false && !isMask(clip);
     ctx.save();
+    if (clip.mask && clip.parent) ctx.clip(maskPath(clip.mask));
     ctx.translate(clip.x, clip.y);
     ctx.rotate((clip.rotation * Math.PI) / 180);
     ctx.scale(clip.scaleX, clip.scaleY);

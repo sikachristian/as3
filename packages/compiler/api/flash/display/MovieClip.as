@@ -6,6 +6,7 @@ package flash.display {
         public function localToGlobal(p:Point):Point {throw "native";}
         public function hitTestPoint(x:Number,y:Number,shapeFlag:Boolean=false):Boolean {throw "native";}
         public function get graphics():Graphics {throw "native";}
+        public var mask:MovieClip;
         public var x:Number;
         public var y:Number;
         public var name:String;

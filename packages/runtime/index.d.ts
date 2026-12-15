@@ -88,6 +88,7 @@ export interface Clip {
   localToGlobal(p: Point): Point;
   globalToLocal(p: Point): Point;
   hitTestPoint(x: number, y: number, shapeFlag?: boolean): boolean;
+  mask: Clip | null;
   readonly graphics: Graphics;
   addEventListener(
     type: string,

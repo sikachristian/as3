@@ -280,6 +280,18 @@ export async function editor(origin, map) {
       await page.getByLabel("Rotation", { exact: true }).inputValue(),
       "90",
     );
+    await prop("Instance", "aperture");
+    await page.click('[title="panel · 1"]');
+    await page.getByLabel("Mask layer").selectOption("aperture");
+    await page.click('[title="aperture · 1"]');
+    await prop("Instance", "windowShape");
+    await layer("Delete");
+    await click("undo");
+    await page.click('[title="panel · 1"]');
+    assert.equal(
+      await page.getByLabel("Mask layer").inputValue(),
+      "windowShape",
+    );
     await draw("output", 400, 40, 220, 50);
     await prop("Text", "Hello");
     await prop("Type size", 26);

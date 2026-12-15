@@ -114,6 +114,35 @@ export async function nested(map) {
           .data[0] === 17
       )
         throw Error("clear");
+      const mask = new MovieClip();
+      mask.x = 604;
+      mask.y = 78;
+      player.root.addChild(mask);
+      east.mask = mask;
+      mask.graphics.beginFill(0x111111);
+      mask.graphics.drawRect(-5, -5, 10, 10);
+      mask.graphics.endFill();
+      mask.graphics.lineStyle(1);
+      mask.graphics.drawCircle(8, 8, 1);
+      if (!east.hitTestPoint(604, 78, true) || east.hitTestPoint(624, 98, true))
+        throw Error("mask pick");
+      if (mask.hitTestPoint(604, 78, true)) throw Error("mask selected");
+      mask.def.art = [
+        ["circle", 0, 0, 10],
+        ["ellipse", -12, -12, 20, 20],
+        ["rect", -2, -2, 4, 4, "#000", 1],
+      ];
+      player.resize();
+      const sample = (x, y) =>
+        canvas
+          .getContext("2d")
+          .getImageData(x * devicePixelRatio, y * devicePixelRatio, 1, 1)
+          .data[0];
+      if (sample(624, 98) !== 18 || sample(604, 84) !== 214)
+        throw Error("mask pixels");
+      mask._shown = false;
+      player.resize();
+      if (sample(604, 84) !== 18) throw Error("mask hidden");
       player.destroy();
       return result;
     });
