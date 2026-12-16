@@ -123,9 +123,9 @@ svg {
 .overline,
 small {
   font:
-    11px ui-monospace,
+    12px ui-monospace,
     monospace;
-  letter-spacing: 1.2px;
+  letter-spacing: normal;
   color: #96a3b2;
 }
 small {
@@ -198,7 +198,6 @@ header {
 }
 nav,
 aside,
-.timeline,
 .desk {
   background: var(--panel);
   overflow: auto;
@@ -363,6 +362,7 @@ footer {
 }
 .timeline {
   grid-column: 1/-1;
+  overflow: auto;
   display: flex;
   flex-direction: column;
 }

@@ -1,12 +1,14 @@
 # AS3 Studio
 
+**AS3 Studio 1.0 RC**
+
 Draw a scene, animate it on a timeline, and write ActionScript 3 to make it respond to clicks, keys and playback events. AS3 Studio compiles your scripts to JavaScript with Apache Royale and publishes a self-contained HTML file that runs in a modern browser without Flash Player.
 
 [Get started](#run-locally) · [Editor guide](apps/desktop/README.md) · [AI assistant](#as3-assistant) · [Figma import](apps/figma/README.md) · [Compatibility](docs/compatibility.md) · [Contribute](#contributing)
 
 ![Pose Lab open in AS3 Studio with editable arm and leg joints, the document inspector and a 48-frame timeline](docs/studio.png)
 
-**Project status** — An early, local-first editor with a working compiler and browser player. Flash Professional CS6 is the reference for authoring behavior. Studio implements a subset of AS3 and the Flash display APIs. Legacy project import is experimental. Keep a copy of your original files.
+**Project status** — A local-first release candidate with a working compiler and browser player. Flash Professional CS6 is the reference for authoring behavior. Studio implements a subset of AS3 and the Flash display APIs. Legacy project import is experimental. Keep a copy of your original files.
 
 ## Run locally
 
@@ -163,7 +165,7 @@ Start with a small reproducible project and the expected result. For compatibili
 
 Install FFmpeg with libx264, AAC and FFprobe on your PATH for video export tests. Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
 
-[Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Flash Professional CC 2015 authoring checks](docs/flash-authoring.md)
+[Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Studio authoring reviews](docs/flash-authoring.md) · [1.0 RC test results](docs/verification.txt)
 
 ## License
 

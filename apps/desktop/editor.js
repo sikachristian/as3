@@ -685,8 +685,8 @@ function webMovie(width, height, fps, frames, audio, milliseconds) {
     [0x15, 0x49, 0xa9, 0x66],
     element([0x2a, 0xd7, 0xb1], uint(1000000)),
     element([0x44, 0x89], duration),
-    element([0x4d, 0x80], text("AS3 Studio")),
-    element([0x57, 0x41], text("AS3 Studio")),
+    element([0x4d, 0x80], text("AS3 Studio 1.0 RC")),
+    element([0x57, 0x41], text("AS3 Studio 1.0 RC")),
   );
   const rate = new DataView(new ArrayBuffer(8));
   rate.setFloat64(0, 48000);
@@ -1257,7 +1257,7 @@ AS3Library.ready.then(() => {
 `;
   const html = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AS3 Studio · CreateJS preview</title>
+<title>AS3 Studio 1.0 RC · CreateJS preview</title>
 <style>body{margin:0;display:grid;min-height:100vh;place-items:center;background:#15181c}canvas{max-width:100%;max-height:100vh}</style>
 <canvas id="stage"></canvas>
 <script src="easeljs.min.js"></script>

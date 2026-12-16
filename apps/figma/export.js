@@ -13,7 +13,7 @@
   figma.showUI(
     '<body style="font:14px system-ui;padding:16px"><a download="selection.figma.json" href="' +
       url +
-      '">Download UI kit</a><p>Choose Import Figma in AS3 Studio and open the downloaded JSON.</p></body>',
+      '">Download UI kit</a><p>Choose Import Figma in AS3 Studio 1.0 RC and open the downloaded JSON.</p></body>',
     { width: 330, height: 135 },
   );
 })().catch((error) => figma.closePlugin(error.message));

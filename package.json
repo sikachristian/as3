@@ -1,5 +1,6 @@
 {
   "name": "as3-lab",
+  "version": "1.0.0-rc.1",
   "private": true,
   "license": "MIT",
   "type": "module",

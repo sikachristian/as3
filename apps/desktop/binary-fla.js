@@ -6,6 +6,11 @@ import { readBinaryText } from "./binary-text.js";
 // All offsets are in the supplied buffer. Never resolve linked paths or code.
 const utf16 = new TextDecoder("utf-16le");
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+export const MAX_FLA_BYTES = 1024 ** 3;
+export function checkFlaSize(file) {
+  if (file.size > MAX_FLA_BYTES)
+    throw Error("FLA files must be 1 GiB (1,073,741,824 bytes) or smaller.");
+}
 function check(ok) {
   if (!ok) throw Error("Damaged or unsupported binary FLA record.");
 }
@@ -29,7 +34,10 @@ function streams(buffer) {
     for (let i = 0; i < count && fatIds.length < u(44); i++)
       fatIds.push(view(block).getUint32(i * 4, true));
   }
-  check(u(44) <= Math.ceil(limit / 128) + 16 && u(72) <= 64);
+  // Each FAT page indexes 128 sectors. The header holds 109 page IDs,
+  // then every additional DIFAT sector supplies another 127.
+  const maxFat = Math.ceil(limit / 128) + 16;
+  check(u(44) <= maxFat && u(72) <= Math.max(0, Math.ceil((maxFat - 109) / 127)));
   collect(b.subarray(76), 109);
   let next = u(68);
   for (let i = 0; i < u(72); i++) {
@@ -42,31 +50,48 @@ function streams(buffer) {
     fat.set(new Uint32Array(sector(id).buffer, (id + 1) * 512, 128), 128 * i),
   );
   let budget = b.length * 2;
-  function read(id, len, mini) {
+  // Validate chains before allocating. Keep a single visitation table instead
+  // of a Set and a typed-array view for every 512-byte sector in a large file.
+  const visited = new Uint32Array(fat.length);
+  let chain = 0;
+  function read(first, len, mini) {
     const unit = mini ? 64 : 512,
       links = mini ? miniFat : fat,
-      chunks = [];
-    const seen = new Set();
-    while (id !== 0xfffffffe && chunks.length * unit < len) {
-      check(id < links.length && !seen.has(id) && (budget -= unit) >= 0);
-      seen.add(id);
-      const chunk = mini ? pool.subarray(id * 64, id * 64 + 64) : sector(id);
-      check(chunk.length === unit);
-      chunks.push(chunk);
+      seen = mini ? new Set() : null;
+    let count = 0, contiguous = true;
+    chain++;
+    for (let id = first; id !== 0xfffffffe && count * unit < len; id = links[id]) {
+      check(id < links.length && (budget -= unit) >= 0);
+      if (mini) {
+        check((id + 1) * unit <= pool.length && !seen.has(id));
+        seen.add(id);
+      } else {
+        check(id < limit && visited[id] !== chain);
+        visited[id] = chain;
+      }
+      if (id !== first + count) contiguous = false;
+      count++;
+    }
+    const size = len === Infinity ? unit * count : len;
+    check(size <= count * unit);
+    const source = mini ? pool : b;
+    const start = (id) => (mini ? id : id + 1) * unit;
+    if (contiguous && size)
+      return source.subarray(start(first), start(first) + size);
+    const result = new Uint8Array(size);
+    let id = first;
+    for (let offset = 0; offset < size; offset += unit) {
+      const pos = start(id);
+      result.set(source.subarray(pos, pos + Math.min(unit, size - offset)), offset);
       id = links[id];
     }
-    const size = len === Infinity ? unit * chunks.length : len;
-    check(size <= chunks.length * unit);
-    const result = new Uint8Array(size);
-    chunks.forEach((x, i) =>
-      result.set(x.subarray(0, size - unit * i), unit * i),
-    );
     return result;
   }
   const dir = read(u(48), Infinity, false),
     d = view(dir);
   const pool = read(d.getUint32(116, true), d.getUint32(120, true), false);
-  const miniFat = new Uint32Array(read(u(60), u(64) * 512, false).buffer);
+  const miniBytes = read(u(60), u(64) * 512, false);
+  const miniFat = new Uint32Array(miniBytes.buffer, miniBytes.byteOffset, miniBytes.length / 4);
   const files = new Map();
   for (let i = 128; i < dir.length; i += 128) {
     if (dir[i + 66] !== 2) continue;
@@ -725,7 +750,7 @@ function readPcm(b, key, raw) {
 // Numeric IDs by themselves are not portable between Flash documents.
 async function companionSymbols(files, index, allowance, companion) {
   if (!companion) return [];
-  check(companion.size < 128 * 1024 * 1024);
+  checkFlaSize(companion);
   const donor = streams(await companion.arrayBuffer());
   const names = metadata(donor.get("Contents")).names;
   const missing = new Map();
@@ -813,7 +838,8 @@ async function companionSymbols(files, index, allowance, companion) {
 }
 
 export async function readBinaryFla(file, main, companion) {
-  check(file.size < 128 * 1024 * 1024);
+  checkFlaSize(file);
+  if (companion) checkFlaSize(companion);
   return recoverStreams(streams(await file.arrayBuffer()), file.name, main, {
     companion,
   });

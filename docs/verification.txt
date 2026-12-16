@@ -1,23 +1,60 @@
+AS3 Studio 1.0 RC · 16 December 2026
+macOS 27.2.1 arm64 · Node.js 24.22.1 · npm test passed (exit 0)
+The archive failure test deliberately exercises a database error.
+Coverage measures the instrumented Studio code. Adobe parity is unverified.
 
-> test
+> as3-lab@1.0.0-rc.1 test
 > node tests/run.js
 
+MP4 stream validation, H.264 padding, fractional fps, silent and AAC exports passed
+Movie comparison identified changed pixels, timestamps and audio blocks
+WebM resampling, soundtrack extraction, import limits and missing audio passed
+Embedded FLV events, navigation, duplicates and malformed metadata passed
+Binary FLA frame labels and inactive ActionScript records passed
+Binary FLA CFB v3 stream, MiniFAT, DIFAT and cycle checks passed
+Import names, role hints, collisions and references passed
+Archive error ERR_SQLITE_ERROR
+Archive service and Chrome workflow passed
 All four modes and three controls verified with offline pixel checks
 Reach IK, timeline and AS3 reset verified offline
 Typed library instances created, dragged and cleared offline
-Chrome 159.0.8154.59
+Chrome 159.0.8154.107
 packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
 apps/figma/export.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/primitives.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/effects.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/svg-export.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/movie-audio.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/workspace.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/import-names.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/xfl-text.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/xfl-shape.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/xfl.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/swf.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/archive-store.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/figma.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/editor.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/svg-import.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/binary-bitmap.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/xfl-timeline.js lines 100% statements 100% functions 100% branches 100%
 dist/project.js lines 100% statements 100% functions 100% branches 100%
 dist/app.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/format.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/binary-text.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/binary-actions.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/binary-video.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/binary-fla.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/preview-frames.js lines 100% statements 100% functions 100% branches 100%
 packages/preview/server.js lines 100% statements 100% functions 100% branches 100%
 packages/scene/validate.js lines 100% statements 100% functions 100% branches 100%
+apps/archive/server.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/fonts.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/archive.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/agent.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/gallery.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/help.js lines 100% statements 100% functions 100% branches 100%
+packages/compiler/debug.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%
-Export SHA256 fdbe5979acb822037651c0a6d5e186e608bcdf5471e7763713c041dc105e276e
+Export SHA256 cc1a5cd3d41128a6ac4c82a5098edbcd091d4d86aee9f9262868d372a056c10c

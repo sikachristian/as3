@@ -1,5 +1,7 @@
 # Saved projects
 
+**AS3 Studio 1.0 RC**
+
 Run `npm start` with Node 24. By default the desktop process starts a private archive HTTP service on a random loopback port. It uses SQLite in `~/.as3-studio/projects.sqlite` and a generated key in `~/.as3-studio/desktop.key`. No uploads leave the machine in this mode. Set `AS3_ARCHIVE_DIR` to use a different data directory.
 
 **Save** creates an entry for a new document and updates that entry on subsequent saves. **Save As** (Shift+⌘S or Ctrl+Shift+S) switches to an independent copy. Names can repeat. The Studio logo returns to the gallery, ordered by last save. Projects open on the saved frame. When editing a nested symbol, Studio uses the enclosing stage frame or frame 1 for isolated symbols.

@@ -1,5 +1,5 @@
 {
- "name":"AS3 Studio · Export selection",
+ "name":"AS3 Studio 1.0 RC · Export selection",
  "api":"1.0.0",
  "main":"export.js",
  "editorType":["figma","dev"],

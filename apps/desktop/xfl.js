@@ -238,6 +238,8 @@ function parseMember(bytes) {
   );
   return doc;
 }
+// Recent Animate exports can contain large hand-drawn vector libraries.
+const xflContentLimit = 48 * 1024 * 1024;
 export async function readFolder(files, main, videoSound = false) {
   const docs = new Map();
   let total = 0, videoBytes = 0;
@@ -268,7 +270,7 @@ export async function readFolder(files, main, videoSound = false) {
       if (videoBytes + file.size > videoLimit) continue;
       videoBytes += file.size;
     } else total += file.size;
-    supported(total <= 40 * 1024 * 1024 && docs.size + (docs.images?.size ?? 0) + (docs.video?.size ?? 0) < 512);
+    supported(total <= xflContentLimit && docs.size + (docs.images?.size ?? 0) + (docs.video?.size ?? 0) < 512);
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (image) (docs.images ??= new Map()).set(path, bytes);
     else if (video) (docs.video ??= new Map()).set(path, bytes);
@@ -277,19 +279,22 @@ export async function readFolder(files, main, videoSound = false) {
   return project(docs, files[0].webkitRelativePath.split("/")[0], main, videoSound);
 }
 async function unpack(file) {
-  supported(file.size <= 96000000);
-  const buf = await file.arrayBuffer(),
+  // Read the directory and selected members only. Large media and other
+  // unused ZIP entries need not be resident while project XML is decoded.
+  const end = file.size - 22;
+  supported(end >= 0);
+  const footer = new DataView(await file.slice(end).arrayBuffer());
+  const count = footer.getUint16(10, true), directory = footer.getUint32(16, true);
+  supported(footer.getUint32(0, true) === 0x06054b50 && count <= 512 &&
+    directory <= end && end - directory <= count * (46 + 3 * 65535));
+  const buf = await file.slice(directory, end).arrayBuffer(),
     view = new DataView(buf);
   const word = (i) => view.getUint16(i, true),
     long = (i) => view.getUint32(i, true);
-  const end = buf.byteLength - 22;
-  supported(end >= 0 && long(end) === 0x06054b50 && word(end + 10) <= 512);
   const docs = new Map();
-  let offset = long(end + 16),
-    videoBytes = 0,
-    total = 0;
-  for (let n = 0; n < word(end + 10); n++) {
-    supported(long(offset) === 0x02014b50);
+  let offset = 0, total = 0, videoBytes = 0;
+  for (let n = 0; n < count; n++) {
+    supported(offset + 46 <= buf.byteLength && long(offset) === 0x02014b50);
     const expected = long(offset + 16),
       local = long(offset + 42),
       length = long(offset + 20),
@@ -300,8 +305,10 @@ async function unpack(file) {
     );
     offset += 46 + word(offset + 28) + word(offset + 30) + word(offset + 32);
     async function read() {
-      supported(long(local) === 0x04034b50 && [0, 8].includes(method));
-      const start = local + 30 + word(local + 26) + word(local + 28);
+      supported(local + 30 <= directory && [0, 8].includes(method));
+      const header = new DataView(await file.slice(local, local + 30).arrayBuffer());
+      const start = local + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+      supported(header.getUint32(0, true) === 0x04034b50 && start + length <= directory);
       let stream = file.slice(start, start + length).stream();
       if (method === 8)
         stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
@@ -332,7 +339,7 @@ async function unpack(file) {
       if (videoBytes + size > videoLimit) continue;
       videoBytes += size;
     } else total += size;
-    supported(total <= 40 * 1024 * 1024 && !docs.has(name));
+    supported(total <= xflContentLimit && !docs.has(name));
     const bytes = await read();
     // FLA ZIPs can contain directory entries, publish settings and fonts.
     // Only project XML is input to the artwork importer.
@@ -348,8 +355,9 @@ function num(el, name, fallback = 0) {
   return value;
 }
 export async function readXfl(file, main, companion, videoSound = false) {
+  const { checkFlaSize, readBinaryFla } = await import("./binary-fla.js");
+  checkFlaSize(file);
   if (new Uint8Array(await file.slice(0, 1).arrayBuffer())[0] === 0xd0) {
-    const { readBinaryFla } = await import("./binary-fla.js");
     return readBinaryFla(file, main, companion);
   }
   if (companion) throw Error("Choose a binary FLA as the main document. ZIP-based FLAs open separately.");

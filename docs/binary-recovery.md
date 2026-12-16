@@ -1,5 +1,7 @@
 # Recover an older FLA
 
+**AS3 Studio 1.0 RC**
+
 Choose **Open project** and select a copy of the original FLA. Studio recognizes the compound document header used by older Flash releases. This recovery path is separate from the ZIP and folder XFL importer. It was tested on nine local binary documents with Flash 8, CS3 and CS4 record layouts. Neither the originals nor their assets are included in the repository.
 
 1. Check the dimensions, frame rate and timeline length. Studio reads the authoring rectangle in twips. When it is unavailable, Studio tries the HTML publish settings and then defaults to 550 × 400.

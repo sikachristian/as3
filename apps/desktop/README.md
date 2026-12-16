@@ -1,4 +1,6 @@
-# AS3 Studio local MVP
+# AS3 Studio editor guide
+
+**AS3 Studio 1.0 RC**
 
 Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. On this configured Mac, double-click Open AS3 Studio.command to start the local service and open a Chrome app window. Keep its Terminal window open. This is a local application with a browser shell. A standalone signed installer is pending.
 
@@ -40,7 +42,7 @@ In **Actions**, choose **Format** to indent the current frame or Main.as with th
 
 Welcome form uses frame labels as screens. On frame 1 the continueButton click handler reads firstName.text, writes greeting.text and navigates to complete. On frame 2 backButton returns to start. Edit names and text in Properties and the source in Actions. Update script references when renaming instances. New objects drawn on a later frame start hidden. Use blank keyframes on subsequent screens to hide earlier elements. Use the native button, input and text tools or [import a Figma selection](../figma/README.md).
 
-Only run projects and scripts you trust. Test Movie uses a sandboxed iframe without same-origin privileges. This MVP does not guarantee recovery from runaway code, fully isolate compilation, or validate arbitrary files for hostile content. Published HTML executes code. Keep the server on loopback.
+Only run projects and scripts you trust. Test Movie uses a sandboxed iframe without same-origin privileges. This release candidate does not guarantee recovery from runaway code, fully isolate compilation, or validate arbitrary files for hostile content. Published HTML executes code. Keep the server on loopback.
 
 ## Work with symbols
 

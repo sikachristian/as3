@@ -1,5 +1,7 @@
 # Figma UI kits
 
+**AS3 Studio 1.0 RC**
+
 Use a Figma design you own or may export. In Figma desktop, open Plugins → Development → Import plugin from manifest and select this directory's manifest.json. If Figma requires an assigned plugin ID, create a new local development plugin and use its generated ID in this manifest. Select the individual frames, components, instances or variant sets to include. Run AS3 Studio · Export selection. Download the JSON.
 
 In an open Studio document choose Import Figma and select that JSON. The same command accepts a Figma REST file or nodes response. A sample lives in tests/fixtures/kit.json. The importer does not require an access token or a file upload to a hosted service.

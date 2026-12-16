@@ -1,6 +1,8 @@
 # Feasibility decision and distribution review
 
-14 December 2026 · local prototype · public release on hold
+**AS3 Studio 1.0 RC**
+
+16 December 2026 · local release candidate · public release on hold
 
 ## Compiler and runtime
 

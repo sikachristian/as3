@@ -48,7 +48,8 @@ export async function checkBinaryTextImport(page, click, download) {
   const zip = await readFile(await report.path());
   assert.ok(zip.includes(Buffer.from("recovery.json")));
   const file = await download("save");
-  const { scene } = JSON.parse(await readFile(await file.path(), "utf8"));
+  const project = JSON.parse(await readFile(await file.path(), "utf8"));
+  const { scene } = project;
   const fields = scene.symbols[scene.root].children;
   assert.equal(fields.length, 2);
   assert.deepEqual([fields[0].x, fields[0].y], [79, 27]);
@@ -58,5 +59,17 @@ export async function checkBinaryTextImport(page, click, download) {
   assert.equal(caption.ink, "#316294");
   assert.equal(caption.field, "output");
   assert.equal(scene.symbols[fields[1].symbol].text, "");
+  await click("projects");
+
+  // Older Studio files kept warnings without a structured import report.
+  delete project.legacy.importReport;
+  project.legacy.warnings = ["Original text formatting unavailable"];
+  await page.setInputFiles("#file", {
+    name: "Caption.as3studio",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await page.waitForSelector("#work");
+  assert.equal(await page.innerText("#note"), project.legacy.warnings[0]);
   await click("projects");
 }

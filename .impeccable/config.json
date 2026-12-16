@@ -7,6 +7,15 @@
         "rule": "overused-font",
         "value": "inter",
         "createdAt": "2026-12-15T10:17:48.130Z"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/desktop/studio.css"
+        ],
+        "createdAt": "2026-12-15T14:34:42.809Z",
+        "reason": "Timeline ruler stripes mark draggable onion-skin endpoints and motion tween splits."
       }
     ]
   }

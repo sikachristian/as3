@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { streams } from "../apps/desktop/binary-fla.js";
+import { checkFlaSize, readBinaryFla, streams } from "../apps/desktop/binary-fla.js";
+
+import { readXfl } from "../apps/desktop/xfl.js";
+
+const gib = 1024 ** 3;
+checkFlaSize({ size: gib });
+const tooLarge = { size: gib + 1 };
+await assert.rejects(readXfl(tooLarge, ""), /1 GiB/);
+await assert.rejects(readBinaryFla(tooLarge, ""), /1 GiB/);
+await assert.rejects(readBinaryFla({ size: 512 }, "", tooLarge), /1 GiB/);
 
 // Build CFB v3 in memory. The large fixture places a whole stream beyond
 // sector 13951, so reading it requires the FAT page in the extra DIFAT.
@@ -88,6 +97,40 @@ for (const extended of [false, true]) {
       Array.from({ length: 8 }, (_, j) => Buffer.alloc(512, j + 1)),
     ),
   );
+}
+// Opt in to reserve a full GiB of address space. Only FAT pages, directory
+// entries and the last eight sectors need physical backing.
+if (process.env.AS3_TEST_GIB === "1") {
+  const bytes = Buffer.alloc(gib);
+  const sector = (id) => bytes.subarray((id + 1) * 512, (id + 2) * 512);
+  const small = fixture().bytes;
+  bytes.set(small.subarray(0, 5 * 512));
+  const first = gib / 512 - 9;
+  const pages = gib / 512 / 128;
+  const extra = Math.ceil((pages - 109) / 127);
+  sector(-1).writeUInt32LE(pages, 44);
+  sector(-1).writeUInt32LE(pages + 3, 68);
+  sector(-1).writeUInt32LE(extra, 72);
+  const link = (id, value) =>
+    sector(id < 128 ? 0 : (id >>> 7) + 3).writeUInt32LE(value, (id % 128) * 4);
+  for (let i = 0; i < extra; i++) {
+    const id = pages + 3 + i;
+    sector(id).fill(255);
+    sector(id).writeUInt32LE(i + 1 === extra ? END : id + 1, 508);
+  }
+  for (let i = 1; i < pages; i++) {
+    sector(i + 3).fill(255);
+    if (i < 109) sector(-1).writeUInt32LE(i + 3, 76 + i * 4);
+    else sector(pages + 3 + Math.floor((i - 109) / 127))
+      .writeUInt32LE(i + 3, ((i - 109) % 127) * 4);
+    link(i + 3, FAT);
+  }
+  for (let i = 0; i < extra; i++) link(pages + 3 + i, DIFAT);
+  sector(1).writeUInt32LE(first, 2 * 128 + 116);
+  for (let j = 0; j < 8; j++) link(first + j, j === 7 ? END : first + j + 1);
+  bytes.set(small.subarray(5 * 512), (first + 1) * 512);
+  assert.equal(streams(bytes.buffer).get("Page 1").at(-1), 8);
+  console.log("1 GiB CFB final sector and extended DIFAT passed");
 }
 function reject(edit) {
   const f = fixture();

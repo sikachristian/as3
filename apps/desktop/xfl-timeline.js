@@ -566,7 +566,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
   const ids = new Map(),
     timelines = new Map(),
     warnings = new Set(),
-    limit = { segments: 750000 };
+    limit = { segments: 800000 };
   const legacy = (project.legacy = { scripts: [], media: [], warnings: [] });
   let serial = 0,
     placements = 0;
@@ -1101,16 +1101,25 @@ export async function timelineProject(docs, project, num, check, videoSound) {
       delete v.left;
       delete v.top;
     }
-  // Bound each expanded tree as well as all Library traversals combined.
-  // Referenced symbols are also measured as standalone Library entries.
-  let budget = 400000, tree;
+  // Long sequences reuse the same complex graphics in many exposures.
+  // Measure each definition once while still bounding the expanded scene.
+  const measured = new Map();
   function bounds(id, depth) {
-    check(depth < 40 && --tree >= 0 && --budget >= 0);
+    check(depth < 40);
+    if (measured.has(id)) {
+      const cached = measured.get(id);
+      check(depth + cached.height < 40);
+      return cached;
+    }
     const def = symbols[id];
-    if (!def.children) return;
+    const size = { count: 1, height: 0 };
+    if (!def.children) return size;
     const b = box();
     for (const p of def.children) {
-      bounds(p.symbol, depth + 1);
+      const nested = bounds(p.symbol, depth + 1);
+      size.count += nested.count;
+      size.height = Math.max(size.height, nested.height + 1);
+      check(size.count <= 250000);
       const child = symbols[p.symbol],
         angle = (p.rotation * Math.PI) / 180;
       if (p.show?.[0] === 1 && p.show[1] === def.frames) delete p.show;
@@ -1125,13 +1134,16 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         }
     }
     if (def !== root) Object.assign(def, b.finish());
+    measured.set(id, size);
+    return size;
   }
-  for (const id of Object.keys(symbols)) {
-    tree = 200000;
-    bounds(id, 0);
-  }
+  for (const id of Object.keys(symbols)) bounds(id, 0);
   if (legacy.scripts.length)
     warnings.add("ActionScript preserved as inactive source");
+  legacy.importReport = {
+    frames: root.frames, layers: root.children.length, symbols: ids.size,
+    bitmaps: Object.values(symbols).filter(d => d.kind === "bitmap").length,
+  };
   legacy.warnings = [...warnings];
   return project;
 }

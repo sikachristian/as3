@@ -1,5 +1,9 @@
 # Opening an FLA in AS3 Studio
 
+**AS3 Studio 1.0 RC**
+
+Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** per file, including each file in a companion pair. Large documents need additional memory for decoded media and timelines. Limits on decoded content and unsupported records still apply.
+
 ## Open and check a source file
 
 1. Keep the original FLA and its neighboring assets together. Save any edits in Studio before refreshing the browser after an importer update.
