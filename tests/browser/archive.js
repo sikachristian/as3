@@ -431,11 +431,16 @@ async function checkGallery(page) {
       const before = thumbnail(canvas);
       host.querySelector("input").value = "other";
       const after = thumbnail(canvas);
+      HTMLCanvasElement.prototype.toDataURL = function () {
+        return encode.call(this, "image/png");
+      };
+      const png = thumbnail(canvas);
       HTMLCanvasElement.prototype.toDataURL = () =>
         "data:image/png;base64,AA==";
       return [
         before?.startsWith("data:image/webp"),
         before === after,
+        png?.startsWith("data:image/png;base64,iVBORw0KGgo"),
         thumbnail(canvas),
       ];
     } finally {
@@ -443,5 +448,5 @@ async function checkGallery(page) {
       host.remove();
     }
   });
-  assert.deepEqual(thumb, [true, true, null]);
+  assert.deepEqual(thumb, [true, true, true, null]);
 }

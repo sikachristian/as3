@@ -1,0 +1,29 @@
+# flashERAS 1.0 RC for Mac
+
+The Swift launcher hosts the local editor in a WKWebView. It starts the bundled Node process on loopback and closes its input on quit. The project archive lives in `~/.as3-studio`. Use File → Save for the archive or File → Export Project for a portable copy.
+
+## Build 1002
+
+On an Apple silicon Mac, install the Swift 6 command line tools, Python 3 and universal Node.js v24.22.1. The packaging script verifies the Node license against a pinned SHA-256 and extracts the arm64 slice. From the repository root run:
+
+```sh
+npm ci --ignore-scripts
+npm run setup
+python3 tools/mac/package.py "$DEVELOPER_ID_APPLICATION"
+```
+
+Use the setup-managed Java 17 runtime recorded in `.tools/java-home`. The script stages a fresh app and signed DMG in a temporary directory. Use a Developer ID Application signing identity available in Keychain. Keep keys outside the repository.
+
+## Release checks
+
+Test Open Project, New Project, Save, Export Project, Test Movie and Publish on the staged app. Check that Saved Projects shows a thumbnail. Submit the printed DMG path with `xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait`. After acceptance, run:
+
+```sh
+xcrun stapler staple "$DMG"
+xcrun stapler validate "$DMG"
+spctl -a -vv -t open --context context:primary-signature "$DMG"
+cd "$(dirname "$DMG")"
+shasum -a 256 "$(basename "$DMG")" > SHA256.txt
+```
+
+Keep the public RC tag and asset filename stable. Record the source commit and build number in the release notes whenever the binary changes. Compare the downloaded file to the stapled DMG before retiring the previous asset.

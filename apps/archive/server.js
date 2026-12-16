@@ -109,7 +109,7 @@ export function archiveServer(db) {
         (preview != null &&
           (typeof preview !== "string" ||
             preview.length > 240000 ||
-            !/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(preview)))
+            !/^data:image\/(?:webp;base64,|png;base64,iVBORw0KGgo)[A-Za-z0-9+/]+=*$/.test(preview)))
       )
         return send(400, "Invalid project or preview");
       const next = randomUUID();

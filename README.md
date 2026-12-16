@@ -2,6 +2,12 @@
 
 **AS3 Studio 1.0 RC**
 
+[Download flashERAS 1.0 RC for Mac](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) · Apple silicon · macOS 14 or later
+
+The signed and notarized Mac edition runs in its own window using AppKit and WebKit. Drag flashERAS to Applications and launch it. Node.js, Java and Apache Royale are included. Install FFmpeg and ffprobe separately for media conversions such as MP4 export.
+
+If you used the earlier browser launcher, save any browser-only draft to Saved Projects or download a .as3studio copy before switching. The local project archive is shared, but WebKit has separate browser storage. See the [Mac build notes](tools/mac/README.md) to build from source.
+
 Draw a scene, animate it on a timeline, and write ActionScript 3 to make it respond to clicks, keys and playback events. AS3 Studio compiles your scripts to JavaScript with Apache Royale and publishes a self-contained HTML file that runs in a modern browser without Flash Player.
 
 [Get started](#run-locally) · [Editor guide](apps/desktop/README.md) · [AI assistant](#as3-assistant) · [Figma import](apps/figma/README.md) · [Compatibility](docs/compatibility.md) · [Contribute](#contributing)

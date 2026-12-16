@@ -155,7 +155,8 @@ export function thumbnail(canvas) {
     ctx.drawImage(canvas, 0, 0, image.width, image.height);
     drawControls(ctx, canvas, image.width, image.height);
     const url = image.toDataURL("image/webp", 0.84);
-    return url.startsWith("data:image/webp;") && url.length <= 240000
+    // WebKit falls back to PNG when WebP encoding is unavailable.
+    return /^data:image\/(?:webp;base64,|png;base64,iVBORw0KGgo)/.test(url) && url.length <= 240000
       ? url
       : null;
   } catch {
