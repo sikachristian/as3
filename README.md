@@ -25,9 +25,11 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 | [Orbit Mixer](examples/Orbit%20Mixer.as3studio) | [Pulse Grid](examples/Pulse%20Grid.as3studio) |
 | --- | --- |
 | ![Dark motion controls with layered cyan and violet orbital contours](docs/images/orbit-mixer.png) | ![Five color-coded instrument rows and a sixteen-step drum sequencer](docs/images/pulse-grid.png) |
-| Switch between Flux, Bloom and Wave. Drag the speed, width and height controls, reverse the rotation or pause to study a shape. | Build a beat with 80 pads and five original samples. Mute a row, try three tempos, shuffle the pattern or restore the starting groove. |
+| Switch between Flux, Bloom and Wave. Drag the speed, width and height controls, reverse the rotation or pause to study a shape. | Build a beat with 80 pads and five embedded samples. Mute a row, try three tempos, shuffle the pattern or restore the starting groove. |
 
 Both projects are editable. Open frame 1 in **Actions** to inspect the event handlers, or double-click a symbol to edit its artwork. In Pulse Grid, click **Play loop** inside Test Movie to start the sound. Changes made during playback last for that session.
+
+Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit) by Black Ribbon Studios ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). The kick, snare, closed hat, clap and A1 bass are trimmed and mixed at 44.1 kHz. All five sounds travel with the project and work offline.
 
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 

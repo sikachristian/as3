@@ -1,4 +1,4 @@
-flashERAS 1.0 RC · Build 1004 · 16 December 2026
+flashERAS 1.0 RC · Build 1005 · 16 December 2026
 macOS 27.2.1 arm64 · Node.js 24.22.1 · npm test passed (exit 0)
 The archive failure test deliberately exercises a database error.
 Coverage measures the instrumented Studio code. Adobe parity is unverified.
@@ -7,6 +7,9 @@ Coverage measures the instrumented Studio code. Adobe parity is unverified.
 > node tests/run.js
 
 MP4 stream validation, H.264 padding, fractional fps, silent and AAC exports passed
+Pulse Grid 90 BPM worst case -5.60 dBFS
+Pulse Grid 120 BPM worst case -2.85 dBFS
+Pulse Grid 150 BPM worst case -2.76 dBFS
 Movie comparison identified changed pixels, timestamps and audio blocks
 WebM resampling, soundtrack extraction, import limits and missing audio passed
 Embedded FLV events, navigation, duplicates and malformed metadata passed

@@ -8,6 +8,7 @@ fs.rmSync("coverage", { recursive: true, force: true });
 fs.mkdirSync("coverage");
 await (await import("./recover-video.js")).checkRecoverVideo();
 await import("./export-mp4.js");
+await import("./pulse-audio.js");
 await import("./compare-movies.js");
 await import("./import-video.js");
 await import("./flv-cues.js");
