@@ -70,7 +70,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         let file = menu("File")
         for (name, key, id) in [("New Project…","n","blank"), ("Open Project…","o","open"),
                                ("Projects","","projects"), ("Save","s","save"), ("Save As…","S","saveAs"),
-                               ("Export Project…","E","downloadProject"), ("Test Movie","r","test"), ("Publish…","P","publish")] {
+                               ("Export Project…","E","downloadProject"), ("Export Video…","M","renderVideo"), ("Test Movie","r","test"), ("Publish…","P","publish")] {
             let item = file.addItem(withTitle: name, action: #selector(command(_:)), keyEquivalent: key)
             item.target = self
             item.representedObject = id
@@ -102,6 +102,10 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         guard let id = item.representedObject as? String else { return }
         web.evaluateJavaScript("""
         (() => {
+          if ('\(id)' === 'renderVideo' && !document.getElementById('work').hidden && !document.querySelector('dialog[open]')) {
+            document.dispatchEvent(new Event('flashERAS-export'));
+            return;
+          }
           const target = document.getElementById('\(id)');
           if (['undo','redo'].includes(target?.id) &&
               document.activeElement?.matches('input,textarea,[contenteditable=true]')) {

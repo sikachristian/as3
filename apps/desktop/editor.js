@@ -329,7 +329,7 @@ async function openProject(data, entry = null) {
       "Select a layer or drag on the stage to draw. Click a library item to place it.",
     );
 }
-for (const id of ["timing", "reach", "workshop", "posing"])
+for (const id of ["timing", "reach", "workshop", "posing", "orbit", "pulse"])
   $(id).onclick = async () => openProject(await (await fetch("/" + id)).json());
 $("ink").onclick = () => openProject(ink);
 $("station").onclick = () => openProject({ ...station, name: "Northbound" });
@@ -768,6 +768,7 @@ function webMovie(width, height, fps, frames, audio, milliseconds) {
   return new Blob([header, body], { type: "video/webm" });
 }
 $("exportMp4").onclick = quickMovie;
+document.addEventListener("flashERAS-export", () => chooseMovie());
 function quickMovie() {
   return exportMovie(1, scene.symbols[scene.root].frames, true, false);
 }
@@ -797,6 +798,7 @@ function movieSummary() {
   const { count, ms } = movieRange();
   $("movieRange").setCustomValidity(count > 2000 ? "Use 2,000 frames or fewer." : "");
   $("gifOptions").hidden = !gif;
+  $("chromeOption").hidden = audio;
   $("movieSound").parentElement.hidden = audio || gif;
   $("movieRender").textContent = audio ? "Export WAV" : gif ? "Export GIF" : "Export video";
   const format = audio
@@ -832,12 +834,42 @@ $("movieForm").onsubmit = (event) => {
   $("movieOptions").close();
   const { first, count, ms } = movieRange();
   const format = $("movieFormat").value;
+  if (format !== "wav" && $("chromeRender").checked) {
+    if (missingVideo()) return;
+    const name = doc.name;
+    const project = JSON.parse(serializeProject());
+    for (const [key,item] of Object.entries(project.scene.symbols)) {
+      if (item.videoSource) {
+        item.video = doc.scene.symbols[key].video;
+        delete item.videoSource;
+      }
+    }
+    const job = {project, first,count,format,ms,
+      sound:$("movieSound").checked, alpha:$("gifAlpha").checked, loop:$("gifLoop").checked};
+    note("Rendering in headless Chrome…");
+    fetch("/chrome-render", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(job)})
+      .then(async res => {
+        if(!res.ok) throw Error(await res.text());
+        download(await res.blob(),"."+format,name);
+        note("Chrome render complete.");
+      }).catch(error => note("Chrome export failed. " + error.message));
+    return;
+  }
   if (format === "gif")
     return exportMovie(first, count, false, $("gifAlpha").checked, { loop: $("gifLoop").checked }, ms);
   if (format === "wav") return exportWav(first, count, ms);
   if (format === "webm") return renderMovie(first, count, $("movieSound").checked, ms);
   exportMovie(first, count, $("movieSound").checked, format === "mov", null, ms);
 };
+let chromeJob = false;
+export async function renderJob({project,first,count,format,ms,sound,alpha,loop}) {
+  chromeJob = true;
+  await openProject(project);
+  if (missingVideo()) throw Error("Relink missing video before exporting.");
+  if (format === "webm") return renderMovie(first,count,sound,ms);
+  const gif = format === "gif";
+  return exportMovie(first,count,!gif && sound,format === "mov" || (gif && alpha),gif ? {loop} : null,ms);
+}
 async function exportWav(first, count, ms) {
   const name = doc.name;
   try {
@@ -931,6 +963,7 @@ async function exportMovie(first, count, sound, alpha, gif, ms) {
         (audio.length ? " with stereo sound." : " without sound."),
     );
   } catch (error) {
+    if (chromeJob) throw error;
     note(format + " export failed. " + error.message);
   } finally {
     player?.destroy();
@@ -1010,6 +1043,7 @@ async function renderMovie(first, count, sound, ms) {
     download(file, ".webm", name);
     note(audio ? "WebM exported with stereo sound." : "WebM exported without sound.");
   } catch (e) {
+    if (chromeJob) throw problem ?? e;
     note("WebM export failed. " + (problem ?? e).message);
   } finally {
     player.destroy();
@@ -15542,7 +15576,11 @@ window.addEventListener("message", (event) => {
   output.scrollTop = output.scrollHeight;
 });
 $("movie").onclose = () => iframe.removeAttribute("srcdoc");
+$("webTarget").onchange = () => { $("pwaHelp").hidden = $("webTarget").value !== "pwa"; };
 async function compile(publish, debug) {
+  const pwa = publish && $("webTarget").value === "pwa";
+  const projectName = doc.name;
+  const icon = $("art").querySelector("canvas");
   if (missingVideo()) return;
   stop();
   $("outputLog").textContent = "";
@@ -15563,6 +15601,15 @@ async function compile(publish, debug) {
     return;
   }
   if (publish) {
+    if (pwa) {
+      $("movie").close();
+      try {
+        const { pwaFiles } = await import("./pwa.js");
+        download(bundle(await pwaFiles(projectName, body, icon)), "-pwa.zip", projectName);
+        note("PWA exported. Serve the extracted files over HTTPS or localhost.");
+      } catch (error) { note("PWA export failed. " + error.message); }
+      return;
+    }
     download(body, ".html");
     $("movie").close();
     note("Standalone HTML exported.");

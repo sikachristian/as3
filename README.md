@@ -1,20 +1,56 @@
-# AS3 Studio
+# flashERAS
 
-**AS3 Studio 1.0 RC**
+**Draw on the Stage. Animate on a timeline. Give it a little ActionScript.**
 
-[Download flashERAS 1.0 RC for Mac](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) · Apple silicon · macOS 14 or later
+flashERAS is a free, open-source animation and interactive app editor. It brings the Flash authoring workflow to modern browsers. Draw a scene, turn artwork into reusable symbols, and use ActionScript 3 to decide what happens when somebody clicks, drags, or plays a sound. The compiler turns supported AS3 into JavaScript. Your audience needs no Flash Player.
 
-The signed and notarized Mac edition runs in its own window using AppKit and WebKit. Drag flashERAS to Applications and launch it. Node.js, Java and Apache Royale are included. Install FFmpeg and ffprobe separately for media conversions such as MP4 export.
+**[Download flashERAS 1.0 RC for Mac](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg)** · Apple silicon · macOS 14 or later · Signed and notarized
 
-If you used the earlier browser launcher, save any browser-only draft to Saved Projects or download a .as3studio copy before switching. The local project archive is shared, but WebKit has separate browser storage. See the [Mac build notes](tools/mac/README.md) to build from source.
+[Release notes and checksum](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Run from source](#run-locally) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
 
-Draw a scene, animate it on a timeline, and write ActionScript 3 to make it respond to clicks, keys and playback events. AS3 Studio compiles your scripts to JavaScript with Apache Royale and publishes a self-contained HTML file that runs in a modern browser without Flash Player.
+![Orbit Mixer open in the flashERAS editor with its vector artwork, library controls, and editable timeline](docs/images/flasheras-editor.png)
 
-[Get started](#run-locally) · [Editor guide](apps/desktop/README.md) · [AI assistant](#as3-assistant) · [Figma import](apps/figma/README.md) · [Compatibility](docs/compatibility.md) · [Contribute](#contributing)
+## Install on Mac
 
-![Pose Lab open in AS3 Studio with editable arm and leg joints, the document inspector and a 48-frame timeline](docs/studio.png)
+1. Open the DMG, drag **flashERAS** to **Applications**, and launch it there.
+2. Choose a demo and click **Test Movie** to run the interactive project. Use **Play** to preview the timeline without running scripts.
+3. Use **File → Save** for the local [project archive](docs/project-archive.md) or **File → Export Project** for a portable `.as3studio` file.
 
-**Project status** — A local-first release candidate with a working compiler and browser player. Flash Professional CS6 is the reference for authoring behavior. Studio implements a subset of AS3 and the Flash display APIs. Legacy project import is experimental. Keep a copy of your original files.
+The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Java and Apache Royale. Chrome is optional for background rendering. Install FFmpeg and ffprobe separately for MP4, MOV, GIF and media conversion.
+
+**Upgrading from the browser launcher?** Save browser-only drafts to Saved Projects or export a project file before switching. The local archive is shared. Browser storage is separate. You’ll still see the earlier name AS3 Studio in some developer tools, paths and documents.
+
+## Try the demos
+
+| [Orbit Mixer](examples/Orbit%20Mixer.as3studio) | [Pulse Grid](examples/Pulse%20Grid.as3studio) |
+| --- | --- |
+| ![Dark motion controls with layered cyan and violet orbital contours](docs/images/orbit-mixer.png) | ![Five color-coded instrument rows and a sixteen-step drum sequencer](docs/images/pulse-grid.png) |
+| Switch between Flux, Bloom and Wave. Drag the speed, width and height controls, reverse the rotation or pause to study a shape. | Build a beat with 80 pads and five original samples. Mute a row, try three tempos, shuffle the pattern or restore the starting groove. |
+
+Both projects are editable. Open frame 1 in **Actions** to inspect the event handlers, or double-click a symbol to edit its artwork. In Pulse Grid, click **Play loop** inside Test Movie to start the sound. Changes made during playback last for that session.
+
+Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
+
+## Publish an app or render a movie
+
+| Goal | Workflow |
+| --- | --- |
+| Share one interactive file | **Publish → Standalone HTML** bundles the player, artwork, scripts and media. |
+| Make an installable web app | **Publish → Installable PWA · ZIP** creates the player, manifest, icons and offline service worker. Extract the ZIP into its own directory on an HTTPS site or localhost. Open it online once, then use the browser’s Install or Add to Home Screen command. |
+| Render a timeline | On Mac, choose **File → Export Video**. In either edition, right-click **Export MP4** for range, duration, audio and format options. |
+| Render in the background with Chrome | Check **Render in headless Chrome** for MP4, MOV, GIF or WebM. This uses a separate local Chrome session. Leave it unchecked to use the editor’s renderer. |
+
+Video exports capture authored animation and supported timeline audio. For live controls, frame scripts, or the drum sequencer’s interactive sound, choose HTML or PWA. A PWA needs a web server for installation. Opening its ZIP or double-clicking the extracted index file won’t register the service worker.
+
+## What you can build
+
+- **Vector animation** with drawing tools, reusable symbols, masks, custom easing, frame-by-frame editing, and motion paths.
+- **Character rigs** with linked joints, pose controls, IK and FK.
+- **Interactive projects** with named MovieClips, nested timelines, mouse and keyboard events, sound, and AS3 frame scripts.
+- **Production assets** including SVGs, PNG sequences, packed sprite sheets, WAV audio and video.
+- **Recovered projects** from supported XFL and FLA content. Recovery is experimental. Keep the originals and work from copies.
+
+This release candidate implements a subset of Flash and ActionScript 3. Review the [compatibility notes](docs/compatibility.md) before planning a migration.
 
 ## Run locally
 
@@ -28,22 +64,9 @@ npm run setup
 npm start
 ```
 
-Open [AS3 Studio on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
+Open [flashERAS on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
-### Make your first interactive animation
-
-1. Open **Northbound**. Choose **Test Movie**, click **Depart** and watch the train stop at frame 288. Use **Replay** to go back to the beginning.
-2. Close Test Movie. Select the first frame and open **Actions** to see how a mouse listener starts the train. The source also lives in [start.as](examples/station/frames/start.as).
-3. Change a keyframe and scrub the timeline. **Play** previews authored motion. **Test Movie** compiles and executes your scripts.
-4. **Save** updates your [project archive](docs/project-archive.md). Use the arrow beside Save to make a copy or download an editable `.as3studio` file. **Publish** creates the HTML app you can share.
-
-| Open this example | Try this |
-| --- | --- |
-| [Pose Lab](examples/Pose%20Lab.as3studio) | Drag a wrist or ankle, rotate a joint, then pose another frame. |
-| [Reach](examples/Reach.as3studio) | Drag the gold target in Test Movie and compare the result with keyed animation. |
-| [Timing Lab](examples/Timing%20Lab.as3studio) | Pause an independent MovieClip while the synchronized Graphic symbols advance. |
-| [Welcome form](examples/form) | Submit a name with Enter or a click, then edit it again. |
-| [Ink](examples/ink) | Draw a stroke, change color, undo and inspect the trace output. |
+For a signed Mac build, see the [Mac packaging guide](tools/mac/README.md).
 
 ## Editor features
 
@@ -83,7 +106,7 @@ Try these prompts with the corresponding assets in your document.
 
 Review the draft, use **Edit in Actions** for changes and **Apply** to accept it as one undoable edit. **Stop generating** cancels a pending request. Use **Test Movie** to verify the behavior. Successful compilation only checks the supported syntax and types.
 
-### Configure OpenAI
+### Configure OpenAI when running from source
 
 Set `OPENAI_API_KEY` in the local server environment or an owner-only `.env.local` file at the repository root. Restart the server after changes. The optional `OPENAI_MODEL` setting defaults to `gpt-5.4-mini`. Choose a model that supports structured JSON responses. API billing is separate from the editor.
 
@@ -138,7 +161,7 @@ npm run build
 npm run preview
 ```
 
-Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
+The command-line build uses a separate timeline fixture. Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
 
 For a static deployment, serve the contents of `dist/`. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
 
@@ -169,12 +192,14 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
+Run `node tests/browser/mac-exports.js` with Chrome, unzip, FFmpeg and ffprobe installed to check both demos, PWA installation requirements, offline controls, and headless H.264 and VP8 rendering.
+
 Install FFmpeg with libx264, AAC and FFprobe on your PATH for video export tests. Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
 
 [Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Studio authoring reviews](docs/flash-authoring.md) · [1.0 RC test results](docs/verification.txt)
 
 ## License
 
-Original AS3 Studio code is available under the [MIT License](LICENSE). [Inter](apps/desktop/Inter-LICENSE.txt) and [Lucide](apps/desktop/Lucide-LICENSE.txt) retain their own licenses. Apache Royale and other dependencies retain their upstream terms. See [architecture and distribution notes](docs/architecture.md) before redistributing the toolchain.
+Original flashERAS code is available under the [MIT License](LICENSE). [Outfit](assets/flash-eras/Outfit-License.txt), [Inter](apps/desktop/Inter-LICENSE.txt) and [Lucide](apps/desktop/Lucide-LICENSE.txt) retain their own licenses. Apache Royale and other dependencies retain their upstream terms. See [architecture and distribution notes](docs/architecture.md) before redistributing the toolchain.
 
-AS3 Studio is an independent project. Adobe and OpenAI do not sponsor or endorse it.
+flashERAS is an independent project. Adobe and OpenAI do not sponsor or endorse it.

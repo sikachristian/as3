@@ -2888,3 +2888,12 @@ dialog#findDialog {
   color: var(--dim);
   line-height: 1.5;
 }
+
+#home .templates #orbit {background: #19182a;color: #fff}
+#home .templates #pulse {background: #f5f2ea;color:#212126}
+#home .templates #orbit svg {width:46%;top:-8%;right:0}
+#home .templates #pulse svg {width:41%;right:4%;top:16%}
+.classicExamples:not([hidden]) {display:flex;gap:6px}
+.classicExamples button {font-size:12px;color:var(--dim);height:24px}
+#pwaHelp {max-width:320px;color:var(--dim);line-height:1.45}
+.chooser article:has(.classicExamples:not([hidden])) {gap:4px}

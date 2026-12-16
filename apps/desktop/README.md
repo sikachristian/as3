@@ -1,8 +1,10 @@
-# AS3 Studio editor guide
+# flashERAS editor guide
 
-**AS3 Studio 1.0 RC**
+**flashERAS 1.0 RC**
 
-Run npm start at the repository root and open http://127.0.0.1:4174/ in Chrome. On this configured Mac, double-click Open AS3 Studio.command to start the local service and open a Chrome app window. Keep its Terminal window open. This is a local application with a browser shell. A standalone signed installer is pending.
+[Download the signed and notarized Mac app](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) for Apple silicon and macOS 14 or later. Drag flashERAS to Applications and launch it there. The editor opens in its own WebKit window. To run the development server instead, follow the [source setup](../../README.md#run-locally).
+
+Choose **Orbit Mixer** or **Pulse Grid** and click **Test Movie** to try the interactive controls. Use **Publish → Installable PWA · ZIP** to package an offline-capable app, or **File → Export Video** on Mac for timeline rendering. See the [export guide](../../README.md#publish-an-app-or-render-a-movie) for hosting and optional headless Chrome instructions.
 
 ## Editor help
 

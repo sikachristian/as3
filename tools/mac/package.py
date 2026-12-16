@@ -22,7 +22,7 @@ def edit(p,a,b):
     p.write_text(s.replace(a,b))
 for p in ['apps/desktop','apps/archive','packages/compiler','packages/runtime','packages/scene','examples','LICENSE','package.json','.tools/royale','.tools/formatter-0.9.12.jar','tools/studio.js','tools/export-mp4.js','tools/flv-cues.js','tools/import-video.js','tools/publish-audio.js']:
     copy(p,d/p)
-for dep in ['esbuild/lib','esbuild/LICENSE.md','esbuild/package.json','@babel/parser','@jridgewell/sourcemap-codec','ag-psd/dist/bundle.js','ag-psd/LICENSE','base64-js/LICENSE','pako/LICENSE','easeljs/lib/easeljs.min.js','easeljs/LICENSE.txt']:
+for dep in ['playwright-core','esbuild/lib','esbuild/LICENSE.md','esbuild/package.json','@babel/parser','@jridgewell/sourcemap-codec','ag-psd/dist/bundle.js','ag-psd/LICENSE','base64-js/LICENSE','pako/LICENSE','easeljs/lib/easeljs.min.js','easeljs/LICENSE.txt']:
     copy('node_modules/'+dep,d/'node_modules'/dep)
 copy('tools/mac/start-mac.mjs',d/'tools/start-mac.mjs')
 copy('assets/flash-eras/flashERAS.icns',r/'flashERAS.icns')
@@ -35,6 +35,7 @@ for file in ['apps/desktop/index.html','apps/desktop/editor.js']:
 for file in ['apps/desktop/index.html','apps/desktop/editor.js']:
     edit(file,'Chrome DevTools','Web Inspector')
 edit('apps/desktop/editor.js','open.textContent = "Open in browser";','open.textContent = "Test Movie"; open.onclick = e => { e.preventDefault(); compile(false); };')
+edit('apps/desktop/index.html','class="classicExamples"','class="classicExamples" hidden')
 # The packaged runtime is already present. Compile each movie offline without npm.
 p=d/'packages/compiler/build.js'
 s=p.read_text()
@@ -62,7 +63,7 @@ sign(r/'esbuild')
 exe=app/'Contents/MacOS/flashERAS'
 exe.parent.mkdir()
 run('swiftc','-swift-version','6','-O','-target','arm64-apple-macosx14.0','tools/mac/main.swift','-o',exe)
-(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1002',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
+(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1003',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
 sign(app)
 run('codesign','--verify','--deep','--strict','--verbose=2',app)
 (tmp/'stage/Applications').symlink_to('/Applications')

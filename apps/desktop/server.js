@@ -119,16 +119,29 @@ export function studio(config) {
           res.writeHead(200, { "Content-Type": gif ? "image/gif" : alpha ? "video/quicktime" : "video/mp4" }).end(movie);
           return;
         }
-        assert(["/compile", "/assistant", "/format", "/archive"].includes(req.url));
+        assert(["/compile", "/assistant", "/format", "/archive", "/chrome-render"].includes(req.url));
         assert.equal(req.headers["content-type"], "application/json");
         // Binary FLA imports include embedded bitmaps and expanded vector paths.
-        const limit = req.url === "/archive" ? 128 : req.url === "/compile" ? 96 : 4;
+        const limit = req.url === "/archive" ? 128 : ["/compile","/chrome-render"].includes(req.url) ? 96 : 4;
         assert(
           +req.headers["content-length"] <= limit * 1024 * 1024,
           "Project exceeds " + limit + " MiB",
         );
         let body = "";
         for await (const chunk of req.setEncoding("utf8")) body += chunk;
+        if (req.url === "/chrome-render") {
+          const job = JSON.parse(body);
+          validateScene(job.project.scene);
+          const {first,count,format,ms} = job;
+          assert(["mp4","webm","mov","gif"].includes(format));
+          assert(Number.isInteger(first) && first > 0 && first <= job.project.scene.symbols[job.project.scene.root].frames);
+          assert(Number.isInteger(count) && count > 0 && count <= 2000);
+          assert(ms == null || (Number.isInteger(ms) && ms > 0 && ms <= 600000));
+          const {renderInChrome} = await import("./headless.js");
+          const bytes = await renderInChrome("http://" + host,job);
+          res.writeHead(200, {"Content-Type":"application/octet-stream"}).end(bytes);
+          return;
+        }
         if (req.url === "/archive") {
           await proxyArchive(body, config?.archive, res);
           return;
@@ -168,6 +181,9 @@ export function studio(config) {
       const files = {
         ...fontFiles,
         "/": "apps/desktop/index.html",
+        "/orbit": "examples/Orbit Mixer.as3studio",
+        "/pulse": "examples/Pulse Grid.as3studio",
+        "/pwa.js": "apps/desktop/pwa.js",
         "/timing": "examples/Timing Lab.as3studio",
         "/workshop": "examples/Symbol workshop.as3studio",
         "/posing": "examples/Pose Lab.as3studio",
