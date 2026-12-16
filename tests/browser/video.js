@@ -205,6 +205,16 @@ export async function checkVideo(page, upload, click, download) {
     JSON.parse(await readFile(await (await download("save")).path(), "utf8"));
   const videoOf = (data) =>
     data.scene.symbols[data.scene.symbols.app.children[0].symbol];
+  // Render jobs need decoded frames even when the saved file references external media.
+  await page.route("**/chrome-render", route=>route.fulfill({status:400,body:"Probe complete"}), {times:1});
+  const sent=page.waitForRequest("**/chrome-render");
+  await page.click("#exportMp4",{button:"right"});
+  await page.check("#chromeRender");
+  await page.click("#movieRender");
+  const videoJob = videoOf((await sent).postDataJSON().project);
+  assert.equal(videoJob.videoSource,undefined);
+  assert.equal(videoJob.video.length,12);
+  await page.getByText(/Chrome export failed.*Probe complete/).waitFor();
   const external = await save();
   assert.deepEqual(external.scene.symbols.app.art, [
     ["rect", 0, 0, 80, 40, "#ffffff"],

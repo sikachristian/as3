@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { studio } from "../../apps/desktop/server.js";
 
+import { renderInChrome } from "../../apps/desktop/headless.js";
+export let browserCoverage;
 const temp = mkdtempSync(join(tmpdir(), "flashERAS-exports-"));
 const editor = studio({});
 const web = createServer((req, res) => {
@@ -44,10 +46,23 @@ try {
   const site = await listen(web);
   context = await chromium.launchPersistentContext(join(temp, "profile"), {
     channel: "chrome",
+    executablePath: process.env.CHROME_BIN,
     viewport: { width: 1440, height: 920 },
   });
   const page = await context.newPage();
+  if (globalThis.__coverage__) {
+    const { instrument } = await import("../collect.js");
+    for (const name of ["pwa.js", "editor.js"]) {
+      const id = "apps/desktop/" + name;
+      const body = instrument(id, id);
+      await page.route("**/" + name, (route) =>
+        route.fulfill({ contentType: "text/javascript", body }),
+      );
+    }
+  }
+  page.setDefaultTimeout(10000);
   await page.goto(origin);
+
   for (const [id, format, codec] of [
     ["orbit", "mp4", "h264"],
     ["pulse", "webm", "vp8"],
@@ -114,6 +129,110 @@ try {
     });
     await page.click("#projects");
     console.log(id, "offline controls and", format, "passed");
+  }
+  const project = await (await fetch(origin + "/orbit")).json();
+  const job = { project, first: 1, count: 1, format: "mp4", ms: 33 };
+  const binary = process.env.CHROME_BIN;
+  try {
+    process.env.CHROME_BIN = join(temp, "missing-browser");
+    const pending = renderInChrome(origin, job);
+    await assert.rejects(renderInChrome(origin, job), /in progress/);
+    await assert.rejects(pending, /Chrome could not start/);
+  } finally {
+    if (binary) process.env.CHROME_BIN = binary;
+    else delete process.env.CHROME_BIN;
+  }
+  const render = (options) =>
+    page.evaluate(async (data) => {
+      await (await import("/editor.js")).renderJob(data);
+    }, options);
+  await page.click("#orbit");
+  await page.locator("#work").waitFor();
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("flashERAS-export")),
+  );
+  await page.locator("#movieOptions").waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    const { pwaFiles } = await import("/pwa.js");
+    const files = await pwaFiles(" ", "", null);
+    if (
+      JSON.parse(
+        new TextDecoder().decode(
+          files.find((f) => f[0] === "manifest.webmanifest")[1],
+        ),
+      ).name !== "flashERAS"
+    )
+      throw Error("Expected fallback app name");
+  });
+  await page.route("**/chrome-render", (route) =>
+    route.fulfill({ status: 400, body: "Renderer unavailable" }),
+  );
+  await page.click("#exportMp4", { button: "right" });
+  await page.check("#chromeRender");
+  await page.click("#movieRender");
+  await page.getByText(/Chrome export failed.*Renderer unavailable/).waitFor();
+  await page.route("**/compile", (route) =>
+    route.fulfill({ body: "<html></html>" }),
+  );
+  await page.evaluate(() => {
+    window.encodeBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = () => {
+      throw Error("Cannot encode icon");
+    };
+  });
+  await page.click("#publish");
+  await page.selectOption("#webTarget", "pwa");
+  await page.click("#confirmpublish");
+  await page.getByText(/PWA export failed.*Cannot encode icon/).waitFor();
+  await page.evaluate(() => {
+    HTMLCanvasElement.prototype.toBlob = window.encodeBlob;
+  });
+  const [, form] = await (await fetch(origin + "/examples")).json();
+  await assert.rejects(
+    render({ ...job, project: form, format: "webm" }),
+    /WebM needs canvas layers/,
+  );
+  await assert.rejects(
+    render({ ...job, count: 2001, format: "gif" }),
+    /Reduce the GIF/,
+  );
+  await assert.rejects(
+    render({ ...job, count: 2001, format: "mov" }),
+    /Reduce the MOV/,
+  );
+  const gif = await fetch(origin + "/chrome-render", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...job, format: "gif", count: 2, ms: 70 }),
+  });
+  assert.equal(gif.status, 200);
+  assert.equal(
+    Buffer.from(await gif.arrayBuffer())
+      .subarray(0, 3)
+      .toString(),
+    "GIF",
+  );
+  const linked = structuredClone(project);
+  linked.scene.symbols.film = {
+    frames: 1,
+    kind: "video",
+    videoSource: "missing.webm",
+    w: 10,
+    h: 10,
+  };
+  await assert.rejects(
+    render({ ...job, project: linked }),
+    /Relink missing video/,
+  );
+  await page.click("#exportMp4", { button: "right" });
+  await page.check("#chromeRender");
+  await page.click("#movieRender");
+  await page.getByText(/Missing linked video missing.webm/).waitFor();
+  if (globalThis.__coverage__) {
+    browserCoverage = JSON.parse(
+      await page.evaluate(() => JSON.stringify(window.__coverage__)),
+    );
   }
 } finally {
   await context?.close();

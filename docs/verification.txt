@@ -1,4 +1,4 @@
-AS3 Studio 1.0 RC · 16 December 2026
+flashERAS 1.0 RC · Build 1004 · 16 December 2026
 macOS 27.2.1 arm64 · Node.js 24.22.1 · npm test passed (exit 0)
 The archive failure test deliberately exercises a database error.
 Coverage measures the instrumented Studio code. Adobe parity is unverified.
@@ -13,6 +13,9 @@ Embedded FLV events, navigation, duplicates and malformed metadata passed
 Binary FLA frame labels and inactive ActionScript records passed
 Binary FLA CFB v3 stream, MiniFAT, DIFAT and cycle checks passed
 Import names, role hints, collisions and references passed
+22 surfaces, 12 viewport widths, border and motion checks passed.
+orbit offline controls and mp4 passed
+pulse offline controls and webm passed
 Archive error ERR_SQLITE_ERROR
 Archive service and Chrome workflow passed
 All four modes and three controls verified with offline pixel checks
@@ -20,6 +23,8 @@ Reach IK, timeline and AS3 reset verified offline
 Typed library instances created, dragged and cleared offline
 Chrome 159.0.8154.107
 packages/runtime/index.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/editor.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/pwa.js lines 100% statements 100% functions 100% branches 100%
 apps/figma/export.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/primitives.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/effects.js lines 100% statements 100% functions 100% branches 100%
@@ -33,7 +38,6 @@ apps/desktop/xfl.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/swf.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/archive-store.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/figma.js lines 100% statements 100% functions 100% branches 100%
-apps/desktop/editor.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/svg-import.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/binary-bitmap.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/xfl-timeline.js lines 100% statements 100% functions 100% branches 100%
@@ -47,11 +51,12 @@ apps/desktop/binary-fla.js lines 100% statements 100% functions 100% branches 10
 apps/desktop/preview-frames.js lines 100% statements 100% functions 100% branches 100%
 packages/preview/server.js lines 100% statements 100% functions 100% branches 100%
 packages/scene/validate.js lines 100% statements 100% functions 100% branches 100%
-apps/archive/server.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/fonts.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/archive.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/agent.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/server.js lines 100% statements 100% functions 100% branches 100%
+apps/desktop/headless.js lines 100% statements 100% functions 100% branches 100%
+apps/archive/server.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/gallery.js lines 100% statements 100% functions 100% branches 100%
 apps/desktop/help.js lines 100% statements 100% functions 100% branches 100%
 packages/compiler/debug.js lines 100% statements 100% functions 100% branches 100%

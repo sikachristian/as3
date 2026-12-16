@@ -2897,3 +2897,41 @@ dialog#findDialog {
 .classicExamples button {font-size:12px;color:var(--dim);height:24px}
 #pwaHelp {max-width:320px;color:var(--dim);line-height:1.45}
 .chooser article:has(.classicExamples:not([hidden])) {gap:4px}
+
+/* Keep the selected symbol as the one visible heading. Let long names and
+   the optional soundtrack command expand the menu within the viewport. */
+#libraryMenu.contextPopup[open] {
+  min-height: min(194px, calc(100dvh - 12px));
+}
+#libraryMenu.contextPopup[open] .bar {
+  display: none;
+}
+#libraryMenu.contextPopup[open] #libraryTitle {
+  margin: 0;
+  font-weight: 600;
+  line-height: 16px;
+}
+@media (min-width: 620px) {
+  #soundDialog[open]:has(#assignSound:disabled) {
+    min-height: min(486px, 94dvh);
+  }
+  #soundDialog:has(#assignSound:disabled) .audioFields {
+    grid-template-columns: repeat(2, 122px minmax(0, 1fr));
+    row-gap: 6px;
+  }
+  #soundDialog .audioFields > label:has(#sound-guide) {
+    justify-content: flex-start;
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+  }
+  #soundDialog:has(#assignSound:disabled) .audioFields > label:has(select) select {
+    grid-column: 2 / -1;
+  }
+  #soundDialog:has(#assignSound:disabled) .audioFields > label:has(input[type=number]) {
+    grid-column: span 2;
+  }
+  #soundDialog:has(#assignSound:disabled) :is(#soundRepeat,#soundStatus,#soundLibrary,#soundPlacement) {
+    grid-column: 1 / -1;
+  }
+}

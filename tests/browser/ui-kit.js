@@ -93,6 +93,11 @@ try {
   await shot("Library", "aside");
   await page.locator("#library button").first().click({ button: "right" });
   await shot("Library symbol", "#libraryMenu");
+  const popup = page.getByRole("dialog", { name: "Library symbol" });
+  assert.equal(await popup.locator("#libraryTitle").innerText(), "light");
+  assert.deepEqual(await popup.locator("button:visible").allInnerTexts(),
+    ["Duplicate symbol", "Copy symbol", "Cancel", "Edit"]);
+  assert.ok(await popup.evaluate(menu => menu.scrollHeight <= menu.clientHeight));
   await esc();
   await click("convert");
   await shot("Convert to symbol", "#symbolDialog");

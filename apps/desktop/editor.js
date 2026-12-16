@@ -988,7 +988,7 @@ async function renderMovie(first, count, sound, ms) {
     if (
       container.querySelector("input,textarea,output,button[data-as3-button]")
     )
-      return note(
+      throw Error(
         "Use Publish for native text and buttons. WebM needs canvas layers.",
       );
     const audio = sound
@@ -1043,8 +1043,9 @@ async function renderMovie(first, count, sound, ms) {
     download(file, ".webm", name);
     note(audio ? "WebM exported with stereo sound." : "WebM exported without sound.");
   } catch (e) {
-    if (chromeJob) throw problem ?? e;
-    note("WebM export failed. " + (problem ?? e).message);
+    const failure = problem ?? e;
+    if (chromeJob) throw failure;
+    note("WebM export failed. " + failure.message);
   } finally {
     player.destroy();
     if (encoder && encoder.state !== "closed") encoder.close();

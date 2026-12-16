@@ -527,6 +527,8 @@ for (const root of ["dist", "build", ".tools/royale"]) {
       );
   }
 }
+await import("./browser/ui-kit.js");
+map.merge((await import("./browser/mac-exports.js")).browserCoverage);
 await import("./browser/archive.js");
 await (await import("./browser/studio.js")).checkStudio(map);
 await (
