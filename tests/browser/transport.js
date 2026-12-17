@@ -25,6 +25,19 @@ export async function checkTransport(page, upload, click) {
     await page.keyboard.press(key);
   };
   const at = async (n) => assert.equal(await page.inputValue("#frame"), String(n));
+  const navigate = async (name, frame) => {
+    await page.getByRole("group", { name: "Timeline playback" })
+      .getByRole("button", { name }).click();
+    await at(frame);
+  };
+  await navigate("Jump to end", 6);
+  await navigate("Previous frame", 5);
+  await navigate("Jump to start", 1);
+  await navigate("Next frame", 2);
+  await click("playbackOptions");
+  await page.getByRole("dialog", { name: "Playback controls" })
+    .getByRole("button", { name: "Rewind" }).click();
+  await at(1);
   await key("End");
   await at(6);
   await command("Step forward");

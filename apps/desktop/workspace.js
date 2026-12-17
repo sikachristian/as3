@@ -203,7 +203,8 @@ function stageTooltips() {
         if (!rect.width) return;
         active = tip;
         tip.showPopover();
-        tip.style.left = bar.getBoundingClientRect().right + 8 + "px";
+        const right = Math.max(bar.getBoundingClientRect().right, rect.right) + 8;
+        tip.style.left = (right + tip.offsetWidth > innerWidth ? rect.left - tip.offsetWidth - 8 : right) + "px";
         const top = rect.top + (rect.height - tip.offsetHeight) / 2;
         tip.style.top = Math.max(8, Math.min(top, innerHeight - tip.offsetHeight - 8)) + "px";
       }, delay);
@@ -228,6 +229,109 @@ function stageTooltips() {
   window.addEventListener("blur", dismiss);
 }
 stageTooltips();
+function stagePalettes() {
+  const bar = document.querySelector("#work > nav");
+  const original = [...bar.children];
+  const toggle = document.createElement("button");
+  toggle.id = "allStageTools";
+  toggle.append(icon("grid-2x2"));
+  const groups = [];
+  let level = 50;
+  for (const [label, glyph, keys] of [
+    ["Select", "mouse-pointer-2", ["select", "marquee", "lasso", "alignObjects"]],
+    ["Draw", "pen", ["pen", "pencil", "brush", "eraser", "mergeDrawing"]],
+    ["Shapes", "square", ["line", "rect", "ellipse", "circle", "polystar"]],
+    ["Color", "bucket", ["bucket", "inkBottle", "eyedropper", "gradientTool", "swatchButton", "paint"]],
+    ["Insert", "type", ["output", "input", "button", "bone"]],
+  ]) {
+    const trigger = document.createElement("button");
+    trigger.className = "toolGroup";
+    trigger.append(icon(glyph), label);
+    const panel = document.createElement("div");
+    panel.id = "palette-" + label;
+    panel.className = "toolPalette";
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", label + " tools");
+    trigger.setAttribute("aria-controls", panel.id);
+    const grip = document.createElement("strong");
+    grip.title = "Drag to keep this palette open";
+    grip.textContent = label;
+    const close = document.createElement("button");
+    close.setAttribute("aria-label", "Close " + label + " tools");
+    close.append(icon("x"));
+    panel.append(grip, close);
+    const items = keys.map(key => $(key) || bar.querySelector('[data-tool="' + key + '"]'));
+    for (const item of items) {
+      const tip = $(item.getAttribute("aria-describedby"));
+      item.dataset.caption = tip.querySelector("strong").textContent;
+    }
+    function hide() {
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+    }
+    function place(x, y) {
+      panel.style.left = Math.max(0, Math.min(x, innerWidth - panel.offsetWidth)) + "px";
+      panel.style.top = Math.max(0, Math.min(y, innerHeight - panel.offsetHeight)) + "px";
+    }
+    hide();
+    trigger.onclick = () => {
+      if (!panel.hidden) return hide();
+      panel.hidden = false;
+      panel.classList.remove("floating");
+      panel.style.zIndex = ++level;
+      trigger.setAttribute("aria-expanded", "true");
+      const rect = trigger.getBoundingClientRect();
+      place(rect.right + 10, rect.top);
+    };
+    close.onclick = () => {
+      hide();
+      trigger.focus();
+    };
+    panel.onpointerdown = () => { panel.style.zIndex = ++level; };
+    grip.onpointerdown = e => {
+      grip.setPointerCapture(e.pointerId);
+      const dx = e.clientX - panel.offsetLeft, dy = e.clientY - panel.offsetTop;
+      grip.onpointermove = move => {
+        panel.classList.add("floating");
+        place(move.clientX - dx, move.clientY - dy);
+      };
+    };
+    grip.onlostpointercapture = () => { grip.onpointermove = null; };
+    const transient = () => !panel.hidden && !panel.classList.contains("floating");
+    panel.onclick = e => {
+      if (transient() && e.target.closest("button")) hide();
+    };
+    document.addEventListener("pointerdown", e => {
+      if (transient() && !trigger.contains(e.target) && !panel.contains(e.target)) hide();
+    }, true);
+    window.addEventListener("resize", () => place(panel.offsetLeft, panel.offsetTop));
+    groups.push({panel, items, hide});
+    bar.append(trigger, panel);
+  }
+  bar.append(toggle);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      for (const group of groups) group.hide();
+    }
+  });
+  function display(expanded) {
+    toggle.title = expanded ? "Group tools" : "All tools";
+    toggle.setAttribute("aria-label", toggle.title);
+    toggle.setAttribute("aria-pressed", String(expanded));
+    bar.classList.toggle("allTools", expanded);
+    for (const {panel, items, hide} of groups) {
+      hide();
+      if (!expanded) panel.append(...items);
+    }
+    if (expanded) toggle.after(...original);
+  }
+  toggle.onclick = () => {
+    display(!bar.classList.contains("allTools"));
+    sessionStorage.setItem("allStageTools", toggle.getAttribute("aria-pressed"));
+  };
+  display(sessionStorage.getItem("allStageTools") === "true");
+}
+stagePalettes();
 for (const [id, shape] of [
   ["bones", "bone"],
   ["snap", "magnet"],

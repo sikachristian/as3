@@ -12996,7 +12996,9 @@ function controlPlayback(command) {
 const transportMenu = document.createElement("dialog");
 transportMenu.setAttribute("aria-label", "Playback controls");
 document.body.append(transportMenu);
-$("play").oncontextmenu = (event) => {
+for (const item of document.querySelectorAll("[data-playback]"))
+  item.onclick = () => controlPlayback(item.dataset.playback);
+$("play").oncontextmenu = $("playbackOptions").onclick = (event) => {
   transportMenu.replaceChildren();
   for (const [id, label] of Object.entries({
     once: timer ? "Pause" : "Play once · Enter",
@@ -13075,6 +13077,7 @@ function stop() {
   previewAudio=null;
   clearInterval(timer);
   timer = null;
+  $("play").title = "Play continuously · Enter plays once";
   $("play").textContent = "▶ Play";
 }
 $("play").onclick = () => playTimeline(false);
@@ -13089,6 +13092,7 @@ function playTimeline(once) {
     frame = first;
     refreshPlayhead();
   }
+  $("play").title = "Pause playback";
   $("play").textContent = "Ⅱ Pause";
   startPreviewAudio();
   const origin = performance.now();

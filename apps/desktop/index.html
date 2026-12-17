@@ -395,30 +395,29 @@
             aria-expanded="true"
           ></button
           ><b>Timeline</b
-          ><button id="centerFrame" title="Center frame">Center</button
-          ><button id="fitTimeline" title="Fit all frames" aria-label="Fit timeline" aria-pressed="false">Fit</button
-          ><select id="frameWidth" aria-label="Frame view" title="Timeline zoom">
-            <option value="fit">Fit all</option>
-            <option value="2">2 px</option>
-            <option value="4">4 px</option>
-            <option value="6">6 px</option>
-            <option value="10">Tiny</option>
-            <option value="15">Small</option>
-            <option selected value="20">Normal</option>
-            <option value="30">Medium</option>
-            <option value="44">Large</option>
-          </select>
-          <select id="framePreview" aria-label="Timeline thumbnails">
-            <option value="">No preview</option>
-            <option value="fit">Preview</option>
-            <option value="stage">Preview in context</option>
-          </select>
-          <label><input id="shortRows" type="checkbox" />Short</label>
-          <label><input id="tintRows" type="checkbox" checked />Tint</label
-          ><button id="loopFrames" aria-label="Loop frames" aria-pressed="false"
-            title="Loop selected frames or the entire timeline">↻</button
-          ><button id="play" title="Play continuously. Right-click for playback controls. Enter plays once.">▶ Play</button
-          ><input id="frame" type="number" min="1" aria-label="Frame" /><span
+          >
+          <div class="transport" role="group" aria-label="Timeline playback">
+            <button data-playback="rewind" aria-label="Jump to start" title="First frame (Home)" aria-keyshortcuts="Home">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14 M20 5 11 12l9 7z M11 5 4 12l7 7z"/></svg>
+            </button>
+            <button data-playback="back" aria-label="Previous frame" title="Previous frame (,)" aria-keyshortcuts=",">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14 M19 5 9 12l10 7z"/></svg>
+            </button>
+            <button id="play" class="primary" title="Play continuously · Enter plays once">▶ Play</button>
+            <button data-playback="forward" aria-label="Next frame" title="Next frame (.)" aria-keyshortcuts=".">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14 M5 5l10 7L5 19z"/></svg>
+            </button>
+            <button data-playback="last" aria-label="Jump to end" title="Last frame (End)" aria-keyshortcuts="End">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v14 M4 5l9 7-9 7z M13 5l7 7-7 7z"/></svg>
+            </button>
+            <button id="loopFrames" aria-label="Loop frames" aria-pressed="false" title="Loop selected frames or the entire timeline">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 2 4 4-4 4 M18 6H7a4 4 0 0 0-4 4v2 M10 22l-4-4 4-4 M6 18h11a4 4 0 0 0 4-4v-2"/></svg>
+            </button>
+            <button id="playbackOptions" aria-label="More playback controls" aria-haspopup="dialog" title="More playback controls">
+              <svg class="uiIcon" viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M5 12h0m7 0h0m7 0h0"/></svg>
+            </button>
+          </div>
+          <input id="frame" type="number" min="1" aria-label="Frame" /><span
             id="duration"
           ></span
           ><button id="extend">Frame F5</button
@@ -455,6 +454,28 @@
             <option value="440">Bell A</option>
             <option value="660">Bell E</option></select
           ><button id="audio">Audio…</button>
+          <div class="timelineView">
+            <button id="centerFrame" title="Center frame">Center</button
+            ><button id="fitTimeline" title="Fit all frames" aria-label="Fit timeline" aria-pressed="false">Fit</button
+            ><select id="frameWidth" aria-label="Frame view" title="Timeline zoom">
+              <option value="fit">Fit all</option>
+              <option value="2">2 px</option>
+              <option value="4">4 px</option>
+              <option value="6">6 px</option>
+              <option value="10">Tiny</option>
+              <option value="15">Small</option>
+              <option selected value="20">Normal</option>
+              <option value="30">Medium</option>
+              <option value="44">Large</option>
+            </select>
+            <select id="framePreview" aria-label="Timeline thumbnails">
+              <option value="">No preview</option>
+              <option value="fit">Preview</option>
+              <option value="stage">Preview in context</option>
+            </select>
+            <label><input id="shortRows" type="checkbox" />Short</label>
+            <label><input id="tintRows" type="checkbox" checked />Tint</label>
+          </div>
         </div>
         <div id="rows"></div>
       </section>

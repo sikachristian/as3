@@ -125,6 +125,7 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [
       (await import("./bone-tool.js")).checkBoneTool,
       (await import("./nine-slice.js")).checkNineSlice,
@@ -2194,7 +2195,7 @@ export async function editor(origin, map) {
     assert.deepEqual(errors, []);
     await collectCoverage();
   } catch (e) {
-    await page.screenshot({ path: "coverage/failure.png" });
+    await page.screenshot({ path: "coverage/failure.png" }).catch(console.warn);
     throw e;
   } finally {
     await browser.close();

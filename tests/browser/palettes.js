@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+
+export async function checkPalettes(page, click) {
+  await click("airtime");
+  const group = name => page.locator('.toolGroup[aria-controls="palette-' + name + '"]');
+  const draw = page.locator("#palette-Draw");
+  await group("Draw").click();
+  await group("Draw").click();
+  assert.ok(await draw.isHidden());
+  await group("Draw").click();
+  const grip = await draw.locator("strong").boundingBox();
+  await page.mouse.move(grip.x + 20, grip.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(1210, 315, { steps: 6 });
+  await page.mouse.up();
+  assert.ok((await draw.boundingBox()).x > 400);
+  const pen = draw.locator('[data-tool="pen"]');
+  await pen.hover();
+  await page.locator("#stageTip-pen:popover-open").waitFor();
+  await pen.click();
+  assert.ok(await draw.isVisible());
+  await group("Shapes").click();
+  await page.locator('[data-tool="rect"]').click();
+  assert.ok(await page.locator('#palette-Shapes').isHidden());
+  assert.ok(await page.locator('[data-tool="rect"].active').count());
+  await group("Insert").click();
+  await group("Color").click();
+  assert.ok(await page.locator('#palette-Insert').isHidden());
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.waitForFunction(() => document.querySelector("#palette-Draw").getBoundingClientRect().right <= 900);
+  await page.setViewportSize({ width: 1366, height: 860 });
+  await draw.getByRole("button", { name: "Close Draw tools" }).click();
+  await group("Select").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".toolPalette:visible").count(), 0);
+  await click("allStageTools");
+  await page.locator('[data-tool="select"]').click();
+  await click("projects");
+}

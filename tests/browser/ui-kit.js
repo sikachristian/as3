@@ -156,6 +156,20 @@ try {
       ].map((b) => b.scrollWidth - b.clientWidth),
     );
     assert.deepEqual(overflow, [0, 0, 0, 0], "Overflow at " + width);
+    if (width === 900) {
+      await click("timeToggle");
+      await page.waitForTimeout(250);
+      const visible = await page.locator(".transport button").evaluateAll((buttons) =>
+        buttons.every((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(
+            box.x + box.width / 2, box.y + box.height / 2,
+          ));
+        }),
+      );
+      assert.ok(visible, "Collapsed timeline keeps playback controls reachable");
+      await click("timeToggle");
+    }
   }
 
   await page.setViewportSize({ width: 1512, height: 960 });

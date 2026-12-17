@@ -110,6 +110,8 @@ try {
   await click("examplesToggle");
   await click("station");
   await (await import("./help.js")).checkHelp(page);
+  await click("allStageTools");
+  await page.mouse.move(80, 50);
   // A pending hover must not display a tip after the control disappears.
   const pencil = page.locator('[data-tool="pencil"]');
   await pencil.evaluate((el) => {
@@ -129,7 +131,7 @@ try {
   assert.equal(await page.locator(".stageTip:popover-open").count(), 0);
   const tip = page.locator(".stageTip:popover-open");
   for (const control of await page
-    .locator("#work > nav :is(button,input)")
+    .locator("#work > nav > [aria-describedby]")
     .all()) {
     await control.hover();
     await tip.waitFor();

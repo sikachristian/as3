@@ -43,9 +43,15 @@ Switch **Examples → Studio** to **Interactive** and choose **Test Movie**. Pos
 
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 
+### Arrange the tools and preview a timeline
+
+Open **Select**, **Draw**, **Shapes**, **Color** or **Insert** in the left sidebar. Drag a palette by its title to keep it open beside the stage. You can keep several palettes open, close one with **×** or dismiss them all with **Escape**. The grid button switches between grouped palettes and the full tool list.
+
+Open **Air Time** and click **Play** beside **Timeline** for continuous playback. Press **Enter** to play once. Use the buttons on either side of Play to step through poses or jump to either end. Select a range and click **Loop frames** to repeat it. The **…** menu includes sound and timing options. The playback controls stay visible when you collapse the timeline.
+
 ### Draw and edit gradients
 
-Select a shape or stroke and click **Gradient fill** in the toolbar. With nothing selected, drag to draw a gradient rectangle. For another primitive, choose its shape tool before clicking **Gradient fill**.
+Select a shape or stroke and choose **Color → Gradient fill**. With nothing selected, drag to draw a gradient rectangle. For another primitive, choose its shape tool before clicking **Gradient fill**.
 
 In **Properties → Gradient**, choose **Linear gradient** or **Radial gradient**. Click the ramp to add stops and drag them to reposition colors. Each stop has its own opacity. Drag the mint center on stage to move the fill, the endpoint to resize it, or the offset handle to rotate it. Hold Shift to rotate in 45° steps. **Angle** also accepts degrees. Radial fills have a separate focus handle.
 
