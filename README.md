@@ -8,7 +8,7 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 
 [Release notes and checksum](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Run from source](#run-locally) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
 
-![Orbit Mixer open in the flashERAS editor with its vector artwork, library controls, and editable timeline](docs/images/flasheras-editor.png)
+![Orbit Mixer’s Flux preset on the Stage with the Library open and all 180 frames fitted to the timeline](docs/images/flasheras-editor.png)
 
 ## Install on Mac
 
@@ -24,7 +24,7 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 | [Orbit Mixer](examples/Orbit%20Mixer.as3studio) | [Pulse Grid](examples/Pulse%20Grid.as3studio) |
 | --- | --- |
-| ![Dark motion controls with layered cyan and violet orbital contours](docs/images/orbit-mixer.png) | ![Five color-coded instrument rows and a sixteen-step drum sequencer](docs/images/pulse-grid.png) |
+| ![Orbit Mixer’s Bloom preset with a rotating pink and gold contour and speed, width and height sliders](docs/images/orbit-mixer.png) | ![Pulse Grid playing a five-track, sixteen-step beat at 150 BPM](docs/images/pulse-grid.png) |
 | Switch between Flux, Bloom and Wave. Drag the speed, width and height controls, reverse the rotation or pause to study a shape. | Build a beat with 80 pads and five embedded samples. Mute a row, try three tempos, shuffle the pattern or restore the starting groove. |
 
 Both projects are editable. Open frame 1 in **Actions** to inspect the event handlers, or double-click a symbol to edit its artwork. In Pulse Grid, click **Play loop** inside Test Movie to start the sound. Changes made during playback last for that session.
@@ -33,7 +33,7 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 [Ink](examples/ink) is a drawing studio with eight tools. In **Test Movie**, draw a line, switch to **Bézier**, and pull the lime handles to bend it. Try a partial erase, fill a closed shape with Bucket, or pick a color from the canvas. Undo works even after Clear. [See the controls](apps/desktop/README.md#run-the-examples).
 
-![Ink with a partially erased stroke, a filled rectangle and a selected curve](docs/images/ink.png)
+![A purple planet drawn in Ink with Bézier handles shaping a neon ring and all eight tools visible](docs/images/ink.png)
 
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 
