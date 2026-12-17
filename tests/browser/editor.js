@@ -317,12 +317,18 @@ export async function editor(origin, map) {
       ["posing", "Pose Lab"],
       ["airtime", "Air Time"],
       ["workshop", "Symbol workshop"],
+      ["pip", "Pip"],
+      ["peek", "Peek"],
+      ["relay", "Relay"],
+      ["switchboard", "Switchboard"],
     ]) {
+      if (id === "pip") await page.selectOption("#collection", "motion");
       await click(id);
       await page.waitForSelector("#work:visible");
       assert.equal(await page.inputValue("#name"), title);
       await click("projects");
     }
+    await page.selectOption("#collection", "studio");
     await page.click("#blank");
     await page.fill("#projectTitle", "  ");
     await click("confirmnew");

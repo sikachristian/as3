@@ -2938,3 +2938,8 @@ dialog#findDialog {
     grid-column: 1 / -1;
   }
 }
+
+.templates .collection {position:relative}
+#collection {position:absolute;right:0;top:50%;transform:translateY(-50%);width:auto;height:26px;font-size:13px}
+#examplesPane button[hidden] {display:none!important}
+#examplesPane button[data-interactive] svg {width:32%;right:6%;max-height:85%}

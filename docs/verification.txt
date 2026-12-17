@@ -1,4 +1,4 @@
-flashERAS 1.0 RC · Build 1007 · 16 December 2026
+flashERAS 1.0 RC · Build 1008 · 16 December 2026
 macOS 27.2.1 arm64 · Node.js 24.22.1 · npm test passed (exit 0)
 The archive failure test deliberately exercises a database error.
 Coverage measures the instrumented Studio code. Adobe parity is unverified.
@@ -67,3 +67,13 @@ packages/compiler/debug.js lines 100% statements 100% functions 100% branches 10
 packages/compiler/build.js lines 100% statements 100% functions 100% branches 100%
 TOTAL lines 100% statements 100% functions 100% branches 100%
 Export SHA256 cc1a5cd3d41128a6ac4c82a5098edbcd091d4d86aee9f9262868d372a056c10c
+
+Pip source, export and offline controls passed
+Peek source, export and offline controls passed
+Relay source, export and offline controls passed
+Switchboard source, export and offline controls passed
+
+Pip opened and played in WebKit
+Relay opened and played in WebKit
+Switchboard opened and played in WebKit
+Peek opened and played in WebKit
