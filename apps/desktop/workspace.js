@@ -169,6 +169,7 @@ function stageTooltips() {
     input: "Draw a field where viewers can type when the movie runs.",
     button: "Drag to create a button. Use Actions to define what a click does.",
     mergeDrawing: "On frame 1, overlapping rectangles and circles join if their colors match. Other colors cut into the earlier shape.",
+    gradientTool: "Apply a gradient to a shape or draw a gradient rectangle. Drag the center, radius and angle on stage.",
     swatchButton: "Set fill and stroke opacity, swap colors or save document swatches.",
     paint: "Choose the color for new shapes, strokes and buttons.",
   };
@@ -322,10 +323,10 @@ const groups = [
     /^(Width|Height|Corner radius|Top left|Top right|Bottom left|Bottom right|Lock corners|Unlock corners|Start angle|End angle|Inner radius %|Open path|Close path|Reset primitive|Convert to path|Stroke width|Width profile|Edit path|Finish path|Path strength|Smooth|Straighten|Optimize)$/,
   ],
   ["Variable width", /^(Width tool|Finish widths|Width position|Width point|Point width|Start cap|End cap|Add width point|Duplicate width point|Delete width point|Reverse stroke)/],
-  ["Gradient", /^(Gradient |Add stop|Remove stop|Stop (color|alpha|position)|Focal point|Transform gradient|Finish gradient|Reset gradient)/],
+  ["Gradient", /^(Paint style$|End color$|Angle$|Gradient |Add stop|Remove stop|Stop (color|alpha|position)|Focal point|Transform gradient|Finish gradient|Reset gradient)/],
   [
     "Appearance",
-    /^(Instance color|Tint color|Color amount %|.+ multiplier %|.+ offset|Blend mode|Mask layer|Paint style|End color|Angle|Outline|Outline color|Line style|Stroke cap|Stroke join|Miter limit|Stroke scaling|Convert stroke to fill|Fill)$/,
+    /^(Instance color|Tint color|Color amount %|.+ multiplier %|.+ offset|Blend mode|Mask layer|Outline|Outline color|Line style|Stroke cap|Stroke join|Miter limit|Stroke scaling|Convert stroke to fill|Fill)$/,
   ],
   ["Shadow & glow", /effect|softness|offset/i],
   ["Color effects", /brightness|contrast|saturation|hue/i],

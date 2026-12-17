@@ -2943,3 +2943,22 @@ dialog#findDialog {
 #collection {position:absolute;right:0;top:50%;transform:translateY(-50%);width:auto;height:26px;font-size:13px}
 #examplesPane button[hidden] {display:none!important}
 #examplesPane button[data-interactive] svg {width:32%;right:6%;max-height:85%}
+
+#gradientTool[aria-pressed="true"] {
+  background: var(--selected);
+  color: #fff;
+}
+#pathHandles .gradientBoundary {
+  fill: none;
+  stroke: #15cde4;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+#pathHandles circle[aria-label^="Gradient"] {
+  filter: drop-shadow(0 1px 2px #0008);
+}
+#pathHandles circle[aria-label^="Gradient"]:hover {
+  stroke: white;
+  stroke-width: 2;
+}

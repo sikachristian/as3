@@ -186,6 +186,8 @@ $("undo").onclick = () => history(past, future);
 $("redo").onclick = () => history(future, past);
 const toolPanels = { polystar: "PolyStar", pencil: "Pencil", brush: "Brush", eraser: "Eraser", inkBottle: "Ink Bottle", bucket: "Paint Bucket" };
 function choose(t) {
+  drawGradient = false;
+  $("gradientTool").setAttribute("aria-pressed", "false");
   if (drag?.pull) drag = null;
   cancelBone();
   selectionGesture=null;
@@ -2743,7 +2745,43 @@ function drawMotion(svg) {
     }
   }
 }
-let gradientOwner;
+let gradientOwner, drawGradient = false;
+const gradientShapes = ["rect", "ellipse", "circle", "path", "polystar"];
+function applyLinearGradient(d) {
+  delete d.bitmapFill;
+  d.gradient = "linear";
+  d.endColor = d.fill === "#ffffff" ? "#172630" : "#ffffff";
+}
+function startGradient(p) {
+  choose("select");
+  editingStroke = null;
+  widthOwner = undefined;
+  gradientOwner = p;
+  $("propertiesTab").click();
+  refresh();
+  const group = $("properties").querySelector('[aria-label="Paint style"]').closest("details");
+  if (!group.open) group.querySelector("summary").click();
+  group.scrollIntoView({ block: "nearest" });
+}
+$("gradientTool").onclick = () => {
+  stop();
+  const p = current(), d = p && symbol(p);
+  if (!p || gradientShapes.includes(tool)) {
+    const next = !drawGradient;
+    choose(next ? (gradientShapes.includes(tool) ? tool : "rect") : "select");
+    drawGradient = next;
+    $("gradientTool").setAttribute("aria-pressed", String(next));
+    note(next ? "Drag to draw a gradient shape. Adjust its colors and angle in Gradient." : "Select a shape.");
+    return;
+  }
+  if (p.locked || p.hidden || !(d.points || gradientShapes.includes(d.kind)))
+    return note("Select an unlocked shape or stroke to edit its gradient.");
+  if (!d.gradient) {
+    checkpoint("Apply gradient");
+    applyLinearGradient(d);
+  }
+  startGradient(p);
+};
 const activeStops = new WeakMap();
 function gradientControls(box, p, d) {
   const prefix = p ? "" : "Effect ";
@@ -2888,13 +2926,16 @@ function gradientControls(box, p, d) {
     field(
       title,
       Number(info[key].toFixed(3)),
-      (v) => setGradientAxis(d, { ...info, [key]: v }),
+      (v) => {
+        if (key === "rotation" && !info.radial && !d.gradientAxis) d.angle = v;
+        else setGradientAxis(d, { ...info, [key]: v });
+      },
       "number",
     );
   metric("x", "Gradient X");
   metric("y", "Gradient Y");
   metric("size", "Gradient size");
-  metric("rotation", "Gradient rotation");
+  metric("rotation", "Angle");
   if (info.radial)
     field(
       "Focal point %",
@@ -2938,6 +2979,7 @@ function setGradientAxis(d, { radial, x, y, size, rotation }) {
   const angle = (rotation * Math.PI) / 180,
     dx = radius * Math.cos(angle),
     dy = radius * Math.sin(angle);
+  d.angle = rotation;
   d.gradientAxis = [radial ? [x, y] : [x - dx, y - dy], [x + dx, y + dy]];
 }
 function drawGradientHandles(svg, p, d) {
@@ -2962,6 +3004,12 @@ function drawGradientHandles(svg, p, d) {
     svg.append(el);
     return el;
   }
+  if (radial) {
+    node("ellipse", {
+      cx: x, cy: y, rx: r, ry: r,
+      transform: m.toString(), class: "gradientBoundary",
+    });
+  }
   const line = [pointAt(-r, 0), pointAt(r, 0), pointAt(r, 20)];
   node("polyline", { points: line.map((pt) => pt.x + "," + pt.y).join(" ") });
   function handle(label, along, normal, apply) {
@@ -2970,9 +3018,12 @@ function drawGradientHandles(svg, p, d) {
       cx: center.x,
       cy: center.y,
       r: 6,
-      fill: "#fbf3d2",
+      fill: label === "center" ? "#63efda" : "#fbf3d2",
       "aria-label": "Gradient " + label,
     });
+    const title = document.createElementNS(svg.namespaceURI, "title");
+    title.textContent = "Drag gradient " + label;
+    el.append(title);
     el.onpointerdown = (start) => {
       start.stopPropagation();
       stop();
@@ -3759,7 +3810,9 @@ function drawPathHandles() {
     tool === "select" && !editingStroke && !gradientOwner)
     return freeHandles(svg, p);
   freeOwner = null;
-  if (gradientOwner && gradientOwner === p && symbol(p).gradient) return drawGradientHandles(svg, p, symbol(p));
+  const transforming = gradientOwner && gradientOwner === p && symbol(p).gradient && !p.locked && !p.hidden;
+  $("gradientTool").setAttribute("aria-pressed", String(Boolean(transforming || drawGradient)));
+  if (transforming) return drawGradientHandles(svg, p, symbol(p));
   gradientOwner = undefined;
   if (pen) return penOverlay(svg);
   if (
@@ -9252,7 +9305,7 @@ function inspect() {
       field("Key fill", shape.fill, (c) => (shape.fill = c), "color");
     }
   }
-  if (d.points || ["rect", "ellipse", "circle", "path", "polystar"].includes(d.kind)) {
+  if (d.points || gradientShapes.includes(d.kind)) {
     options(
       "Paint style",
       d.bitmapFill ? "bitmap" : (d.gradient ?? ""),
@@ -9263,8 +9316,14 @@ function inspect() {
         ...(d.bitmapFill ? { bitmap: "Bitmap" } : {}),
       },
       (kind) => {
+        const previous = d.gradient && gradientGeometry(d);
         delete d.bitmapFill;
         delete d.gradientAxis;
+        if (previous && kind) {
+          // A linear span covers the full diameter. A radial span is one radius.
+          setGradientAxis(d, { ...previous, radial: kind === "radial",
+            size: previous.size * (previous.radial ? 2 : 0.5) });
+        }
         if (!kind) {
           delete d.gradientStops;
           delete d.gradientFocal;
@@ -9283,8 +9342,6 @@ function inspect() {
         },
         "color",
       );
-      if (d.gradient === "linear")
-        field("Angle", d.angle ?? 0, (a) => { delete d.gradientAxis; d.angle = a; }, "number");
     }
     if (!d.points) {
       field(
@@ -15101,6 +15158,7 @@ $("surface").onpointerup = (e) => {
       if (fillOpacity!==1) d.fillOpacity=fillOpacity;
       if (outline) Object.assign(d,{outline,lineColor,lineOpacity});
     }
+    if (drawGradient) applyLinearGradient(d);
     if (tool === "button") d.button = "Button";
     if (tool === "output" || tool === "input") {
       d.field = tool;
@@ -15116,7 +15174,7 @@ $("surface").onpointerup = (e) => {
     updateArt(d);
     const p = { name: id, symbol: id, x, y };
     if (
-      ["rect", "circle"].includes(tool) && !d.outline && d.fillOpacity===undefined &&
+      ["rect", "circle"].includes(tool) && !drawGradient && !d.outline && d.fillOpacity===undefined &&
       frame === 1 &&
       mergeDrawing.classList.contains("active")
     )
@@ -15129,6 +15187,10 @@ $("surface").onpointerup = (e) => {
       };
     items.push(p);
     selected = items.length - 1;
+    if (drawGradient) {
+      drag = null;
+      return startGradient(p);
+    }
     choose("select");
   }
   drag = null;

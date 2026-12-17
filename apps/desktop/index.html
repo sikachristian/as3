@@ -189,6 +189,12 @@
           aria-pressed="false"
           title="Merge Drawing for solid rectangles and circles on frame 1 (J)"
         ></button>
+        <button id="gradientTool" title="Gradient fill" aria-label="Gradient fill" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <defs><linearGradient id="gradientIcon"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+            <rect x="2" y="4" width="20" height="16" rx="3" fill="url(#gradientIcon)" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </button>
         <button id="swatchButton" title="Color and swatches">▦</button>
         <input type="color" id="paint" value="#60d8c9" title="New shape fill" />
       </nav>

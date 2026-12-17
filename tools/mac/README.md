@@ -2,7 +2,7 @@
 
 The Swift launcher hosts the local editor in a WKWebView. It starts the bundled Node process on loopback and closes its input on quit. The project archive lives in `~/.as3-studio`. Use File → Save for the archive or File → Export Project for a portable copy.
 
-## Build 1008
+## Build 1009
 
 On an Apple silicon Mac, install the Swift 6 command line tools, Python 3 and universal Node.js v24.22.1. The packaging script verifies the Node license against a pinned SHA-256 and extracts the arm64 slice. From the repository root run:
 

@@ -43,6 +43,14 @@ Switch **Examples → Studio** to **Interactive** and choose **Test Movie**. Pos
 
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 
+### Draw and edit gradients
+
+Select a shape or stroke and click **Gradient fill** in the toolbar. With nothing selected, drag to draw a gradient rectangle. For another primitive, choose its shape tool before clicking **Gradient fill**.
+
+In **Properties → Gradient**, choose **Linear gradient** or **Radial gradient**. Click the ramp to add stops and drag them to reposition colors. Each stop has its own opacity. Drag the mint center on stage to move the fill, the endpoint to resize it, or the offset handle to rotate it. Hold Shift to rotate in 45° steps. **Angle** also accepts degrees. Radial fills have a separate focus handle.
+
+Choose **Finish gradient** to hide the handles. **Reset gradient transform** recenters the fill without removing color stops.
+
 ## Publish an app or render a movie
 
 | Goal | Workflow |

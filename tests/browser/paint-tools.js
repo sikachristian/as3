@@ -229,7 +229,11 @@ export async function checkPaintTools(page, upload, click, download) {
   await tool("select");
   await tap(136, 48);
   await set("Angle", 45);
-  assert.equal((await def("target")).gradientAxis, undefined);
+  const [a, b] = (await def("target")).gradientAxis;
+  assert.equal((a[0] + b[0]) / 2, 44);
+  assert.equal((a[1] + b[1]) / 2, 132);
+  assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 64) < 0.001);
+  assert.ok(Math.abs((b[0] - a[0]) - (b[1] - a[1])) < 0.001);
   await pick("Paint style", "");
   await tool("bucket");
   await pick("Lock sampled fill", "off");
