@@ -31,6 +31,10 @@ Both projects are editable. Open frame 1 in **Actions** to inspect the event han
 
 Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit) by Black Ribbon Studios ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). The kick, snare, closed hat, clap and A1 bass are trimmed and mixed at 44.1 kHz. All five sounds travel with the project and work offline.
 
+[Ink](examples/ink) is a drawing studio with eight tools. In **Test Movie**, draw a line, switch to **Bézier**, and pull the lime handles to bend it. Try a partial erase, fill a closed shape with Bucket, or pick a color from the canvas. Undo works even after Clear. [See the controls](apps/desktop/README.md#run-the-examples).
+
+![Ink with a partially erased stroke, a filled rectangle and a selected curve](docs/images/ink.png)
+
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 
 ## Publish an app or render a movie

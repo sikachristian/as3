@@ -57,7 +57,11 @@ Only run projects and scripts you trust. Test Movie uses a sandboxed iframe with
 
 ## Run the examples
 
-Open **Ink**, choose Actions on frame 1 and inspect the editable AS3. Test Movie runs the code. Drag across the paper, switch color, draw another stroke, then Undo or Clear. Every stroke is a Shape inside a Sprite. The trace pane prints the stroke count on mouse release. Publish to get an offline HTML drawing app. Drawing in the running app changes runtime state only.
+Open **Ink** and choose **Test Movie**. Pick one of eight colors and a 2, 6, 12 or 24 px stroke. Brush draws freehand and Eraser covers just the area you drag across with the dark canvas color. Picker samples a palette color from the canvas and returns to Brush.
+
+Draw a **Line** and select **Bézier**. Drag the lime handles to bend it or the white endpoints to reposition it. Click an older line to edit that one. Rectangle uses opposite corners. Circle starts at the center. **Bucket** fills a connected region, including the outside of an open shape. Fills record the region at the time of the click and stay in place if you reshape a line afterward.
+
+Undo and Redo cover up to 100 changes, including Clear. Choose Actions on frame 1 to inspect the code, or publish an offline HTML drawing app. Drawings are session-only.
 
 In **Welcome form**, type a name and press Enter or click Continue. Edit name returns to the input. In **Northbound**, click Depart and wait for Replay. Use Edit symbol on either clock to see its hand and nested tip.
 
