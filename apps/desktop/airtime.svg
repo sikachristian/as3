@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 100">
+  <defs>
+    <g id="rigTorso">
+      <rect x="-10" y="-130" width="22" height="42" rx="8" fill="#bd5c40"/>
+      <path fill="#ff482b" d="M-20 -108 Q8 -125 24 -98 Q36 -77 27 -43 L32 -21 Q37 1 24 4 Q-14 9 -32 -1 Q-40 -9 -28 -36 L-33 -80 Q-35 -101 -20 -108Z"/>
+      <path fill="#c52832" d="M-30 -95 Q-12 -80 -17 -44 Q-19 -18 28 -17 L31 -3 L-30 0 Q-40 -6 -28 -39Z"/>
+      <path fill="#282848" d="M-32 -10 Q0 -4 31 -12 L30 2 Q-6 12 -32 3Z"/>
+      <path fill="#fff8dd" d="M14 -108 Q28 -78 23 -49 L29 -10 L26 -9 L20 -48 Q24 -88 11 -108Z"/>
+      <path fill="#e6ff69" d="M-5 -68 L24 -76 L24 -66 L-6 -56Z"/>
+      <path fill="#c52832" d="M-24 -103 Q-33 -124 -8 -119 L16 -115 L17 -104Z"/>
+    </g>
+    <g id="rigLeftArm">
+      <circle cx="0" cy="0" r="18" fill="#c52832"/>
+      <path fill="#c52832" d="M0 -18 Q29 -22 67 -14 A14 14 0 0 1 67 14 Q30 19 0 18Z"/>
+      <path fill="#ed4932" d="M4 -18 L53 -16 L47 -12 L-4 -12Z"/>
+    </g>
+    <g id="rigLeftForearm">
+      <path fill="#c52832" d="M0 -14 L58 -11 L63 10 Q31 17 0 14 A14 14 0 0 1 0 -14Z"/>
+      <rect x="55" y="-10" width="12" height="20" rx="3" fill="#282848"/>
+      <rect x="58" y="-10" width="3" height="20" rx="1" fill="#e6ff69"/>
+    </g>
+    <g id="rigLeftHand">
+      <path fill="#bd5c40" d="M0 -7 Q8 -11 14 -10 Q18 -9 14 -6 Q28 -6 27 -2 Q27 6 18 8 L0 7 Q-7 1 0 -7Z"/>
+      <path fill="#9e4735" d="M8 7 L25 2 Q24 9 8 7Z"/>
+    </g>
+    <g id="rigLeftThigh">
+      <path fill="#1a1a34" d="M0 -23 Q45 -22 90 -13 A13 13 0 0 1 90 13 L0 24 C-32 24 -32 -23 0 -23Z"/>
+      <path fill="#313153" d="M12 -22 Q48 -21 79 -14 L78 -10 L8 -16Z"/>
+      <rect x="33" y="-20" width="6" height="10" rx="2" fill="#8887b2"/>
+    </g>
+    <g id="rigLeftShin">
+      <path fill="#1a1a34" d="M0 -13 Q22 -18 53 -11 L90 -8 L90 9 L0 13 A13 13 0 0 1 0 -13Z"/>
+      <path fill="#b4afbf" d="M58 -11 L91 -8 L92 9 L58 10Z"/>
+      <rect x="62" y="-10" width="4" height="20" rx="0" fill="#c52832"/>
+      <rect x="69" y="-9" width="2" height="18" rx="0" fill="#c52832"/>
+    </g>
+    <g id="rigLeftFoot">
+      <path fill="#c52832" d="M-13 -6 Q-5 0 6 -6 L10 -9 Q16 -3 21 0 L34 5 Q40 8 38 15 L-15 15Z"/>
+      <path fill="#b4afbf" d="M-15 10 Q13 15 38 10 L38 16 Q38 20 33 20 L-12 20 Q-16 20 -15 10Z"/>
+      <path fill="#1a1a34" d="M-15 16 L38 16 L37 20 L-14 20Z"/>
+      <path fill="#fff8dd" d="M-6 3 L2 5 L17 0 L3 10 L-5 8Z"/>
+    </g>
+    <g id="rigRightArm">
+      <circle cx="0" cy="0" r="18" fill="#ff482b"/>
+      <path fill="#ff482b" d="M0 -18 Q29 -22 67 -14 A14 14 0 0 1 67 14 Q30 19 0 18Z"/>
+      <path fill="#ff8053" d="M4 -18 L53 -16 L47 -12 L-4 -12Z"/>
+    </g>
+    <g id="rigRightForearm">
+      <path fill="#ff482b" d="M0 -14 L58 -11 L63 10 Q31 17 0 14 A14 14 0 0 1 0 -14Z"/>
+      <rect x="55" y="-10" width="12" height="20" rx="3" fill="#282848"/>
+      <rect x="58" y="-10" width="3" height="20" rx="1" fill="#e6ff69"/>
+    </g>
+    <g id="rigRightHand">
+      <path fill="#ee8960" d="M0 -7 Q8 -11 14 -10 Q18 -9 14 -6 Q28 -6 27 -2 Q27 6 18 8 L0 7 Q-7 1 0 -7Z"/>
+      <path fill="#bd5c40" d="M8 7 L25 2 Q24 9 8 7Z"/>
+    </g>
+    <g id="rigRightThigh">
+      <path fill="#282848" d="M0 -23 Q45 -22 90 -13 A13 13 0 0 1 90 13 L0 24 C-32 24 -32 -23 0 -23Z"/>
+      <path fill="#46487b" d="M12 -22 Q48 -21 79 -14 L78 -10 L8 -16Z"/>
+      <rect x="33" y="-20" width="6" height="10" rx="2" fill="#e6ff69"/>
+    </g>
+    <g id="rigRightShin">
+      <path fill="#282848" d="M0 -13 Q22 -18 53 -11 L90 -8 L90 9 L0 13 A13 13 0 0 1 0 -13Z"/>
+      <path fill="#fff8dd" d="M58 -11 L91 -8 L92 9 L58 10Z"/>
+      <rect x="62" y="-10" width="4" height="20" rx="0" fill="#ff482b"/>
+      <rect x="69" y="-9" width="2" height="18" rx="0" fill="#ff482b"/>
+    </g>
+    <g id="rigRightFoot">
+      <path fill="#ff482b" d="M-13 -6 Q-5 0 6 -6 L10 -9 Q16 -3 21 0 L34 5 Q40 8 38 15 L-15 15Z"/>
+      <path fill="#fff8dd" d="M-15 10 Q13 15 38 10 L38 16 Q38 20 33 20 L-12 20 Q-16 20 -15 10Z"/>
+      <path fill="#282848" d="M-15 16 L38 16 L37 20 L-14 20Z"/>
+      <path fill="#e6ff69" d="M-6 3 L2 5 L17 0 L3 10 L-5 8Z"/>
+    </g>
+    <g id="tail">
+      <path fill="#1a1a34" d="M0 -9 C-42 -31 -33 34 -81 23 Q-46 68 -22 26 Q-3 -3 2 5Z"/>
+      <path fill="#46487b" d="M-10 -10 Q-27 -11 -38 17 Q-21 -4 -10 -6Z"/>
+      <circle cx="-1" cy="-1" r="7" fill="#e6ff69"/>
+    </g>
+    <g id="head">
+      <path fill="#ee8960" d="M-17 -42 Q5 -74 28 -49 L32 -31 L41 -20 L33 -18 Q32 1 22 0 L-2 -5 L-16 -23Z"/>
+      <path fill="#bd5c40" d="M-9 -34 Q-3 -1 28 -5 Q26 3 8 -2 L-8 -6Z"/>
+      <path fill="#1a1a34" d="M-12 -5 C-54 -42 -20 -77 11 -64 Q32 -60 35 -43 Q12 -41 9 -27 L4 -21 L-4 -23 L-3 -7Z"/>
+      <path fill="#46487b" d="M-29 -34 Q-25 -65 7 -60 Q-17 -57 -29 -34Z"/>
+      <circle cx="-6" cy="-24" r="8" fill="#ee8960"/>
+      <circle cx="-6" cy="-24" r="4" fill="#bd5c40"/>
+      <path fill="#1a1a34" d="M17 -36 Q22 -41 28 -36 L28 -34 L18 -33Z"/>
+      <path fill="#1a1a34" d="M21 -13 Q28 -12 32 -15 L31 -12 Q25 -9 21 -13Z"/>
+      <rect x="-27" y="-45" width="61" height="7" rx="3" fill="#e6ff69"/>
+      <circle cx="-6" cy="-16" r="3" fill="#e6ff69"/>
+    </g>
+    <g id="eye">
+      <path fill="#1a1a34" d="M-2.6 0a2.6 4 0 1 0 5.2 0a2.6 4 0 1 0 -5.2 0"/>
+    </g>
+  </defs>
+  <ellipse cx="44" cy="94" rx="21" ry="2.5" fill="#24223e" opacity="0.25"/>
+  <g transform="translate(44 94) scale(.15) translate(-440 -610)">
+    <use href="#rigLeftArm" transform="translate(460.0 420.3) rotate(155.0) scale(1 1)"/>
+    <use href="#rigLeftForearm" transform="translate(400.1 448.3) rotate(142.0) scale(1 1)"/>
+    <use href="#rigLeftHand" transform="translate(348.0 489.0) rotate(138.0) scale(1 1)"/>
+    <use href="#rigLeftThigh" transform="translate(402.0 485.0) rotate(13.5) scale(1 1)"/>
+    <use href="#rigLeftShin" transform="translate(488.7 505.9) rotate(109.5) scale(1 1)"/>
+    <use href="#rigLeftFoot" transform="translate(459.0 590.0) rotate(0.0) scale(1 1)"/>
+    <use href="#rigRightThigh" transform="translate(386.0 485.0) rotate(19.9) scale(1 1)"/>
+    <use href="#rigRightShin" transform="translate(469.9 515.4) rotate(123.2) scale(1 1)"/>
+    <use href="#rigRightFoot" transform="translate(421.0 590.0) rotate(0.0) scale(1 1)"/>
+    <use href="#rigTorso" transform="translate(394.0 485.0) rotate(40.0) scale(1 1)"/>
+    <use href="#tail" transform="translate(459.6 343.9) rotate(37.0) scale(1 1)"/>
+    <use href="#head" transform="translate(469.2 395.4) rotate(18.0) scale(1 1)"/>
+    <use href="#eye" transform="translate(500.4 377.1) rotate(18.0) scale(1 0.11)"/>
+    <use href="#rigRightArm" transform="translate(446.2 408.7) rotate(167.0) scale(1 1)"/>
+    <use href="#rigRightForearm" transform="translate(381.8 423.6) rotate(160.0) scale(1 1)"/>
+    <use href="#rigRightHand" transform="translate(319.6 446.2) rotate(164.0) scale(1 1)"/>
+  </g>
+  <ellipse cx="113" cy="94" rx="21" ry="2.5" fill="#24223e" opacity="0.1"/>
+  <g transform="translate(113 94) scale(.15) translate(-440 -610)">
+    <use href="#rigLeftArm" transform="translate(473.6 188.2) rotate(-44.0) scale(1 1)"/>
+    <use href="#rigLeftForearm" transform="translate(521.2 142.3) rotate(-53.0) scale(1 1)"/>
+    <use href="#rigLeftHand" transform="translate(561.0 89.5) rotate(-57.0) scale(1 1)"/>
+    <use href="#rigLeftThigh" transform="translate(467.0 280.0) rotate(49.7) scale(1 1)"/>
+    <use href="#rigLeftShin" transform="translate(524.7 348.0) rotate(130.3) scale(1 1)"/>
+    <use href="#rigLeftFoot" transform="translate(467.0 416.0) rotate(34.0) scale(1 1)"/>
+    <use href="#rigRightThigh" transform="translate(451.0 280.0) rotate(81.2) scale(1 1)"/>
+    <use href="#rigRightShin" transform="translate(464.7 368.1) rotate(156.3) scale(1 1)"/>
+    <use href="#rigRightFoot" transform="translate(383.0 404.0) rotate(48.0) scale(1 1)"/>
+    <use href="#rigTorso" transform="translate(459.0 280.0) rotate(1.0) scale(1 1)"/>
+    <use href="#tail" transform="translate(431.4 119.9) rotate(14.0) scale(1 1)"/>
+    <use href="#head" transform="translate(461.0 163.0) rotate(-6.0) scale(1 1)"/>
+    <use href="#eye" transform="translate(482.1 133.7) rotate(-6.0) scale(1 1)"/>
+    <use href="#rigRightArm" transform="translate(447.6 187.8) rotate(-101.0) scale(1 1)"/>
+    <use href="#rigRightForearm" transform="translate(435.0 122.9) rotate(-97.0) scale(1 1)"/>
+    <use href="#rigRightHand" transform="translate(426.9 57.2) rotate(-93.0) scale(1 1)"/>
+  </g>
+  <ellipse cx="186" cy="94" rx="21" ry="2.5" fill="#24223e" opacity="0.25"/>
+  <g transform="translate(186 94) scale(.15) translate(-440 -610)">
+    <use href="#rigLeftArm" transform="translate(464.1 404.8) rotate(65.0) scale(1 1)"/>
+    <use href="#rigLeftForearm" transform="translate(492.1 464.7) rotate(8.0) scale(1 1)"/>
+    <use href="#rigLeftHand" transform="translate(557.6 474.0) rotate(4.0) scale(1 1)"/>
+    <use href="#rigLeftThigh" transform="translate(412.0 475.0) rotate(21.9) scale(1 1)"/>
+    <use href="#rigLeftShin" transform="translate(494.8 508.3) rotate(113.6) scale(1 1)"/>
+    <use href="#rigLeftFoot" transform="translate(459.0 590.0) rotate(0.0) scale(1 1)"/>
+    <use href="#rigRightThigh" transform="translate(396.0 475.0) rotate(29.0) scale(1 1)"/>
+    <use href="#rigRightShin" transform="translate(474.0 518.3) rotate(126.5) scale(1 1)"/>
+    <use href="#rigRightFoot" transform="translate(421.0 590.0) rotate(0.0) scale(1 1)"/>
+    <use href="#rigTorso" transform="translate(404.0 475.0) rotate(35.0) scale(1 1)"/>
+    <use href="#tail" transform="translate(467.0 327.0) rotate(-16.0) scale(1 1)"/>
+    <use href="#head" transform="translate(471.1 379.2) rotate(24.0) scale(1 1)"/>
+    <use href="#eye" transform="translate(504.0 364.3) rotate(24.0) scale(1 1)"/>
+    <use href="#rigRightArm" transform="translate(449.4 394.5) rotate(77.0) scale(1 1)"/>
+    <use href="#rigRightForearm" transform="translate(464.3 458.9) rotate(26.0) scale(1 1)"/>
+    <use href="#rigRightHand" transform="translate(523.7 487.9) rotate(30.0) scale(1 1)"/>
+  </g>
+</svg>

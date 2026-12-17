@@ -35,6 +35,8 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 ![A purple planet drawn in Ink with Bézier handles shaping a neon ring and all eight tools visible](docs/images/ink.png)
 
+[Air Time](examples/Air%20Time.as3studio) uses the Pose Lab rig for a three-second jump loop. Scrub from the crouch on frame 17 through takeoff on 24, the apex on 34 and touchdown on 44. Frame 51 shows how the knees absorb the landing. Change the foot targets to edit the leg poses or adjust the upper arms to change the swing.
+
 Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach](examples/Reach.as3studio) for inverse kinematics, and [Timing Lab](examples/Timing%20Lab.as3studio) for independent playheads.
 
 ## Publish an app or render a movie

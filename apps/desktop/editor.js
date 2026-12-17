@@ -329,7 +329,7 @@ async function openProject(data, entry = null) {
       "Select a layer or drag on the stage to draw. Click a library item to place it.",
     );
 }
-for (const id of ["timing", "reach", "workshop", "posing", "orbit", "pulse"])
+for (const id of ["timing", "reach", "workshop", "posing", "airtime", "orbit", "pulse"])
   $(id).onclick = async () => openProject(await (await fetch("/" + id)).json());
 $("ink").onclick = () => openProject(ink);
 $("station").onclick = () => openProject({ ...station, name: "Northbound" });

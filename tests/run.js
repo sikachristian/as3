@@ -13,6 +13,7 @@ await import("./compare-movies.js");
 await import("./import-video.js");
 await import("./flv-cues.js");
 await import("./collect.js");
+await import("./air-time.js");
 await (await import("./format.js")).checkFormat();
 (await import("./binary-text.js")).checkBinaryText();
 await import("./binary-actions.js");

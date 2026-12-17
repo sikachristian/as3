@@ -74,6 +74,10 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port);
   await page.evaluate(() => document.fonts.ready);
   await shot("Projects", ".chooser");
+  assert.deepEqual(await page.locator("#examplesPane button").evaluateAll(
+    buttons => buttons.map(button => button.id)
+  ), ["orbit", "pulse", "ink", "airtime"]);
+  await page.locator("#airtime img").evaluate(image => image.decode());
   await click("pairFla");
   await shot("Pair binary FLAs", "#pairDialog");
   await esc();

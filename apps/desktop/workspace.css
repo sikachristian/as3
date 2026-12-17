@@ -1082,8 +1082,8 @@ dialog::backdrop {
   margin-top: 12px !important;
 }
 .templates {
-  padding: 24px 36px 32px 30px;
-  gap: 20px;
+  padding: 24px 36px 28px 30px;
+  gap: 14px;
 }
 .templates button:not(#art *) {
   position: relative;
@@ -1091,8 +1091,8 @@ dialog::backdrop {
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  height: 128px;
-  gap: 12px;
+  height: 100px;
+  gap: 8px;
   padding: 0 22px;
   transition:
     filter 0.15s var(--ease),
@@ -2891,8 +2891,11 @@ dialog#findDialog {
 
 #home .templates #orbit {background: #19182a;color: #fff}
 #home .templates #pulse {background: #f5f2ea;color:#212126}
-#home .templates #orbit svg {width:46%;top:-8%;right:0}
-#home .templates #pulse svg {width:41%;right:4%;top:16%}
+#home .templates #orbit svg {width:42%;right:3%}
+#home .templates #pulse svg {width:34%;right:7%}
+#home .templates #ink svg {width:37%;right:5%}
+#home .templates #airtime {background:#dedce9;color:#1a1a34}
+#airtime img {position:absolute;right:3%;width:46%;max-height:94%;pointer-events:none}
 .classicExamples:not([hidden]) {display:flex;gap:6px}
 .classicExamples button {font-size:12px;color:var(--dim);height:24px}
 #pwaHelp {max-width:320px;color:var(--dim);line-height:1.45}

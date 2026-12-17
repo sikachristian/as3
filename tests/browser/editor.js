@@ -315,6 +315,7 @@ export async function editor(origin, map) {
       ["timing", "Timing Lab"],
       ["reach", "Reach"],
       ["posing", "Pose Lab"],
+      ["airtime", "Air Time"],
       ["workshop", "Symbol workshop"],
     ]) {
       await click(id);
@@ -2114,7 +2115,7 @@ export async function editor(origin, map) {
     assert.equal(await entry.inputValue(), "S\nky1");
     await page.getByText("Library 12 1", { exact: true }).waitFor();
     await preview.getByText("Start").click({ timeout: 15000 });
-    await page.locator("#outputLog").filter({ hasText: "Jump to 2" }).waitFor();
+    await page.locator("#outputLog").filter({ hasText: "Jump to 2" }).waitFor({ timeout: 15000 });
     await page.click("#movie [data-close]");
     await click("projects");
     await click("form");

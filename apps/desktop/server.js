@@ -186,6 +186,8 @@ export function studio(config) {
         "/pwa.js": "apps/desktop/pwa.js",
         "/timing": "examples/Timing Lab.as3studio",
         "/workshop": "examples/Symbol workshop.as3studio",
+        "/airtime.svg": "apps/desktop/airtime.svg",
+        "/airtime": "examples/Air Time.as3studio",
         "/posing": "examples/Pose Lab.as3studio",
         "/reach": "examples/Reach.as3studio",
         "/workspace.css": "apps/desktop/workspace.css",
@@ -228,6 +230,7 @@ export function studio(config) {
       res
         .writeHead(200, {
           "Content-Type": {
+            svg: "image/svg+xml",
             as3studio: "application/json",
             html: "text/html; charset=utf-8",
             css: "text/css",
