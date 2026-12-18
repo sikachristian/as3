@@ -142,6 +142,17 @@ export async function editor(origin, map) {
       "stage-selection.js",
       "stage-pointer.js",
       "transform-handles.js",
+      "project-state.js",
+      "project-history.js",
+      "project-open.js",
+      "project-save.js",
+      "publishing.js",
+      "library.js",
+      "find-replace.js",
+      "frame-markers.js",
+      "transport.js",
+      "video-import.js",
+      "project-chooser.js",
       "actions.js",
       "media-import.js",
       "xfl-media.js",
@@ -165,11 +176,17 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    await page.waitForFunction(() =>
+      performance.getEntriesByType("resource").some(entry =>
+        new URL(entry.name).pathname === "/starter-projects"),
+    );
     const startup = await page.evaluate(() =>
       performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname),
     );
     assert.ok(startup.includes("/starter-projects"));
     assert.ok(!startup.includes("/examples") && !startup.includes("/ink"));
+    for (const file of ["/editor.js", "/player.js", "/inspector.js", "/publishing.js"])
+      assert.ok(!startup.includes(file), file + " loaded before a project opened");
     await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [
       (await import("./bone-tool.js")).checkBoneTool,

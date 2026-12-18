@@ -1,4 +1,4 @@
-// Run against npm start, in an isolated browser profile. Timings exclude paint.
+// Run against npm start, in an isolated browser profile. Seek timings exclude paint.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -20,7 +20,17 @@ try {
       .getEntries()
       .reduce((total, entry) => total + (entry.transferSize || 0), 0),
   );
-  await page.click("#station");
+  // Measure the work deferred from the chooser to the first project open.
+  const firstOpen = await page.evaluate(async () => {
+    const start = performance.now();
+    document.querySelector("#station").click();
+    while (!document.querySelector("#art canvas")) {
+      if (performance.now() - start > 30000)
+        throw Error("Station did not mount a canvas");
+      await new Promise(requestAnimationFrame);
+    }
+    return performance.now() - start;
+  });
   await page.waitForSelector(".track > button");
   const project = await page.evaluate(async () => {
     const [doc] = await (await fetch("/examples")).json();
@@ -80,6 +90,7 @@ try {
     Math.round(bytes / 1024),
     "KiB",
   );
+  console.log("First Station open to canvas", firstOpen.toFixed(1), "ms");
   console.log(
     "Median synchronous seek over 11 changes on 15,500 cells",
     results.median.toFixed(1),

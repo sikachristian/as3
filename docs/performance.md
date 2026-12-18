@@ -102,3 +102,28 @@ The chooser fetches Station and Form from `/starter-projects`. Ink loads from `/
 A paired local Lighthouse check in Chrome 159 used the same empty archive and viewport profiles. Desktop transfer fell from 415,197 to 358,684 bytes (405 to 350 KiB, a 13.6% reduction). The initial examples request fell from 50,247 to 1,720 bytes. Desktop and mobile performance both scored 100 before and after the change. Opening Ink incurs a separate local request. These measurements describe the chooser, and timing varies by machine.
 
 For visual verification, `node tools/benchmark-playback.js 4174 --all-frames` matched all 360 RGBA hashes against the baseline across the five test projects in editor and standalone playback.
+
+## Project chooser and editor setup
+
+Starting from `ade43ba`, the editor entry point went from 4,096 to 1,864 lines. The browser now starts with `project-chooser.js`. Opening a project imports `editor.js` on demand. The editor still exports `renderJob` for headless rendering. The chooser keeps help, the gallery, draft restore, examples and file selection available before the editor loads.
+
+| Responsibility | Modules under `apps/desktop` |
+| --- | --- |
+| Project selection, opening, saving and draft recovery | `project-chooser`, `project-open`, `project-save` |
+| Active document, timeline binding, snapshots, undo and redo | `project-state`, `project-history` |
+| Library organization, placement, symbol navigation and search | `library`, `find-replace` |
+| Video import, relinking and export jobs | `video-import`, `publishing` |
+| Playback, audio synchronization, loop controls and markers | `transport`, `frame-markers` |
+
+### Local measurements
+
+| Measure | Before | After |
+| --- | ---: | ---: |
+| Cold chooser transfer | 350 KiB | 107 KiB |
+| Chooser network requests | 67 | 11 |
+| Desktop and mobile Lighthouse performance | 100 | 100 |
+| First Station open to canvas, median | 28 ms | 50 ms |
+
+Lighthouse measured 358,684 and 110,077 transferred bytes in local Chrome 159 with an empty archive. The 69% reduction applies to the chooser. The first project open now pays for deferred editor modules. The timing is the median of five browser contexts per revision, alternating the order of revisions at 1366 × 860, measured from clicking Station until the stage canvas appeared on an animation frame. It excludes display presentation. Median navigation to page load fell from 71 to 60 ms in the same runs. Lighthouse desktop largest contentful paint stayed at 0.3 s. The mobile estimate went from 0.8 to 1.2 s in the two audits. These single-run estimates vary with machine load. Repeat `node tools/benchmark.js 4174` for this timing. Its browser transfer count can differ slightly from Lighthouse.
+
+The chooser screenshots matched byte for byte at that viewport. All 360 RGBA frame hashes matched the baseline across five projects in the editor and standalone player. These checks cover the sampled projects and local Chrome configuration.

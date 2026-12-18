@@ -52,7 +52,7 @@ try {
   const page = await context.newPage();
   if (globalThis.__coverage__) {
     const { instrument } = await import("../collect.js");
-    for (const name of ["pwa.js", "editor.js", "actions.js", "zip.js", "webm.js"]) {
+    for (const name of ["pwa.js", "editor.js", "publishing.js", "project-open.js", "project-state.js", "actions.js", "zip.js", "webm.js"]) {
       const id = "apps/desktop/" + name;
       const body = instrument(id, id);
       await page.route("**/" + name, (route) =>
@@ -105,7 +105,8 @@ try {
     await page.fill("#movieCount", "6");
     await page.check("#chromeRender");
     await page.selectOption("#movieFormat", format);
-    const download = page.waitForEvent("download");
+    // The isolated browser launch alone allows 20 seconds, before encoding.
+    const download = page.waitForEvent("download", { timeout: 50000 });
     await page.click("#movieRender");
     const movie = await (await download).path();
     const info = JSON.parse(
