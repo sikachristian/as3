@@ -5,6 +5,7 @@ import { proxyArchive } from "./archive.js";
 import { encodeMP4 } from "../../tools/export-mp4.js";
 import { generate } from "./agent.js";
 import { formatAS3 } from "./format.js";
+import { gzip } from "node:zlib";
 import { createServer } from "node:http";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -81,6 +82,76 @@ async function compile({ scene, main, actions, sources = {}, debug, audioProfile
     fs.rmSync(folder, { recursive: true, force: true });
   }
 }
+const files = {
+  ...fontFiles,
+  "/orbit": "examples/Orbit Mixer.as3studio",
+  "/pulse": "examples/Pulse Grid.as3studio",
+  "/pwa.js": "apps/desktop/pwa.js",
+  "/timing": "examples/Timing Lab.as3studio",
+  "/workshop": "examples/Symbol workshop.as3studio",
+  "/airtime.svg": "apps/desktop/airtime.svg",
+  "/pip": "examples/Pip.as3studio",
+  "/peek": "examples/Peek.as3studio",
+  "/relay": "examples/Relay.as3studio",
+  "/switchboard": "examples/Switchboard.as3studio",
+  "/airtime": "examples/Air Time.as3studio",
+  "/posing": "examples/Pose Lab.as3studio",
+  "/reach": "examples/Reach.as3studio",
+  "/workspace.js": "apps/desktop/workspace.js",
+  "/inter.woff2": "apps/desktop/inter.woff2",
+  "/help.js": "apps/desktop/help.js",
+  "/gallery.js": "apps/desktop/gallery.js",
+  "/svg-import.js": "apps/desktop/svg-import.js",
+  "/svg-export.js": "apps/desktop/svg-export.js",
+  "/movie-audio.js": "apps/desktop/movie-audio.js",
+  "/bytes.js": "packages/runtime/bytes.js",
+  "/motion.js": "packages/runtime/motion.js",
+  "/audio-cues.js": "packages/runtime/audio-cues.js",
+  "/zip.js": "apps/desktop/zip.js",
+  "/webm.js": "apps/desktop/webm.js",
+  "/bitmap-trace.js": "apps/desktop/bitmap-trace.js",
+  "/sprite-export.js": "apps/desktop/sprite-export.js",
+  "/actions.js": "apps/desktop/actions.js",
+  "/media-import.js": "apps/desktop/media-import.js",
+  "/xfl-media.js": "apps/desktop/xfl-media.js",
+  "/binary-geometry.js": "apps/desktop/binary-geometry.js",
+  "/editor.js": "apps/desktop/editor.js",
+  "/player.js": "packages/runtime/index.js",
+  "/xfl-text.js": "apps/desktop/xfl-text.js",
+  "/effects.js": "apps/desktop/effects.js",
+  "/xfl-shape.js": "apps/desktop/xfl-shape.js",
+  "/primitives.js": "apps/desktop/primitives.js",
+  "/import-names.js": "apps/desktop/import-names.js",
+  "/preview-frames.js": "apps/desktop/preview-frames.js",
+  "/archive-store.js": "apps/desktop/archive-store.js",
+  "/binary-actions.js": "apps/desktop/binary-actions.js",
+  "/binary-video.js": "apps/desktop/binary-video.js",
+  "/binary-text.js": "apps/desktop/binary-text.js",
+  "/binary-bitmap.js": "apps/desktop/binary-bitmap.js",
+  "/binary-fla.js": "apps/desktop/binary-fla.js",
+  "/xfl.js": "apps/desktop/xfl.js",
+  "/xfl-timeline.js": "apps/desktop/xfl-timeline.js",
+  "/ag-psd.js": "node_modules/ag-psd/dist/bundle.js",
+  "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
+  "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",
+  "/swf.js": "apps/desktop/swf.js",
+  "/figma.js": "apps/desktop/figma.js",
+};
+
+const compress = promisify(gzip);
+
+// Only public assets use compression. Keep project data and API replies private.
+async function sendAsset(req, res, type, data) {
+  res.setHeader("Content-Type", type);
+  res.setHeader("Vary", "Accept-Encoding");
+  if (type !== "font/woff2" && data.length >= 1024 &&
+      /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers["accept-encoding"] ?? "")) {
+    data = await compress(data, { level: 4 });
+    res.setHeader("Content-Encoding", "gzip");
+  }
+  res.end(data);
+}
+
 export function studio(config) {
   return createServer(async (req, res) => {
     try {
@@ -165,85 +236,42 @@ export function studio(config) {
         return;
       }
       if (req.url === "/examples") {
-        res
-          .writeHead(200, { "Content-Type": "application/json" })
-          .end(JSON.stringify(["station", "form", "ink"].map(example)));
+        await sendAsset(req, res, "application/json", JSON.stringify(["station", "form", "ink"].map(example)));
         return;
       }
       if (req.url === "/fonts.css") {
-        res.writeHead(200, { "Content-Type": "text/css" }).end(fontSheet);
+        await sendAsset(req, res, "text/css", fontSheet);
         return;
       }
       if (req.url === "/fonts.json") {
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(families));
         return;
       }
-      const files = {
-        ...fontFiles,
-        "/": "apps/desktop/index.html",
-        "/orbit": "examples/Orbit Mixer.as3studio",
-        "/pulse": "examples/Pulse Grid.as3studio",
-        "/pwa.js": "apps/desktop/pwa.js",
-        "/timing": "examples/Timing Lab.as3studio",
-        "/workshop": "examples/Symbol workshop.as3studio",
-        "/airtime.svg": "apps/desktop/airtime.svg",
-        "/pip": "examples/Pip.as3studio",
-        "/peek": "examples/Peek.as3studio",
-        "/relay": "examples/Relay.as3studio",
-        "/switchboard": "examples/Switchboard.as3studio",
-        "/airtime": "examples/Air Time.as3studio",
-        "/posing": "examples/Pose Lab.as3studio",
-        "/reach": "examples/Reach.as3studio",
-        "/workspace.css": "apps/desktop/workspace.css",
-        "/workspace.js": "apps/desktop/workspace.js",
-        "/inter.woff2": "apps/desktop/inter.woff2",
-        "/studio.css": "apps/desktop/studio.css",
-        "/help.js": "apps/desktop/help.js",
-        "/gallery.js": "apps/desktop/gallery.js",
-        "/svg-import.js": "apps/desktop/svg-import.js",
-        "/svg-export.js": "apps/desktop/svg-export.js",
-        "/movie-audio.js": "apps/desktop/movie-audio.js",
-        "/editor.js": "apps/desktop/editor.js",
-        "/player.js": "packages/runtime/index.js",
-        "/xfl-text.js": "apps/desktop/xfl-text.js",
-        "/effects.js": "apps/desktop/effects.js",
-        "/xfl-shape.js": "apps/desktop/xfl-shape.js",
-        "/primitives.js": "apps/desktop/primitives.js",
-        "/import-names.js": "apps/desktop/import-names.js",
-        "/preview-frames.js": "apps/desktop/preview-frames.js",
-        "/archive-store.js": "apps/desktop/archive-store.js",
-        "/binary-actions.js": "apps/desktop/binary-actions.js",
-        "/binary-video.js": "apps/desktop/binary-video.js",
-        "/binary-text.js": "apps/desktop/binary-text.js",
-        "/binary-bitmap.js": "apps/desktop/binary-bitmap.js",
-        "/binary-fla.js": "apps/desktop/binary-fla.js",
-        "/xfl.js": "apps/desktop/xfl.js",
-        "/xfl-timeline.js": "apps/desktop/xfl-timeline.js",
-        "/ag-psd.js": "node_modules/ag-psd/dist/bundle.js",
-        "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
-        "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",
-        "/swf.js": "apps/desktop/swf.js",
-        "/figma.js": "apps/desktop/figma.js",
-      };
+      if (req.url === "/") {
+        // Preserve cascade order without a separate blocking request per stylesheet.
+        const [html, ...styles] = await Promise.all(
+          ["index.html", "studio.css", "workspace.css", "panels.css", "commands.css", "library-tools.css"]
+            .map(file => fs.promises.readFile("apps/desktop/" + file, "utf8")),
+        );
+        const css = [fontSheet, ...styles].join("\n");
+        await sendAsset(req, res, "text/html; charset=utf-8",
+          html.replace("<!-- studio styles -->", () => "<style>" + css + "</style>"));
+        return;
+      }
       if (!Object.hasOwn(files, req.url)) {
         res.writeHead(404).end();
         return;
       }
       const path = files[req.url];
-      const data = fs.readFileSync(path);
-      res
-        .writeHead(200, {
-          "Content-Type": {
-            svg: "image/svg+xml",
-            as3studio: "application/json",
-            html: "text/html; charset=utf-8",
-            css: "text/css",
-            txt: "text/plain",
-            woff2: "font/woff2",
-            js: "text/javascript",
-          }[path.split(".").pop()],
-        })
-        .end(data);
+      const data = await fs.promises.readFile(path);
+      const type = {
+        svg: "image/svg+xml",
+        as3studio: "application/json",
+        txt: "text/plain",
+        woff2: "font/woff2",
+        js: "text/javascript",
+      }[path.split(".").pop()];
+      await sendAsset(req, res, type, data);
     } catch (error) {
       res
         .writeHead(400, { "Content-Type": "text/plain" })

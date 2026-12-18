@@ -92,6 +92,10 @@ npm start
 
 Open [flashERAS on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
+The project chooser appears immediately. Open or export a project as usual. The local server compresses large assets automatically, and the editor loads format-specific tools such as XFL, SVG and WebM when you use them. Scrub the timeline or enter a frame number to move the playhead without rebuilding the frame grid.
+
+To check performance, leave the server running and run `node tools/benchmark.js` in another terminal. It opens a separate Chrome profile and measures startup transfer and frame changes on a generated 30-layer project. See the [performance review](docs/performance.md) for the test setup, Lighthouse results and remaining work.
+
 For a signed Mac build, see the [Mac packaging guide](tools/mac/README.md).
 
 ## Editor features
@@ -189,7 +193,7 @@ npm run preview
 
 The command-line build uses a separate timeline fixture. Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
 
-For a static deployment, serve the contents of `dist/`. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
+For a static deployment, serve the contents of `dist/`. Keep `bytes.js`, `motion.js` and `audio-cues.js` alongside `player.js` when using the unbundled entry point. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
 
 ```js
 import { createPlayer } from "@sikahaus/runtime";

@@ -218,16 +218,8 @@ const imageMember = /^LIBRARY\/.*\.(png|jpe?g|gif)$/i;
 // Index local media caches without inflating unreferenced members.
 const cacheMember = /^bin\/[^/\\]+\.dat$/i;
 const audioMember = /^LIBRARY\/.*\.(wav|mp3)$/i;
-const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-  for (let bit = 0; bit < 8; bit++)
-    value = (value >>> 1) ^ ((value & 1) * 0xedb88320);
-  return value;
-});
-export function checksum(bytes) {
-  let crc = -1;
-  for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
-  return ~crc >>> 0;
-}
+import { checksum } from "./zip.js";
+export { checksum };
 function parseMember(bytes) {
   const text = new TextDecoder().decode(bytes);
   supported(!/<!DOCTYPE/i.test(text));

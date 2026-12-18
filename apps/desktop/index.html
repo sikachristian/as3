@@ -3,11 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
+    <meta name="description" content="Create, animate and publish ActionScript projects with AS3 Studio’s timeline, vector tools and browser preview." />
     <title>AS3 Studio 1.0 RC</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/fonts.css" />
-    <link rel="stylesheet" href="/studio.css" />
-    <link rel="stylesheet" href="/workspace.css" />
+    <!-- studio styles -->
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute">
@@ -20,7 +19,7 @@
         </symbol>
       </defs>
     </svg>
-    <section id="home">
+    <section id="home" role="main">
       <div class="chooser">
         <article>
           <div class="brand">
@@ -120,7 +119,7 @@
       accept=".json,.as3studio,.swf,.fla,.xfl"
       hidden
     />
-    <div id="work" hidden>
+    <div id="work" role="main" hidden>
       <header>
         <button id="projects" aria-label="Projects">
           <svg><use href="#mark" /></svg></button

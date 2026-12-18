@@ -106,11 +106,20 @@ export async function editor(origin, map) {
     // Instrument each module once. Every reload still creates a new coverage
     // object in the page and contributes its own execution counts.
     for (const name of [
+      "zip.js",
+      "webm.js",
+      "bitmap-trace.js",
+      "sprite-export.js",
+      "bytes.js", "motion.js", "audio-cues.js",
+      "actions.js",
+      "media-import.js",
+      "xfl-media.js",
       "workspace.js", "effects.js", "editor.js", "player.js", "xfl-timeline.js",
       "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js", "primitives.js",
       "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
-      const path = name === "player.js" ? "packages/runtime/index.js" : "apps/desktop/" + name;
+      const path = name === "player.js" ? "packages/runtime/index.js" :
+        ["bytes.js", "motion.js", "audio-cues.js"].includes(name) ? "packages/runtime/" + name : "apps/desktop/" + name;
       const body = instrument(path, path);
       await page.route("**/" + name, (r) =>
         r.fulfill({ contentType: "text/javascript", body }),
@@ -1146,6 +1155,8 @@ export async function editor(origin, map) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("station");
+    await (await import("./seek.js")).checkSeek(page);
+    await frame(1);
     await click("zoomIn");
     assert.equal(await page.innerText("#zoomFit"), "125%");
     await click("zoomOut");

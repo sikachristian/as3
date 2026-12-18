@@ -1,0 +1,439 @@
+/* Canvas commands and timeline playhead */
+#mat {
+  overflow: auto;
+  place-items: safe center;
+}
+#guide {
+  opacity: 0.32;
+}
+#name:not(:hover, :focus) {
+  background: transparent;
+  font-weight: 450;
+}
+#onion:not(.active) ~ :is(#onionSize, #onionLines, #anchorOnion, #editRange) {
+  display: none;
+}
+.desk > .bar label {
+  position: relative;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  border-radius: 12px;
+  padding-inline: 10px;
+}
+.desk > .bar label input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+}
+.desk > .bar label:has(:checked) {
+  background: var(--selected);
+  color: var(--fg);
+}
+.desk > .bar label:is(:hover, :focus-within) {
+  background: #585858;
+  color: white;
+}
+@container (min-width:800px) {
+  .desk > .bar:not(:has(#onion.active)) :is(label, #onion) {
+    width: 104px;
+    margin: 0 2px;
+  }
+}
+footer {
+  gap: 4px;
+}
+footer button:not(#art *) {
+  padding: 2px 6px;
+  height: 24px;
+  font: inherit;
+}
+#stageSize {
+  margin-left: auto;
+}
+#selectionInfo {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#selectionInfo:not(:empty) + #note.hint {
+  max-width: 0;
+}
+#note.toast {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 24px;
+  translate: -50% 0;
+  width: min(488px, 90vw);
+  height: 64px;
+  padding: 20px 24px;
+  background: var(--raised);
+  box-shadow: 0 12px 48px #0006;
+  border-radius: 20px;
+  font:
+    14px/24px StudioInter,
+    sans-serif;
+  color: var(--fg);
+  pointer-events: none;
+  animation:
+    rise 0.2s var(--enter),
+    fadeOut 0.14s var(--out) 2.46s forwards;
+}
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#rows .track > button {
+  border-radius: 0;
+}
+#rows:not(.untinted)
+  .track
+  > button.motion:not(.active, .keyDrop, .keySelected) {
+  background: #a99bec;
+  color: #191919;
+}
+#rows .track > button.active:not(.keySelected, .keyDrop) {
+  background-image: linear-gradient(
+    90deg,
+    transparent calc(50% - 1px),
+    #eee 0 calc(50% + 1px),
+    transparent 0
+  );
+  background-color: var(--selected);
+  color: white;
+}
+#rows .track > button:hover:not(.keyDrop, .keySelected) {
+  filter: brightness(1.25);
+}
+/* Arc interaction timings */
+body
+  :is(button, input, select, textarea, summary):not(#art *):is(
+    :active,
+    :focus-visible
+  ) {
+  transition-duration: 0.1s;
+}
+#work .tabs button,
+body input[type="checkbox"]:not(#art *),
+.desk > .bar label {
+  transition:
+    background-color 0.3s var(--spring),
+    color 0.15s var(--ease);
+}
+#work .tabs button:hover,
+body input[type="checkbox"]:hover,
+.desk > .bar label:hover {
+  transition-duration: 0.15s;
+}
+#newChat,
+#aiGenerate,
+.closeWindow {
+  display: inline-grid;
+  place-items: center;
+}
+@supports (appearance: base-select) {
+  select:not(#art *),
+  select:not(#art *)::picker(select) {
+    appearance: base-select;
+  }
+  select:not(#art *) {
+    align-items: center;
+  }
+  select::picker-icon {
+    color: var(--dim);
+    font-size: 11px;
+    transition: rotate 0.2s var(--ease);
+  }
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+  select::picker(select) {
+    border: 0;
+    border-radius: 16px;
+    background: var(--raised);
+    color: var(--fg);
+    padding: 6px;
+    box-shadow: 0 16px 40px #0006;
+    max-height: min(360px, 60vh);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 0.14s var(--out),
+      transform 0.14s var(--out),
+      display 0.14s allow-discrete,
+      overlay 0.14s allow-discrete;
+  }
+  select:open::picker(select) {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.2s var(--enter),
+      transform 0.2s var(--enter);
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  option {
+    border: 0;
+    outline: 0;
+    border-radius: 10px;
+    padding: 8px 12px;
+    min-height: 32px;
+    font:
+      13px StudioInter,
+      sans-serif;
+    transition: background 0.15s var(--ease);
+  }
+  option:checked {
+    background: var(--selected);
+  }
+  option:is(:hover, :focus-visible) {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  select::picker(select),
+  select::picker-icon,
+  details::details-content {
+    transition: none !important;
+  }
+}
+
+#selectionInfo:not(:empty) {
+  flex: none;
+  max-width: 54%;
+}
+#note:not(.hint, .toast):not(:empty) {
+  margin-left: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog:not(#assistant) {
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 0.14s var(--out),
+      transform 0.14s var(--out),
+      display 0.14s allow-discrete,
+      overlay 0.14s allow-discrete;
+  }
+  dialog[open]:not(#assistant) {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.2s var(--enter),
+      transform 0.2s var(--enter);
+  }
+  @starting-style {
+    dialog[open]:not(#assistant) {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  dialog:not([open]) {
+    pointer-events: none;
+  }
+  dialog::backdrop {
+    transition: opacity 0.14s var(--out);
+  }
+  dialog:not([open])::backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #review:not([hidden]),
+  #aiWelcome:not([hidden]),
+  #aiStatus:not(:empty),
+  #undoDraft:not([hidden]) {
+    animation: rise 0.2s var(--ease);
+  }
+}
+
+#frameOps option[disabled],
+#provider option[disabled] {
+  display: none;
+}
+#aiCode {
+  resize: none;
+}
+#assistant #aiPrompt:hover {
+  background: transparent;
+}
+#assistant .composer:hover {
+  background: #303030;
+}
+.composer {
+  transition: background-color 0.15s var(--ease);
+}
+#work .tabs button[aria-pressed="true"] {
+  background-color: var(--field);
+}
+#work .tabs button:focus-visible {
+  background-color: #505050;
+}
+#work .tabs button:hover {
+  background-color: var(--hover);
+}
+#work .tabs button[aria-pressed="true"]:hover {
+  background-color: #303030;
+}
+.desk > .bar label:has(input:focus-visible) {
+  background-color: #686868;
+}
+#rows .track button:focus-visible {
+  background-color: #636363;
+}
+#lineNumbers span {
+  display: block;
+  cursor: pointer;
+  border-radius: 4px;
+  margin-inline: -9px;
+  padding-inline: 9px;
+}
+#lineNumbers span:hover {
+  background: #404247;
+}
+#lineNumbers .breakpoint {
+  background: #a43144;
+  color: white;
+}
+
+#sourceFiles {
+  width: min(920px, 96vw);
+}
+#sourceFiles .bar {
+  flex-wrap: wrap;
+}
+#sourceBody {
+  width: 100%;
+  height: min(48vh, 430px);
+  resize: vertical;
+  padding: 16px;
+  font:
+    14px/22px ui-monospace,
+    monospace;
+}
+#sourceHelp {
+  margin-right: auto;
+  color: var(--dim);
+}
+#simulator {
+  margin-block: 8px;
+}
+#deviceInput,
+#deviceFields,
+#deviceFields label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#deviceInput {
+  margin-block: 8px;
+}
+#deviceFields input {
+  width: 102px;
+}
+
+/* Pointer-anchored command menus, including compact windows. */
+dialog.contextPopup[open] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(252px, calc(100vw - 12px));
+  min-height: 0;
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--line, #555);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #0005;
+  animation: none;
+  transition: none;
+  opacity: 1;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+dialog.contextPopup::backdrop {
+  background: transparent;
+  transition: none;
+}
+dialog.contextPopup[open] :is(.bar, .dialogActions) {
+  display: contents;
+}
+dialog.contextPopup[open] :is(.space, .closeWindow) {
+  display: none;
+}
+dialog.contextPopup[open] :is(strong, b, label) {
+  display: block;
+  padding: 8px 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  flex: none;
+}
+dialog.contextPopup[open] button {
+  width: 100%;
+  flex: none;
+  display: block;
+  text-align: left;
+  border-radius: 6px;
+  height: auto;
+  min-height: 32px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: normal;
+}
+dialog.contextPopup[open] button[data-close] {
+  order: 3;
+}
+dialog.contextPopup[open] button:is(:hover, :focus-visible):enabled {
+  background: var(--fg);
+  color: var(--canvas);
+}
+#frameMenu.contextPopup[open] {
+  width: min(420px, calc(100vw - 12px));
+}
+#frameCommands {
+  flex: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+#folderName {
+  max-width: 100%;
+}
+:is(#layerMenu, #libraryMenu, #folderMenu, #timelineMenu).contextPopup[open] {
+  width: min(252px, calc(100vw - 12px));
+  min-height: 0;
+  padding: 8px;
+  gap: 3px;
+}
+#frameMenu.contextPopup[open] label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#frameMenu.contextPopup[open] input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+dialog.contextPopup:not([open]) {
+  display: none;
+  transition: none;
+}

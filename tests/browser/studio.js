@@ -21,7 +21,18 @@ export async function checkStudio(map) {
         body: JSON.stringify(body),
       });
     assert.equal((await fetch(origin + "/private")).status, 404);
-    assert.equal((await fetch(origin + "/player.js")).status, 200);
+    const asset = (encoding) => fetch(origin + "/player.js", {
+      headers: { "Accept-Encoding": encoding },
+    });
+    await (await import("./seek.js")).checkUncompressed(origin);
+    const compressed = await asset("br, gzip");
+    const plain = await asset("gzip;q=0, identity");
+    assert.equal(compressed.status, 200);
+    assert.equal(compressed.headers.get("content-encoding"), "gzip");
+    assert.equal(compressed.headers.get("vary"), "Accept-Encoding");
+    assert.equal(plain.headers.get("content-encoding"), null);
+    assert.equal(await compressed.text(), await plain.text());
+    assert.match(await (await fetch(origin + "/fonts.css")).text(), /@font-face/);
     assert.equal((await post(form, "https://example.org")).status, 400);
     assert.equal((await post({ ...station, main: 'include "a"' })).status, 400);
     assert.equal(

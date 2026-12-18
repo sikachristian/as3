@@ -30,18 +30,19 @@ logo=P('assets/flash-eras/Logo-Dark.svg').read_text()
 import base64
 uri='data:image/svg+xml;base64,'+base64.b64encode(logo.encode()).decode()
 edit('apps/desktop/index.html','<svg><use href="#mark" /></svg> AS3 Studio 1.0 RC',f'<img width="246" alt="flashERAS" src="{uri}">')
-for file in ['apps/desktop/index.html','apps/desktop/editor.js']:
-    edit(file,'AS3 Studio 1.0 RC','flashERAS 1.0 RC')
-for file in ['apps/desktop/index.html','apps/desktop/editor.js']:
+edit('apps/desktop/index.html','AS3 Studio 1.0 RC','flashERAS 1.0 RC')
+for file in ['apps/desktop/index.html','apps/desktop/actions.js']:
     edit(file,'Chrome DevTools','Web Inspector')
-edit('apps/desktop/editor.js','open.textContent = "Open in browser";','open.textContent = "Test Movie"; open.onclick = e => { e.preventDefault(); compile(false); };')
+edit('apps/desktop/actions.js','open.textContent = "Open in browser";','open.textContent = "Test Movie"; open.onclick = e => { e.preventDefault(); compile(false); };')
 edit('apps/desktop/index.html','class="classicExamples"','class="classicExamples" hidden')
 # The packaged runtime is already present. Compile each movie offline without npm.
 p=d/'packages/compiler/build.js'
 s=p.read_text()
 p.write_text(s[:s.index('const npm =')] + '''const consumer = resolve("build/consumer");
 fs.mkdirSync(consumer);
-fs.copyFileSync("packages/runtime/index.js", "build/site/player.js");
+const runtime = "packages/runtime/";
+for (const file of fs.readdirSync(runtime).filter(name => name.endsWith(".js")))
+  fs.copyFileSync(runtime + file, "build/site/" + (file === "index.js" ? "player.js" : file));
 ''' + s[s.index('const entry =\n  "import {createPlayer}'):].replace('entry.replace("./project.js", "../site/project.js")','entry.replace("./project.js", "../site/project.js").replace("@sikahaus/runtime","../site/player.js")').replace('console.log("Built dist and build/" + archive);',''))
 edit('tools/studio.js','studio({ ...settings(), archive }).listen(4174, "127.0.0.1", () =>\n  console.log("Studio listening at http://127.0.0.1:4174/"),\n);','''const server = studio({ ...settings(), archive });
 server.once("error", error => {

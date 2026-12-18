@@ -11,6 +11,9 @@ export function serve() {
         "app.js",
         "project.js",
         "player.js",
+        "bytes.js",
+        "motion.js",
+        "audio-cues.js",
         "bundle.js",
       ].includes(name)
     ) {

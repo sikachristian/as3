@@ -51,6 +51,10 @@ loader.load(request);
       });
       return res.end("<main></main>");
     }
+    if (["/bytes.js", "/motion.js", "/audio-cues.js"].includes(req.url)) {
+      res.setHeader("Content-Type", "text/javascript");
+      return res.end(instrument("dist" + req.url, "packages/runtime" + req.url));
+    }
     if (["/project.js", "/player.js"].includes(req.url)) {
       res.setHeader("Content-Type", "text/javascript");
       return res.end(

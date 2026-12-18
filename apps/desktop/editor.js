@@ -1,9 +1,12 @@
+import { bundle } from "./zip.js";
+import { setupActions } from "./actions.js";
+import { setupMediaImports, readImage } from "./media-import.js";
 import { primitivePath } from "./primitives.js";
 import { newFilter, reliefTypes } from "./effects.js";
 import { gallery, requestArchive, thumbnail } from "./gallery.js";
-import { svgFrame } from "./svg-export.js";
+import { traceRegions } from "./bitmap-trace.js";
 import { movieAudio, timelineWav, mixTimeline, streamVoices, decodeCue, playCue } from "./movie-audio.js";
-import { organizeInspector, addMessage, icon } from "./workspace.js";
+import { organizeInspector, icon } from "./workspace.js";
 import {
   paintPath,
   shapePolygons,
@@ -30,8 +33,10 @@ import {
   sliceRegions,
 } from "./player.js";
 const $ = (id) => document.getElementById(id);
-const [station, form, ink] = await (await fetch("/examples")).json();
-const typefaces = new Set(await (await fetch("/fonts.json")).json());
+const [[station, form, ink], fonts] = await Promise.all(
+  ["/examples", "/fonts.json"].map(async url => (await fetch(url)).json()),
+);
+const typefaces = new Set(fonts);
 function loadTypeface({ font, weight = "600" }) {
   return document.fonts.load(weight + ' 18px "' + font + '"');
 }
@@ -371,9 +376,9 @@ $("newForm").onsubmit = () => {
   });
 };
 import { nameImport, instanceName, stageClipLayers } from "./import-names.js";
-import { readXfl, writeXfl, readFolder, checksum } from "./xfl.js";
-function saveLegacy(extension) {
+async function saveLegacy(extension) {
   try {
+    const { writeXfl } = await import("./xfl.js");
     download(
       bundle(
         writeXfl(
@@ -392,8 +397,8 @@ function saveLegacy(extension) {
     note(error.message);
   }
 }
-import { bitmapMovie, swfImages } from "./swf.js";
 async function importMovie(file) {
+  const { swfImages } = await import("./swf.js");
   const { fps, images, width, height } = await swfImages(file);
   const root = {
     frames: images.length,
@@ -466,6 +471,7 @@ $("folderInput").onchange = async (event) => {
   const files = Array.from(event.target.files);
   event.target.value = "";
   try {
+    const { readFolder } = await import("./xfl.js");
     await openProject(nameImport(await readFolder(files, form.main, $("xflVideoSound").checked)));
   } catch (error) {
     alert(error.message);
@@ -488,6 +494,7 @@ $("pairForm").onsubmit = async (event) => {
   $("pairForm").reset();
   $("file").disabled = true;
   try {
+    const { readXfl } = await import("./xfl.js");
     await openProject(stageClipLayers(nameImport(await readXfl(file, form.main, companion))));
   } catch (error) {
     alert(error.message);
@@ -511,8 +518,10 @@ $("file").onchange = async (e) => {
       return $("pairDialog").showModal();
     }
     if (/\.swf$/i.test(file.name)) return await importMovie(file);
-    if (/\.(xfl|fla)$/i.test(file.name))
+    if (/\.(xfl|fla)$/i.test(file.name)) {
+      const { readXfl } = await import("./xfl.js");
       return await openProject(stageClipLayers(nameImport(await readXfl(file, form.main, undefined, $("xflVideoSound").checked))));
+    }
     const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (
@@ -529,42 +538,6 @@ $("file").onchange = async (e) => {
     e.target.disabled = false;
   }
 };
-// PNGs are already compressed. Store each payload once in a ZIP32 archive.
-function bundle(files) {
-  const parts = [],
-    directory = [];
-  let offset = 0,
-    size = 0;
-  const word = (...nums) => Uint8Array.from(nums.flatMap((n) => [n, n >>> 8]));
-  const long = (...nums) => word(...nums.flatMap((n) => [n, n >>> 16]));
-  for (const [path, bytes] of files) {
-    const name = new TextEncoder().encode(path);
-    const fields = [
-      word(20, 0, 0, 0, 33),
-      long(checksum(bytes), bytes.length, bytes.length),
-      word(name.length, 0),
-    ];
-    parts.push(long(0x04034b50), ...fields, name, bytes);
-    directory.push(
-      long(0x02014b50),
-      word(20),
-      ...fields,
-      word(0, 0, 0),
-      long(0, offset),
-      name,
-    );
-    offset += 30 + name.length + bytes.length;
-    size += 46 + name.length;
-  }
-  return new Blob([
-    ...parts,
-    ...directory,
-    long(0x06054b50),
-    word(0, 0, files.length, files.length),
-    long(size, offset),
-    word(0),
-  ]);
-}
 function canvasScene(exporting = false, preview = false) {
   // Imported vectors and embedded images can be tens of megabytes. During
   // playback share their immutable data, copying only mutable placements.
@@ -589,190 +562,6 @@ function canvasScene(exporting = false, preview = false) {
       );
   }
   return copy;
-}
-async function encodeOpus(pcm, duration) {
-  if (!pcm.length) return null;
-  const config = {
-    codec: "opus",
-    sampleRate: 48000,
-    numberOfChannels: 2,
-    bitrate: 128000,
-    opus: { frameDuration: 20000 },
-  };
-  if (
-    !window.AudioEncoder ||
-    !(await AudioEncoder.isConfigSupported(config)).supported
-  )
-    throw Error(
-      "Opus encoding is unavailable. Turn off timeline sound or use MP4.",
-    );
-  const packets = [];
-  let header, problem;
-  const encoder = new AudioEncoder({
-    error: (e) => (problem = e),
-    output: (chunk, metadata) => {
-      header ??= metadata.decoderConfig.description;
-      const data = new Uint8Array(chunk.byteLength);
-      chunk.copyTo(data);
-      packets.push({
-        timestamp: chunk.timestamp,
-        key: true,
-        data,
-        audio: true,
-      });
-    },
-  });
-  try {
-    encoder.configure(config);
-    const rate = config.sampleRate;
-    // Submit whole seconds without flushing between them. A flush inserts
-    // silence to complete an Opus packet and must only happen at the end.
-    // Pad the codec lookahead. Some browsers otherwise
-    // drop the tail when a cut ends between 20 ms packet boundaries.
-    const length = pcm.length + 4 * rate * 0.04;
-    for (let i = 0; i < length; i += 4 * rate) {
-      const data = new Uint8Array(Math.min(4 * rate, length - i));
-      data.set(pcm.subarray(i, i + data.length));
-      const input = new AudioData({
-        format: "s16",
-        sampleRate: rate,
-        numberOfChannels: 2,
-        numberOfFrames: data.length / 4,
-        timestamp: (i * 250000) / rate,
-        data,
-      });
-      try {
-        encoder.encode(input);
-      } finally {
-        input.close();
-      }
-    }
-    await encoder.flush();
-  } catch (e) {
-    throw problem ?? e;
-  } finally {
-    if (encoder.state !== "closed") encoder.close();
-  }
-  // OpusHead stores pre-skip in 48 kHz samples even for a 44.1 kHz input.
-  // The last block also needs its trailing encoder padding removed.
-  const delay = Math.round(
-    (new DataView(header).getUint16(10, true) * 1e9) / 48000,
-  );
-  const end = Math.round(duration * 1e9) + delay;
-  const needed = Math.ceil(end / 20000000);
-  if (packets.length < needed)
-    throw Error("Opus audio ended before the final frame.");
-  packets.length = needed;
-  packets.at(-1).padding = needed * 20000000 - end;
-  return { header, delay, packets };
-}
-// EBML element IDs follow the Matroska/WebM registry. Four-byte size
-// fields and a fixed time base keep this writer limited to small movies.
-function webMovie(width, height, fps, frames, audio, milliseconds) {
-  const bytes = (...args) => Uint8Array.from(args);
-  const uint = (n) => bytes(n >>> 24, n >>> 16, n >>> 8, n);
-  const text = (s) => new TextEncoder().encode(s);
-  function element(id, ...items) {
-    const data = new Blob(items);
-    return new Blob([bytes(...id), uint(0x10000000 + data.size), data]);
-  }
-  const header = element(
-    [0x1a, 0x45, 0xdf, 0xa3],
-    element([0x42, 0x86], bytes(1)),
-    element([0x42, 0xf7], bytes(1)),
-    element([0x42, 0xf2], bytes(4)),
-    element([0x42, 0xf3], bytes(8)),
-    element([0x42, 0x82], text("webm")),
-    element([0x42, 0x87], bytes(audio ? 4 : 2)),
-    element([0x42, 0x85], bytes(2)),
-  );
-  const duration = new DataView(new ArrayBuffer(8));
-  duration.setFloat64(0, milliseconds ?? (1000 * frames.length) / fps);
-  const info = element(
-    [0x15, 0x49, 0xa9, 0x66],
-    element([0x2a, 0xd7, 0xb1], uint(1000000)),
-    element([0x44, 0x89], duration),
-    element([0x4d, 0x80], text("AS3 Studio 1.0 RC")),
-    element([0x57, 0x41], text("AS3 Studio 1.0 RC")),
-  );
-  const rate = new DataView(new ArrayBuffer(8));
-  rate.setFloat64(0, 48000);
-  const tracks = element(
-    [0x16, 0x54, 0xae, 0x6b],
-    element(
-      [0xae],
-      element([0xd7], bytes(1)),
-      element([0x73, 0xc5], bytes(1)),
-      element([0x83], bytes(1)),
-      element([0x86], text("V_VP8")),
-      element([0x23, 0xe3, 0x83], uint(Math.round(1e9 / fps))),
-      element(
-        [0xe0],
-        element([0xb0], uint(width)),
-        element([0xba], uint(height)),
-      ),
-    ),
-    ...(audio
-      ? [
-          element(
-            [0xae],
-            element([0xd7], bytes(2)),
-            element([0x73, 0xc5], bytes(2)),
-            element([0x83], bytes(2)),
-            element([0x86], text("A_OPUS")),
-            element([0x63, 0xa2], audio.header),
-            element([0x56, 0xaa], uint(audio.delay)),
-            element([0x56, 0xbb], uint(80000000)),
-            element([0xe1], element([0xb5], rate), element([0x9f], bytes(2))),
-          ),
-        ]
-      : []),
-  );
-  const packets = frames
-    .concat(audio?.packets ?? [])
-    .sort((a, b) => a.timestamp - b.timestamp);
-  const clusters = [];
-  let base, blocks;
-  for (const packet of packets) {
-    const ms = Math.round(packet.timestamp / 1000);
-    if (!blocks || ms - base >= 1000 || (!packet.audio && packet.key)) {
-      base = ms;
-      blocks = [element([0xe7], uint(base))];
-      clusters.push(blocks);
-    }
-    const time = ms - base;
-    const block = bytes(
-      packet.audio ? 0x82 : 0x81,
-      time >> 8,
-      time,
-      packet.key && !packet.padding ? 128 : 0,
-    );
-    // A partial final frame must override the track's default duration.
-    if (milliseconds && packet === frames.at(-1)) {
-      blocks.push(element(
-        [0xa0],
-        element([0xa1], block, packet.data),
-        element([0x9b], uint(Math.max(1, milliseconds - ms))),
-      ));
-      continue;
-    }
-    blocks.push(
-      packet.padding
-        ? element(
-            [0xa0],
-            element([0xa1], block, packet.data),
-            element([0x75, 0xa2], uint(packet.padding)),
-          )
-        : element([0xa3], block, packet.data),
-    );
-  }
-  const body = element(
-    [0x18, 0x53, 0x80, 0x67],
-    info,
-    tracks,
-    ...clusters.map((blocks) => element([0x1f, 0x43, 0xb6, 0x75], ...blocks)),
-  );
-  return new Blob([header, body], { type: "video/webm" });
 }
 $("exportMp4").onclick = quickMovie;
 document.addEventListener("flashERAS-export", () => chooseMovie());
@@ -998,6 +787,7 @@ async function renderMovie(first, count, sound, ms) {
       throw Error(
         "Use Publish for native text and buttons. WebM needs canvas layers.",
       );
+    const { encodeOpus, webMovie } = await import("./webm.js");
     const audio = sound
       ? await encodeOpus(await movieAudio(soundScene, first, count, 48000, ms), ms ? ms / 1000 : count / fps)
       : null;
@@ -1070,395 +860,19 @@ $("atlasOptions").onsubmit = (event) => {
     packing: $("atlasPacking").value,
   });
 };
-function spritePixels(ctx, w, h, trim) {
-  let left = 0,
-    top = 0,
-    right = w,
-    bottom = h;
-  if (trim) {
-    left = w;
-    top = h;
-    right = bottom = 0;
-    const data = ctx.getImageData(0, 0, w, h).data;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++)
-        if (data[4 * (y * w + x) + 3]) {
-          left = Math.min(left, x);
-          top = Math.min(top, y);
-          right = Math.max(right, x + 1);
-          bottom = Math.max(bottom, y + 1);
-        }
-    // Empty frames retain a transparent pixel and their timing.
-    if (!right) {
-      left = top = 0;
-      right = bottom = 1;
-    }
-  }
-  const pixels = ctx.getImageData(left, top, right - left, bottom - top);
-  return {
-    offsetX: left,
-    offsetY: top,
-    w: pixels.width,
-    h: pixels.height,
-    pixels,
-  };
-}
-// Split every intersecting free rectangle at the four edges of a placed
-// sprite and remove contained regions. Rotation is deliberately disabled.
-function maxRects(parts, width) {
-  let free = [{ x: 0, y: 0, right: width, bottom: Infinity }];
-  const contains = (a, b) =>
-    a.x <= b.x && a.y <= b.y && a.right >= b.right && a.bottom >= b.bottom;
-  for (const part of parts
-    .slice()
-    .sort((a, b) => b.height - a.height || b.width - a.width)) {
-    const { width: w, height: h } = part;
-    const available = free.filter(
-      (r) => r.right - r.x >= w && r.bottom - r.y >= h,
-    );
-    const { x, y } = available.sort((a, b) => a.y - b.y || a.x - b.x)[0];
-    part.x = x;
-    part.y = y;
-    const next = [];
-    for (const r of free) {
-      if (x >= r.right || x + w <= r.x || y >= r.bottom || y + h <= r.y)
-        next.push(r);
-      else {
-        if (x > r.x) next.push({ ...r, right: x });
-        if (y > r.y) next.push({ ...r, bottom: y });
-        if (x + w < r.right) next.push({ ...r, x: x + w });
-        if (y + h < r.bottom) next.push({ ...r, y: y + h });
-      }
-    }
-    free = next.filter(
-      (r, i) =>
-        !next.some(
-          (other, j) =>
-            i !== j && contains(other, r) && (j < i || !contains(r, other)),
-        ),
-    );
-  }
-}
-function packAtlas(sheet, frames, parts, indices, settings) {
-  const { extrude, border, padding, packing } = settings;
-  const gap = extrude * 2 + padding;
-  for (const p of parts) {
-    p.width = p.w + gap;
-    p.height = p.h + gap;
-  }
-  const maxW = Math.max(...parts.map((p) => p.width)),
-    maxH = Math.max(...parts.map((p) => p.height));
-  if (packing === "maxrects") {
-    const area = parts.reduce((n, p) => n + p.width * p.height, 0);
-    maxRects(parts, Math.max(maxW, Math.ceil(Math.sqrt(area))));
-  } else {
-    const cols = Math.ceil(Math.sqrt((parts.length * maxH) / maxW));
-    for (const [i, p] of parts.entries()) {
-      p.x = (i % cols) * maxW;
-      p.y = Math.floor(i / cols) * maxH;
-    }
-  }
-  const width =
-    2 * border - padding + Math.max(...parts.map((p) => p.x + p.width));
-  const height =
-    2 * border - padding + Math.max(...parts.map((p) => p.y + p.height));
-  if (width * height > 32000000 || Math.max(width, height) > 16384)
-    return false;
-  sheet.width = width;
-  sheet.height = height;
-  const ctx = sheet.getContext("2d");
-  for (const p of parts) {
-    p.x += border + extrude;
-    p.y += border + extrude;
-    const { w, h, x, y, pixels } = p;
-    ctx.putImageData(pixels, x, y);
-    // Extend edge pixels into the gutter without scaling the sprite.
-    if (extrude) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sheet, x, y, 1, h, x - extrude, y, extrude, h);
-      ctx.drawImage(sheet, x + w - 1, y, 1, h, x + w, y, extrude, h);
-      const left = x - extrude,
-        span = w + 2 * extrude;
-      ctx.drawImage(sheet, left, y, span, 1, left, y - extrude, span, extrude);
-      ctx.drawImage(
-        sheet,
-        left,
-        y + h - 1,
-        span,
-        1,
-        left,
-        y + h,
-        span,
-        extrude,
-      );
-    }
-  }
-  frames.forEach((frame, i) => {
-    const { x, y, w, h, offsetX, offsetY } = parts[indices[i]];
-    Object.assign(frame, {
-      sourceW: frame.w,
-      sourceH: frame.h,
-      x,
-      y,
-      w,
-      h,
-      offsetX,
-      offsetY,
-    });
-  });
-  return true;
-}
-// Export an editable EaselJS player plus a reusable, transparent stage
-// sprite. Never interpolate user-authored script text into JavaScript.
-async function exportCreateJS(sheet, frames, main, fps, actions, background) {
-  const binary = async (path) => {
-    const response = await fetch(path);
-    if (!response.ok) throw Error("Missing EaselJS resources");
-    return new Uint8Array(await response.arrayBuffer());
-  };
-  const runtime = await binary("/easeljs.min.js");
-  const license = await binary("/easeljs-license.txt");
-  const text = (value) => new TextEncoder().encode(value);
-  const translated = {},
-    manual = [];
-  for (const [key, body] of Object.entries(actions)) {
-    const command = /^\s*(stop|play)\s*\(\s*\)\s*;?\s*$/.exec(body);
-    if (command) translated[key] = command[1];
-    else if (body.trim()) manual.push(Number(key));
-  }
-  const { w, h } = frames[0];
-  const metadata = {
-    width: w,
-    height: h,
-    fps,
-    background,
-    labels: main.labels,
-    frames: frames.map(({ x, y, w, h }) => [x, y, w, h]),
-    actions: translated,
-  };
-  const imageURL = sheet.toDataURL();
-  const report = {
-    version: "EaselJS 1.0.2",
-    translatedRootActions: translated,
-    translateRootFrames: manual,
-    notes: [
-      "Only standalone root stop() and play() actions are translated for the preview. Frame numbers are one-based.",
-      "Rewrite all other frame actions, document classes and symbol scripts in JavaScript. No AS3 source is included.",
-      "The transparent PNG contains flattened stage poses. Symbol instances, vector editing, button interaction, sound and independent child playback are omitted.",
-      "Load easeljs.min.js and library.js, await AS3Library.ready and add AS3Library.createSprite() to your own Stage. Sprite frames start at zero. Keep sheet.png beside the HTML and retain the EaselJS license.",
-    ],
-  };
-  const library = `// Reusable EaselJS sprite. Frame rectangles are in sheet pixels.
-window.AS3Library = (() => {
-  const data = ${JSON.stringify(metadata)};
-  const image = new Image();
-  image.src = location.protocol === "file:" ? "${imageURL}" : "sheet.png";
-  const ready = image.decode();
-  function createSprite() {
-    const sheet = new createjs.SpriteSheet({
-      images: [image],
-      frames: data.frames,
-      framerate: data.fps
-    });
-    return new createjs.Sprite(sheet);
-  }
-  return { data, ready, createSprite };
-})();
-`;
-  const preview = `// Edit the one-based frame actions here.
-AS3Library.ready.then(() => {
-  const { data, createSprite } = AS3Library;
-  const canvas = document.getElementById("stage");
-  canvas.width = data.width;
-  canvas.height = data.height;
-  canvas.style.backgroundColor = data.background;
-  const stage = new createjs.Stage(canvas);
-  stage.tickOnUpdate = false;
-  const sprite = stage.addChild(createSprite());
-  let playing = true;
-  function seek(frame) {
-    sprite.gotoAndStop(frame - 1);
-    const command = data.actions[frame];
-    if (command === "stop") playing = false;
-    if (command === "play") playing = true;
-    stage.update();
-  }
-  function step() {
-    seek(1 + ((sprite.currentFrame + 1) % data.frames.length));
-  }
-  seek(1);
-  createjs.Ticker.framerate = data.fps;
-  const tick = createjs.Ticker.on("tick", () => { if (playing) step(); });
-  window.preview = {
-    stage, sprite, seek, step,
-    play() { playing = true; },
-    pause() { playing = false; },
-    dispose() { createjs.Ticker.off("tick", tick); stage.enableDOMEvents(false); }
-  };
-});
-`;
-  const html = `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AS3 Studio 1.0 RC · CreateJS preview</title>
-<style>body{margin:0;display:grid;min-height:100vh;place-items:center;background:#15181c}canvas{max-width:100%;max-height:100vh}</style>
-<canvas id="stage"></canvas>
-<script src="easeljs.min.js"></script>
-<script src="library.js"></script>
-<script src="preview.js"></script></html>`;
-  download(
-    bundle([
-      ["index.html", text(html)],
-      ["library.js", text(library)],
-      ["preview.js", text(preview)],
-      ["translation.json", text(JSON.stringify(report, null, 2))],
-      [
-        "sheet.png",
-        Uint8Array.from(atob(imageURL.split(",")[1]), (c) => c.charCodeAt(0)),
-      ],
-      ["easeljs.min.js", runtime],
-      ["EaselJS-LICENSE.txt", license],
-    ]),
-    "-createjs.zip",
-  );
-  note(
-    "CreateJS stage sprite exported without sound. Only standalone root stop() and play() are translated. Review translation.json.",
-  );
-}
 async function rasterize(swf = false, settings = null, createJS = false) {
   if (missingVideo()) return;
   const copy = canvasScene(true);
-  const { width: w, height: h, fps, symbols } = copy;
-  const main = symbols[copy.root],
-    count = main.frames;
-  const cols = Math.min(count, Math.ceil(Math.sqrt((count * h) / w))),
-    rows = Math.ceil(count / cols);
-  const width = w * cols,
-    height = h * rows;
-  if (
-    width * height > 32000000 ||
-    Math.max(width, height) > 16384 ||
-    (Math.max(w, h) > 6553 && swf)
-  )
-    return note(
-      "Sprite sheet too large. Reduce the frame count or stage size.",
-    );
   const timelineActions = doc.actions;
-  const background = createJS && main.art[0][5];
-  if (!swf) main.art.shift();
-  const container = document.createElement("div");
-  const player = await createPlayer({
-    linearExport: true,
-    container,
-    images,
-    project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
-  });
-  try {
-    if (
-      container.querySelector("input,textarea,output,button[data-as3-button]")
-    )
-      return note(
-        "Use Publish for text fields and buttons. PNG export requires canvas layers. SWF also uses canvas layers.",
-      );
-    const sheet = document.createElement("canvas");
-    sheet.width = width;
-    sheet.height = height;
-    const tile = document.createElement("canvas");
-    tile.width = w;
-    tile.height = h;
-    const png = async (canvas) =>
-      new Uint8Array(
-        await (
-          await new Promise((resolve) => canvas.toBlob(resolve))
-        ).arrayBuffer(),
-      );
-    const frames = [],
-      files = [];
-    const ctx = tile.getContext("2d");
-    const parts = [],
-      indices = [],
-      seen = new Map();
-    for (let i = 0; i < count; i++) {
-      if (i) player.step();
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(container.querySelector("canvas"), 0, 0, w, h);
-      const x = (i % cols) * w,
-        y = Math.floor(i / cols) * h;
-      const encoded = tile.toDataURL().split(",")[1];
-      if (settings) {
-        if (settings.stack && seen.has(encoded))
-          indices.push(seen.get(encoded));
-        else {
-          seen.set(encoded, parts.length);
-          indices.push(parts.length);
-          parts.push(spritePixels(ctx, w, h, settings.trim));
-        }
-      } else sheet.getContext("2d").drawImage(tile, x, y);
-      const file = "frames/" + String(i + 1).padStart(4, "0") + ".png";
-      frames.push({ file, x, y, w, h, time: i / fps });
-      // Avoid waiting for a separate browser idle period for each frame.
-      files.push([
-        file,
-        Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0)),
-      ]);
-      note("Rendering PNG " + (i + 1) + " / " + count);
-      if (i % 8 === 0) await new Promise(requestAnimationFrame);
-    }
-    if (swf) {
-      download(bitmapMovie(w, h, fps, files), ".swf");
-      return note("SWF 8 exported as bitmap frames without scripts or sound.");
-    }
-    if (createJS) {
-      try {
-        await exportCreateJS(
-          sheet,
-          frames,
-          main,
-          fps,
-          timelineActions,
-          background,
-        );
-      } catch {
-        note(
-          "CreateJS export failed. Check the local EaselJS installation and retry.",
-        );
-      }
-      return;
-    }
-    if (settings && !packAtlas(sheet, frames, parts, indices, settings))
-      return note("Sprite sheet too large. Reduce padding or stage size.");
-    files.push(
-      ["sheet.png", await png(sheet)],
-      [
-        "sheet.json",
-        new TextEncoder().encode(
-          JSON.stringify(
-            {
-              width: sheet.width,
-              height: sheet.height,
-              fps,
-              frames,
-              labels: main.labels,
-              ...(settings && { settings }),
-            },
-            null,
-            2,
-          ),
-        ),
-      ],
-    );
-    download(bundle(files), "-sprites.zip");
-    note(
-      "Exported transparent frames, sprite sheet and timing data without scripts or audio.",
-    );
-  } finally {
-    player.destroy();
-  }
+  const { renderSprites } = await import("./sprite-export.js");
+  return renderSprites({ copy, timelineActions, images, note, download, swf, settings, createJS });
 }
 async function exportSvg() {
   stop();
   if (missingVideo()) return;
   const at = frame, name = doc.name;
   try {
+    const { svgFrame } = await import("./svg-export.js");
     const { source, warning } = await svgFrame(canvasScene(true), at, images);
     download(source, ".svg", name + "-frame-" + at);
     note("SVG exported · Frame " + at + ". " + warning);
@@ -5025,11 +4439,8 @@ function scrubStart(event) {
       ),
     );
     if (next === frame) return;
-    for (const row of timelineTracks()) {
-      row.children[frame]?.classList.remove("active");
-      row.children[next]?.classList.add("active");
-    }
     frame = next;
+    movePlayhead();
     $("frame").value = next;
     auditionFrame();
     paint();
@@ -5040,15 +4451,25 @@ function scrubStart(event) {
     stopScrubbing();
     if (end.type === "pointercancel") frame = start;
     else if (start === frame) return;
+    // Pointer capture sends a click to the original cell after pointerup.
+    // The ruler now survives a seek, so ignore that click until the next task.
+    const click = cell.onclick;
+    cell.onclick = null;
+    setTimeout(() => { cell.onclick = click; }, 0);
     refreshPlayhead();
   };
 }
-// Scrubbing rebuilds the timeline, but it does not edit its cells.
+// Navigation keeps the cells, frame selection and thumbnail observers intact.
+let displayedFrame;
+function movePlayhead() {
+  for (const row of $("rows").querySelectorAll(".track")) {
+    row.children[displayedFrame]?.classList.remove("active");
+    row.children[frame]?.classList.add("active");
+  }
+  displayedFrame = frame;
+}
 function refreshPlayhead() {
-  const numbers = keySelection,
-    indices = selectedRows;
-  refresh();
-  if (numbers.length) selectFrames(numbers, indices);
+  refresh("playhead");
 }
 $("centerFrame").onclick = () => {
   const rows = $("rows"),
@@ -7332,131 +6753,6 @@ function filters(box, p) {
 function initialBitmapFill(source) {
   const { w, h } = scene.symbols[source];
   return { source, w, h, x: 0, y: 0, rotation: 0, skew: 0, locked: false };
-}
-// Store clockwise pixel boundaries. The shared edges of adjacent pixels
-// disappear, and the remaining inner loops wind opposite to the outer loop.
-function traceContours(edges, w, h, fit, corners) {
-  const result = [],
-    stride = w + 1,
-    steps = [1, stride, -1, -stride];
-  while (edges.size) {
-    const first = edges.values().next().value;
-    let vertex = Math.floor(first / 4),
-      dir = first % 4;
-    const ring = [];
-    do {
-      edges.delete(4 * vertex + dir);
-      vertex += steps[dir];
-      const next = [(dir + 1) % 4, dir, (dir + 3) % 4].find((i) =>
-        edges.has(4 * vertex + i),
-      );
-      if (next !== dir)
-        ring.push([vertex % stride, Math.floor(vertex / stride)]);
-      dir = next;
-    } while (dir !== undefined);
-    // The start edge may have fallen in the middle of a straight run.
-    const [a, b] = ring.at(-1),
-      [c, d] = ring[0],
-      [e, f] = ring.at(-2);
-    if ((a - e) * (d - b) === (b - f) * (c - a)) ring.pop();
-    const poly = [];
-    for (const [i, pt] of ring.entries()) {
-      const prev = ring.at(i - 1),
-        next = ring[(i + 1) % ring.length];
-      const len = Math.min(
-        Math.hypot(prev[0] - pt[0], prev[1] - pt[1]),
-        Math.hypot(next[0] - pt[0], next[1] - pt[1]),
-      );
-      if (!fit || len > corners) poly.push(pt);
-      else
-        for (const neighbor of [prev, next]) {
-          const distance = Math.hypot(neighbor[0] - pt[0], neighbor[1] - pt[1]);
-          const t = Math.min(0.4, fit / distance);
-          poly.push(pt.map((v, j) => v + t * (neighbor[j] - v)));
-        }
-    }
-    result.push(poly.map(([x, y]) => [x / w, y / h]));
-  }
-  return result;
-}
-function traceRegions(
-  { width: w, height: h, data },
-  seeds,
-  threshold,
-  minimum,
-  fit,
-  corners,
-) {
-  const n = w * h,
-    queue = new Uint32Array(n),
-    labels = new Int32Array(n),
-    regions = [];
-  const complex =
-    "Too many contours. Increase Color Threshold or Minimum Area.";
-  function flood(seed) {
-    if (labels[seed] || !data[4 * seed + 3]) return;
-    let tail = 1,
-      adjacent = -1;
-    queue[0] = seed;
-    const id = regions.length + 1,
-      color = [0, 0, 0, 0];
-    labels[seed] = id;
-    function visit(j) {
-      if (labels[j]) {
-        if (labels[j] !== id && labels[j] > 0) adjacent = labels[j];
-        return;
-      }
-      if (!data[4 * j + 3]) return;
-      for (let k = 0; k < 4; k++)
-        if (Math.abs(data[4 * j + k] - data[4 * seed + k]) > threshold) return;
-      labels[j] = id;
-      queue[tail++] = j;
-    }
-    for (let head = 0; head < tail; head++) {
-      const i = queue[head];
-      for (let k = 0; k < 4; k++) color[k] += data[4 * i + k];
-      if (i % w > 0) visit(i - 1);
-      if (i % w < w - 1) visit(i + 1);
-      if (i >= w) visit(i - w);
-      if (i + w < n) visit(i + w);
-    }
-    if (tail < minimum) {
-      for (let j = 0; j < tail; j++) labels[queue[j]] = adjacent;
-      return;
-    }
-    if (regions.length >= 256) throw new Error(complex);
-    const hex = color.map((v) =>
-      Math.round(v / tail)
-        .toString(16)
-        .padStart(2, "0"),
-    );
-    regions.push({
-      fill: "#" + hex.slice(0, 3).join(""),
-      alpha: hex[3],
-      edges: new Set(),
-    });
-  }
-  if (seeds) seeds.forEach(flood);
-  else for (let i = 0; i < n; i++) flood(i);
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    const id = labels[i];
-    if (id <= 0) continue;
-    const { edges } = regions[id - 1],
-      x = i % w,
-      v = i + Math.floor(i / w);
-    if (labels[i - w] !== id) edges.add(4 * v);
-    if (x === w - 1 || labels[i + 1] !== id) edges.add(4 * (v + 1) + 1);
-    if (labels[i + w] !== id) edges.add(4 * (v + w + 2) + 2);
-    if (x === 0 || labels[i - 1] !== id) edges.add(4 * (v + w + 1) + 3);
-    if (edges.size > 65536) throw new Error(complex);
-  }
-  return regions.map(({ edges, fill, alpha }) => {
-    const polygons = traceContours(edges, w, h, fit, corners);
-    for (const poly of polygons) total += poly.length;
-    if (total > 32768) throw new Error(complex);
-    return { fill, traceAlpha: alpha, polygons };
-  });
 }
 function traceBitmap(p, d, wand) {
   const dialog = $("traceOptions"),
@@ -9765,7 +9061,9 @@ function transformFrames() {
       replaceFrames(p, first, last, keys);
     }
     $("rangeDialog").close();
-    refreshPlayhead();
+    const numbers = keySelection, indices = selectedRows;
+    refresh();
+    selectFrames(numbers, indices);
   };
   $("rangeDialog").showModal();
 }
@@ -10706,6 +10004,7 @@ function folderRows(rows) {
 // headers in the DOM for ordering and render cells near the viewport only.
 let visibleTracks;
 function timeline() {
+  displayedFrame = frame;
   const frameFlags = new Map(Object.entries(root.labels).map(([text,n]) => [n,{type:"label",text}]));
   if (playbackRange && playbackRange[1] > root.frames)
     setPlaybackRange([Math.min(playbackRange[0], root.frames), root.frames]);
@@ -10770,6 +10069,9 @@ function timeline() {
       splitter(handle, head, "clientX", "--names", 140, () => 420);
     }
     function renderCells() {
+      // Cell styling only needs the held key. Full pose evaluation also
+      // interpolates shapes, paths and channels for every frame.
+      let heldKey;
       for (let f = 1; f <= root.frames; f++) {
         const mark =
           i < 0
@@ -10805,10 +10107,10 @@ function timeline() {
         if (root.stateButton) cell.style.width = "58px";
         if (i < 0 && root.cues?.[f])
           cell.textContent += cuesAt(f).every((cue) => cue.guide) ? "⌖♪" : "♪";
-        if (p && cueAt(f, p.name)) cell.classList.add("audioKey");
+        if (p && root.cues?.[f] && cueAt(f, p.name)) cell.classList.add("audioKey");
         cell.title = (i < 0 ? "Scene" : p.name) + " · " + f;
         if (p) {
-          const v = pose(p, f);
+          if (p.keys?.[f]) heldKey = p.keys[f];
           if (p.keys?.[f]?.split) cell.classList.add("motionSplit");
           if (p.keys?.[f]?.channels) cell.textContent = "◇";
           if (selectedRows.includes(i) && keySelection.includes(f)) cell.classList.add("keySelected");
@@ -10816,8 +10118,11 @@ function timeline() {
             cell.textContent = "◆";
             cell.setAttribute("aria-description", "Drawing " + p.drawings[f]);
           }
-          if (!v.visible) cell.classList.add("blank");
-          if (v.tween || p.track) cell.classList.add("motion");
+          const visible = heldKey && Object.hasOwn(heldKey, "visible")
+            ? heldKey.visible
+            : !p.show || (f >= p.show[0] && f <= p.show[1]);
+          if (!visible) cell.classList.add("blank");
+          if (heldKey?.tween || p.track) cell.classList.add("motion");
         }
         const marker = p ? p.frameMarkers?.[f] : frameFlags.get(f);
         if (marker) markCell(cell, marker);
@@ -11504,7 +10809,7 @@ function updateGuides() {
     else delete p.motionPath;
   }
 }
-function refresh() {
+function refresh(mode) {
   if (drag?.pull) choose("select");
   cancelBone();
   if (
@@ -11547,6 +10852,15 @@ function refresh() {
   $("frame").max = root.frames;
   $("frame").value = frame;
   readMarker();
+  if (mode === "playhead") {
+    movePlayhead();
+    $("rows").querySelector(".layerHead > button").textContent =
+      sceneList(root).findLast(s => s.start <= frame).name;
+    showInspector();
+    paint();
+    autosave();
+    return;
+  }
   $("library").replaceChildren();
   for (const id of Object.keys(scene.symbols))
     if (!scene.symbols[id].inlineArt && !recursive(id)) {
@@ -13116,10 +12430,7 @@ function playTimeline(once) {
     syncPreviewAudio();
     $("frame").value = frame;
     paint();
-    document.querySelectorAll(".track").forEach((row) => {
-      row.querySelector(":scope > button.active")?.classList.remove("active");
-      row.children[frame]?.classList.add("active");
-    });
+    movePlayhead();
   }, realTimePreview ? 500 / scene.fps : 1000 / scene.fps);
 }
 function point(e, snap = true) {
@@ -15200,574 +14511,24 @@ $("surface").onpointerup = (e) => {
   drag = null;
   refresh();
 };
-const assistant = $("assistant");
-let draft;
-function clearDraft() {
-  if (draft && assistant.open) addMessage($("aiStatus").textContent, "reply");
-  draft = null;
-  $("review").hidden = true;
-  $("aiApply").disabled = true;
-  $("aiCode").value = "";
-  $("aiStatus").textContent = "";
-  $("aiApply").textContent = "Apply to frame";
-  $("editDraft").hidden = false;
-  $("undoDraft").hidden = true;
-  $("reviewHint").textContent = "Review the script before running it.";
-}
-$("ask").onclick = () => {
-  stop();
-  clearDraft();
-  $("frameChip").textContent = "Frame " + String(frame).padStart(2, "0");
-  $("aiContext").textContent =
-    doc.name +
-    "　 /　 " +
-    $("crumbs").lastElementChild.textContent +
-    "　 /　 " +
-    $("frameChip").textContent;
-  $("departExample").hidden = !items.some((x) => x.name === "departButton");
-  $("provider").value = "openai";
-  $("provider").onchange();
-  $("chatHistory").replaceChildren();
-  $("aiWelcome").hidden = false;
-  assistant.showModal();
-  $("aiPrompt").focus();
+// Imports and script dialogs can outlive the selection or document they opened on.
+// Read the current session at event time, including after asynchronous decoding.
+const session = {
+  get doc() { return doc; },
+  get scene() { return scene; },
+  get root() { return root; },
+  get frame() { return frame; },
+  get items() { return items; },
+  get images() { return images; },
+  get actions() { return actions; },
+  get path() { return path; },
+  set selected(index) { selected = index; },
 };
-$("newChat").onclick = () => {
-  clearDraft();
-  $("aiPrompt").value = "";
-  $("chatHistory").replaceChildren();
-  $("aiWelcome").hidden = false;
-  $("aiPrompt").focus();
-};
-$("aiPrompt").oninput = clearDraft;
-$("departExample").onclick = () => {
-  clearDraft();
-  $("provider").value = "openai";
-  $("provider").onchange();
-  $("aiPrompt").value =
-    'Make departButton jump to the "departure" label when clicked.';
-};
-$("provider").onchange = () => {
-  const label =
-    $("provider").value == "local" ? "Run local recipe" : "Send to OpenAI";
-  $("aiGenerate").title = label;
-  $("aiGenerate").setAttribute("aria-label", label);
-};
-$("rigExample").onclick = () => {
-  clearDraft();
-  $("aiPrompt").value =
-    "Build a skeleton for the character with draggable hands and feet.";
-};
-$("orbExample").onclick = () => {
-  clearDraft();
-  $("aiPrompt").value =
-    'Make a globular button that lights up on mouseover. When clicked, play "fun movie clip".';
-};
-async function ask(local) {
-  clearDraft();
-  const prompt = $("aiPrompt").value.trim();
-  if (!prompt) {
-    $("aiPrompt").focus();
-    return;
-  }
-  addMessage(prompt, "user");
-  assistant.setAttribute("aria-busy", "true");
-  const busy = [
-    $("aiGenerate"),
-    $("provider"),
-    $("newChat"),
-    $("aiPrompt"),
-    $("orbExample"),
-    $("rigExample"),
-    $("aiCancel"),
-  ];
-  for (const control of busy) control.disabled = true;
-  const controller = new AbortController();
-  $("stopGeneration").hidden = false;
-  $("stopGeneration").onclick = () => controller.abort();
-  assistant.oncancel = (e) => e.preventDefault();
-  $("aiStatus").textContent = local
-    ? "Compiling local recipe…"
-    : "Requesting AS3 from OpenAI and checking it with the compiler…";
-  try {
-    const response = await fetch("/assistant", {
-      signal: controller.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: doc,
-        id: path.at(-1),
-        frame,
-        prompt,
-        selection: current()?.name,
-        local,
-      }),
-    });
-    if (!response.ok) throw Error(await response.text());
-    draft = await response.json();
-    $("aiCode").value = draft.code;
-    $("aiStatus").textContent = "Compiled · " + draft.summary;
-    $("aiApply").disabled = false;
-    $("review").hidden = false;
-    $("aiPrompt").value = "";
-    $("aiStatus").scrollIntoView({ block: "start" });
-  } catch (err) {
-    $("aiStatus").textContent = controller.signal.aborted
-      ? "Generation stopped."
-      : err.message;
-  } finally {
-    for (const control of busy) control.disabled = false;
-    $("stopGeneration").hidden = true;
-    assistant.removeAttribute("aria-busy");
-    assistant.oncancel = null;
-  }
-}
-$("aiGenerate").onclick = () => ask($("provider").value === "local");
-$("editDraft").onclick = () => {
-  assistant.close();
-  openActions(false, true);
-  $("script").value = draft.code;
-  numberLines();
-};
-$("undoDraft").onclick = () => {
-  history(past, future);
-  $("aiApply").textContent = "Apply to frame";
-  $("aiApply").disabled = false;
-  $("editDraft").hidden = false;
-  $("undoDraft").hidden = true;
-  $("reviewHint").textContent = "Changes undone.";
-};
-function insertDraftItems() {
-  for (const binding of draft.bindings ?? [])
-    items.find((c) => c.name === binding.name).ik = binding.ik;
-  Object.assign(scene.symbols, draft.defs);
-  items.push(...draft.additions);
-}
-$("aiApply").onclick = () => {
-  checkpoint("Apply assistant changes");
-  insertDraftItems();
-  actions[frame] = draft.code;
-  $("aiApply").disabled = true;
-  $("aiApply").textContent =
-    "Applied to frame " + String(frame).padStart(2, "0");
-  $("editDraft").hidden = true;
-  $("undoDraft").hidden = false;
-  $("reviewHint").textContent = "Test Movie to try the interaction.";
-  refresh();
-  note(
-    "Applied AS3. Review in Actions or run Test Movie. Undo restores the previous version.",
-  );
-};
-// Edit project-local definitions separately so pending frame edits survive
-// file changes. Apply the entire draft as one undoable document operation.
-let sourceDraft;
-function selectSource() {
-  const name = $("sourcePicker").value;
-  $("formatSource").disabled = !name;
-  $("sourceBody").disabled = $("removeSource").disabled = !name;
-  $("sourceBody").value = sourceDraft.get(name) ?? "";
-  $("sourceHelp").textContent =
-    "One public type per file in the default package.";
-}
-function listSources(name) {
-  const picker = $("sourcePicker");
-  picker.replaceChildren();
-  for (const key of sourceDraft.keys())
-    picker.add(new Option(key + ".as", key));
-  if (name) picker.value = name;
-  selectSource();
-}
-$("manageSources").onclick = () => {
-  sourceDraft = new Map(Object.entries(doc.sources ?? {}));
-  $("sourceName").value = "";
-  listSources();
-  $("sourceFiles").showModal();
-};
-$("sourcePicker").onchange = selectSource;
-$("sourceBody").oninput = () =>
-  sourceDraft.set($("sourcePicker").value, $("sourceBody").value);
-$("removeSource").onclick = () => {
-  sourceDraft.delete($("sourcePicker").value);
-  listSources();
-};
-for (const type of ["Class", "Interface"])
-  $("add" + type).onclick = () => {
-    const name = $("sourceName").value.trim().replace(/\.as$/, "");
-    if (
-      !/^[A-Z]\w*$/.test(name) ||
-      /^(Main|Object|String|Number|Boolean|Function|Array|Class|Map|Language|Error|ArgumentError|TypeError|RangeError)$/.test(
-        name,
-      ) ||
-      sourceDraft.has(name) ||
-      Object.values(scene.symbols).some((d) => d.linkage === name)
-    ) {
-      $("sourceHelp").textContent =
-        "Use a unique, non-reserved type starting with a capital letter.";
-      return;
-    }
-    sourceDraft.set(
-      name,
-      "package {\n    public " +
-        type.toLowerCase() +
-        " " +
-        name +
-        " {\n        \n    }\n}\n",
-    );
-    $("sourceName").value = "";
-    listSources(name);
-    $("sourceBody").focus();
-  };
-$("saveSources").onclick = () => {
-  checkpoint("Edit project sources");
-  doc.sources = Object.fromEntries(sourceDraft);
-  $("sourceFiles").close();
-  refresh();
-};
-
-let mainSource = false;
-const breakpoints = new Set();
-$("lineNumbers").onclick = (event) => {
-  const n = Number(event.target.dataset.line);
-  if (!n) return;
-  if (!breakpoints.delete(n)) breakpoints.add(n);
-  numberLines();
-};
-function numberLines() {
-  const count = $("script").value.split("\n").length;
-  $("lineNumbers").replaceChildren(
-    ...Array.from({ length: count }, (_, i) => {
-      const n = i + 1,
-        mark = document.createElement("span");
-      mark.dataset.line = n;
-      mark.textContent = n;
-      mark.title = "Toggle breakpoint on line " + n;
-      mark.classList.toggle("breakpoint", breakpoints.has(n));
-      return mark;
-    }),
-  );
-  $("lineNumbers").scrollTop = $("script").scrollTop;
-}
-// Match positions by non-whitespace characters so indentation and line
-// breaks can change without moving the caret or breakpoints off their tokens.
-function formatPositions(before, after, offsets) {
-  let i = 0,
-    j = 0;
-  const mapped = new Map();
-  for (const offset of [...offsets].sort((a, b) => a - b)) {
-    while (i < offset) {
-      if (!/\s/.test(before[i])) {
-        while (j < after.length && /\s/.test(after[j])) j++;
-        j++;
-      }
-      i++;
-    }
-    while (j < after.length && /\s/.test(after[j])) j++;
-    mapped.set(offset, Math.min(j, after.length));
-  }
-  return mapped;
-}
-function bindFormat(button, field, isScript) {
-  const active = () => (isScript ? mainSource : $("sourcePicker").value);
-  button.onclick = async () => {
-    const before = field.value,
-      target = active(),
-      dialog = field.closest("dialog");
-    if (!before.trim()) return field.focus();
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    dialog.addEventListener("close", cancel, { once: true });
-    button.disabled = true;
-    button.textContent = "Formatting…";
-    try {
-      const response = await fetch("/format", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: before }),
-        signal: controller.signal,
-      });
-      const after = (await response.text()).replaceAll("\r\n", "\n");
-      if (!dialog.open || active() !== target || field.value !== before) return;
-      if (!response.ok) throw Error(after);
-      field.focus();
-      if (after === before) return;
-      const start = field.selectionStart,
-        end = field.selectionEnd;
-      const lines = isScript ? [...breakpoints] : [];
-      const starts = [0];
-      for (const match of before.matchAll(/\n/g)) starts.push(match.index + 1);
-      const offsets = lines
-        .map((n) => starts[n - 1])
-        .filter((n) => n !== undefined);
-      const map = formatPositions(before, after, [start, end, ...offsets]);
-      // Use Chrome's native editing transaction for Cmd/Ctrl+Z.
-      field.select();
-      if (!document.execCommand("insertText", false, after)) {
-        field.value = after;
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      field.setSelectionRange(map.get(start), map.get(end));
-      if (isScript) {
-        breakpoints.clear();
-        for (const offset of offsets)
-          breakpoints.add(after.slice(0, map.get(offset)).split("\n").length);
-        numberLines();
-      }
-    } catch (error) {
-      if (!controller.signal.aborted)
-        alert("Unable to format ActionScript.\n" + error.message);
-    } finally {
-      dialog.removeEventListener("close", cancel);
-      button.disabled = field.disabled;
-      button.textContent = "Format";
-    }
-  };
-}
-bindFormat($("formatScript"), $("script"), true);
-bindFormat($("formatSource"), $("sourceBody"), false);
-let previousLines;
-$("script").oninput = () => {
-  const lines = $("script").value.split("\n");
-  let start = 0,
-    tail = 0;
-  while (start < lines.length && lines[start] === previousLines[start]) start++;
-  while (
-    tail < Math.min(previousLines.length, lines.length) - start &&
-    lines.at(-1 - tail) === previousLines.at(-1 - tail)
-  )
-    tail++;
-  const old = [...breakpoints];
-  breakpoints.clear();
-  for (const n of old) {
-    if (n > previousLines.length - tail)
-      breakpoints.add(n + lines.length - previousLines.length);
-    else if (n <= lines.length - tail) breakpoints.add(n);
-  }
-  previousLines = lines;
-  numberLines();
-};
-$("script").onscroll = numberLines;
-function loadSource(main) {
-  breakpoints.clear();
-  mainSource = main;
-  $("frameSource").setAttribute("aria-pressed", String(!main));
-  $("mainSource").setAttribute("aria-pressed", String(main));
-  $("codeContext").textContent = main
-    ? "Main.as"
-    : $("crumbs").lastElementChild.textContent +
-      "　/　Frame " +
-      String(frame).padStart(2, "0");
-  $("script").value = main ? doc.main : (actions[frame] ?? "");
-  previousLines = $("script").value.split("\n");
-  numberLines();
-}
-function openActions(main, editing = false) {
-  $("manageSources").disabled = editing;
-  $("mainSource").disabled = $("frameSource").disabled = editing;
-  stop();
-  loadSource(main);
-  $("code").showModal();
-}
-$("actions").onclick = () => openActions(mainSource);
-$("mainSource").onclick = () => loadSource(true);
-$("frameSource").onclick = () => loadSource(false);
-$("debugMovie").onclick = () => {
-  const file = mainSource
-    ? "Main.as"
-    : (path.length > 1 ? path.at(-1) + "/" : "") + "frame" + frame + ".as";
-  $("apply").click();
-  compile(false, { file, lines: [...breakpoints] });
-};
-$("apply").onclick = () => {
-  checkpoint("Apply ActionScript");
-  if ($("mainSource").disabled) insertDraftItems();
-  if (mainSource) doc.main = $("script").value;
-  else if ($("script").value.trim()) actions[frame] = $("script").value;
-  else delete actions[frame];
-  $("code").close();
-  refresh();
-};
-document
-  .querySelectorAll("[data-close]")
-  .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-const iframe = document.querySelector("iframe");
-$("deviceKind").onchange = () => {
-  const fields = {
-    key: [["Key code", 16777238, 0, 4294967295]],
-    motion: [
-      ["X (g)", 0],
-      ["Y (g)", 0],
-      ["Z (g)", 1],
-    ],
-    location: [
-      ["Latitude", 0, -90, 90],
-      ["Longitude", 0, -180, 180],
-    ],
-    touch: [
-      ["Center X", scene.width / 2],
-      ["Center Y", scene.height / 2],
-    ],
-  };
-  $("deviceFields").replaceChildren(
-    ...fields[$("deviceKind").value].map(([name, value, min, max]) => {
-      const label = document.createElement("label"),
-        input = document.createElement("input");
-      input.type = "number";
-      input.required = true;
-      input.step = $("deviceKind").value === "key" ? "1" : "any";
-      input.value = value;
-      if (min !== undefined) {
-        input.min = min;
-        input.max = max;
-      }
-      label.append(name, input);
-      return label;
-    }),
-  );
-};
-$("deviceInput").onsubmit = (e) => {
-  e.preventDefault();
-  const values = Array.from(
-    $("deviceFields").querySelectorAll("input"),
-    (input) => input.valueAsNumber,
-  );
-  iframe.contentWindow.postMessage(
-    { as3Simulation: { kind: $("deviceKind").value, values } },
-    "*",
-  );
-};
-window.addEventListener("message", (event) => {
-  if (
-    event.source !== iframe.contentWindow ||
-    typeof event.data?.as3Trace !== "string"
-  )
-    return;
-  const output = $("outputLog");
-  output.textContent = (output.textContent + event.data.as3Trace + "\n").slice(
-    -32000,
-  );
-  output.scrollTop = output.scrollHeight;
+const { openActions, compile } = setupActions(session, {
+  $, note, current, checkpoint, missingVideo, download, refresh, stop,
+  undoDraft: () => history(past, future),
+  keepNote: () => clearTimeout(toastTimer),
 });
-$("movie").onclose = () => iframe.removeAttribute("srcdoc");
-$("webTarget").onchange = () => { $("pwaHelp").hidden = $("webTarget").value !== "pwa"; };
-async function compile(publish, debug) {
-  const pwa = publish && $("webTarget").value === "pwa";
-  const projectName = doc.name;
-  const icon = $("art").querySelector("canvas");
-  if (missingVideo()) return;
-  stop();
-  $("outputLog").textContent = "";
-  $("error").textContent = "";
-  $("simulator").hidden = true;
-  iframe.hidden = true;
-  $("result").textContent = "Compiling ActionScript…";
-  $("movie").showModal();
-  const response = await fetch("/compile", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...doc, legacy: undefined, debug, audioProfiles: publish ? doc.audioProfiles : undefined }),
-  });
-  const body = await response.text();
-  if (!response.ok) {
-    $("result").textContent = "Build failed";
-    $("error").textContent = body;
-    return;
-  }
-  if (publish) {
-    if (pwa) {
-      $("movie").close();
-      try {
-        const { pwaFiles } = await import("./pwa.js");
-        download(bundle(await pwaFiles(projectName, body, icon)), "-pwa.zip", projectName);
-        note("PWA exported. Serve the extracted files over HTTPS or localhost.");
-      } catch (error) { note("PWA export failed. " + error.message); }
-      return;
-    }
-    download(body, ".html");
-    $("movie").close();
-    note("Standalone HTML exported.");
-    // Keep compiled user code in the same isolated frame as Test Movie.
-    const open = document.createElement("a");
-    open.textContent = "Open in browser";
-    open.target = "_blank";
-    open.rel = "noopener";
-    const page = document.implementation.createHTMLDocument(doc.name);
-    const stage = page.createElement("iframe");
-    stage.setAttribute("sandbox", "allow-scripts");
-    stage.title = doc.name;
-    stage.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
-    stage.srcdoc = body;
-    page.body.append(stage);
-    const url = URL.createObjectURL(new Blob(["<!doctype html>", page.documentElement.outerHTML], {type:"text/html;charset=utf-8"}));
-    open.href = url;
-    open.style.color = "inherit";
-    $("note").append(" ", open);
-    clearTimeout(toastTimer);
-    $("note").classList.remove("toast");
-    setTimeout(() => { URL.revokeObjectURL(url); open.remove(); }, 300000);
-    return;
-  }
-  $("result").textContent = debug
-    ? "Debug Movie · Chrome DevTools"
-    : "Test Movie";
-  iframe.style.setProperty(
-    "--preview-height",
-    Math.max(384, scene.height) + "px",
-  );
-  $("simulator").hidden = false;
-  $("deviceKind").onchange();
-  iframe.hidden = false;
-  iframe.srcdoc = body.replace("<title>", '<meta name="as3-preview"><title>');
-}
-$("test").onclick = () => compile(false);
-let pendingAudioProfiles;
-function publishSettings() {
-  const sounds = Object.entries(scene.sounds ?? {});
-  $("publishSound").hidden = !sounds.length;
-  const fields = $("publishProfiles");
-  fields.replaceChildren();
-  pendingAudioProfiles = clone(doc.audioProfiles ?? {event:"source",stream:"source",assets:{}});
-  const profiles = pendingAudioProfiles;
-  function field(name, key, asset) {
-    const label = document.createElement("label");
-    label.textContent = name;
-    const select = document.createElement("select");
-    if (asset) select.add(new Option("Use document settings", ""));
-    select.add(new Option("Keep source", "source"));
-    select.add(new Option("MP3 · Mono · 22.05 kHz · 48 kbps", "voice"));
-    select.add(new Option("MP3 · Stereo · 44.1 kHz · 128 kbps", "balanced"));
-    select.add(new Option("MP3 · Stereo · 44.1 kHz · 192 kbps", "high"));
-    select.setAttribute("aria-label", name);
-    const target = asset ? profiles.assets : profiles;
-    select.value = Object.hasOwn(target,key) ? target[key] : "";
-    select.onchange = () => {
-      if (select.value) Object.defineProperty(target,key,{value:select.value,enumerable:true,configurable:true});
-      else delete target[key];
-    };
-    label.append(select);
-    fields.append(label);
-  }
-  field("Event audio", "event", false);
-  field("Stream audio", "stream", false);
-  for (const [id, sound] of sounds) field("Override " + sound.name, id, true);
-}
-$("publish").onclick = () => {
-  publishSettings();
-  stop();
-  $("publishName").textContent = doc.name;
-  $("publishDialog").showModal();
-};
-$("publishForm").onsubmit = () => {
-  $("publishDialog").close();
-  const settings = pendingAudioProfiles;
-  const next = settings.event === "source" && settings.stream === "source" &&
-    !Object.keys(settings.assets).length ? undefined : settings;
-  if (JSON.stringify(next) !== JSON.stringify(doc.audioProfiles)) {
-    checkpoint("Set publish audio");
-    doc.audioProfiles = next;
-    refresh();
-  }
-  compile(true);
-};
 
 $("videoPlace").onchange = () => {
   $("videoPlacement").disabled = !$("videoPlace").checked;
@@ -15965,467 +14726,7 @@ $("videoFile").onchange = async (e) => {
     URL.revokeObjectURL(url);
   }
 };
-async function readImage(file) {
-  const bytes = await file.arrayBuffer();
-  let raw = "";
-  for (let i = 0; i < bytes.byteLength; i += 32768)
-    raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
-  const bitmap = btoa(raw);
-  return { bitmap, image: await decodeBitmap(bitmap) };
-}
-
-// GIF timestamps are in microseconds. Sample the frame visible at each
-// document tick, never round a frame delay before accumulating the next.
-function gifExposures(drawings, fps, repeats, available) {
-  // GIF can only encode integer centiseconds. Recognize a constant-rate
-  // export by checking every cumulative boundary against that resolution.
-  // At 24 fps the 3rd boundary is 130 ms instead of 125 ms, for example.
-  const stops = drawings.map(d => d.end * fps);
-  if (stops.every((end, i) => Math.abs(end - (i+1)*1e6) <= 5000*fps))
-    for (let i=0; i<stops.length; i++) stops[i] = (i+1)*1e6;
-  const period = stops.at(-1);
-  const loop = repeats === Infinity;
-  let frames = Math.ceil((period * (loop ? 1 : repeats + 1)) / 1e6);
-  // A fractional number of document frames in a looping GIF accumulates
-  // phase. Sample through the existing timeline or until both clocks align.
-  if (loop && period % 1e6) {
-    const limit = Math.round(period);
-    let a = limit,
-      b = 1e6;
-    while (b) [a, b] = [b, a % b];
-    frames = Math.min(limit / a, Math.max(frames, available));
-  }
-  if (frames > 2000) throw Error("GIF exceeds 2,000 timeline frames.");
-  const children = [];
-  let index = 0,
-    previous = -1;
-  for (let n = 0; n < frames; n++) {
-    const time = (n * 1e6) % period;
-    if (time < previous) index = 0;
-    previous = time;
-    while (time >= stops[index]) index++;
-    const { symbol, title } = drawings[index];
-    if (children.at(-1)?.symbol === symbol) children.at(-1).show[1]++;
-    else
-      children.push({
-        symbol,
-        name: "drawing" + (n + 1),
-        layerName: title,
-        show: [n + 1, n + 1],
-      });
-  }
-  return { frames, children, registration: { sync: loop ? "loop" : "once" } };
-}
-async function importGif(file) {
-  if (!window.ImageDecoder)
-    throw Error("GIF import requires WebCodecs ImageDecoder.");
-  if (file.size > 48 * 1024 * 1024) throw Error("Choose a GIF under 48 MiB.");
-  const timeline = root,
-    start = frame,
-    fps = scene.fps;
-  const data = await file.arrayBuffer();
-  const bytes = new DataView(data);
-  const w = bytes.getUint16(6, true),
-    h = bytes.getUint16(8, true);
-  if (!w || !h || Math.max(w, h) > 8192 || w * h > 32000000)
-    throw Error("Choose a GIF under 8,192 px per side and 32 megapixels.");
-  const decoder = new ImageDecoder({
-    data,
-    type: "image/gif",
-    preferAnimation: true,
-  });
-  const pending = new Map();
-  try {
-    await decoder.tracks.ready;
-    const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
-    if (frameCount > 1200 || frameCount * w * h > 128000000)
-      throw Error(
-        "Choose at most 1,200 GIF drawings and 128 megapixels total.",
-      );
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    ctx.globalCompositeOperation = "copy";
-    const drawings = [],
-      defs = {};
-    let end = 0,
-      size = JSON.stringify(doc).length;
-    for (let i = 0; i < frameCount; i++) {
-      // The native decoder returns a complete presentation frame including
-      // transparency, subrectangles and restore-background/previous disposal.
-      const { image } = await decoder.decode({ frameIndex: i });
-      try {
-        ctx.drawImage(image, 0, 0);
-        // Unspecified GIF delays use 100 ms. Keep explicit 10 ms frames.
-        end += image.duration || 100000;
-      } finally {
-        image.close();
-      }
-      const bitmap = canvas.toDataURL().split(",")[1];
-      size += bitmap.length;
-      if (size > 64 * 1024 * 1024)
-        throw Error("GIF frames exceed the 64 MiB project limit.");
-      if (!pending.has(bitmap) && !images.has(bitmap))
-        pending.set(bitmap, await decodeBitmap(bitmap));
-      const symbol = "image" + crypto.randomUUID().slice(0, 10);
-      const title = file.name + " · " + (i + 1);
-      defs[symbol] = {
-        kind: "bitmap",
-        title,
-        libraryPath: file.name,
-        bitmap,
-        w,
-        h,
-        frames: 1,
-      };
-      drawings.push({ symbol, title, end });
-    }
-    if (timeline !== root || fps !== scene.fps || start !== frame)
-      throw Error("Timeline changed during import. Reopen the GIF.");
-    const graphic = gifExposures(
-      drawings,
-      fps,
-      repetitionCount,
-      root.frames - start + 1,
-    );
-    const last = start + graphic.frames - 1;
-    if (last > (root.stateButton ? 4 : 2000))
-      throw Error("The GIF does not fit from this frame.");
-    const id = "animation" + crypto.randomUUID().slice(0, 10);
-    defs[id] = { title: file.name, w, h, ...graphic };
-    checkpoint("Import GIF");
-    Object.assign(scene.symbols, defs);
-    for (const [key, image] of pending) images.set(key, image);
-    pending.clear();
-    root.frames = Math.max(root.frames, last);
-    place(id, false, 0, 0, start);
-    note(
-      "Imported GIF · " +
-        frameCount +
-        " drawings · " +
-        graphic.frames +
-        " frames.",
-    );
-  } finally {
-    decoder.close();
-    for (const image of pending.values()) image.close();
-  }
-}
-function sequenceDialog(files) {
-  const list = files.map((file) => {
-    const match = /^(.*?)(\d+)\.(?:png|jpe?g)$/i.exec(file.name);
-    if (!match) throw Error("Select files ending in frame numbers, such as walk01.png.");
-    return { file, prefix: match[1], number: Number(match[2]) };
-  }).sort((a, b) => a.number - b.number);
-  const first = list[0];
-  const length = list.at(-1).number - first.number + 1;
-  if (list.some((entry, i) =>
-    !Number.isSafeInteger(entry.number) || entry.prefix !== first.prefix ||
-    entry.number === list[i-1]?.number))
-    throw Error("Use one filename prefix and distinct frame numbers.");
-  if (list.length > 1200 || files.reduce((n, file) => n + file.size, 0) > 48 * 1024 * 1024)
-    throw Error("Choose at most 1,200 images and 48 MiB.");
-  const dialog = $("sequenceDialog");
-  const start = frame;
-  const before = JSON.stringify(doc);
-  const timeline = root;
-  $("sequenceTitle").textContent = first.file.name + " → " + list.at(-1).file.name;
-  $("sequenceInfo").textContent = list.length + " images · " + (length - list.length) + " missing numbers · start at frame " + start;
-  $("sequenceError").textContent = "";
-  $("sequenceApply").onclick = async () => {
-    const compact = $("sequenceGaps").value === "compact";
-    const frames = compact ? list.length : length;
-    const library = $("sequenceLibrary").checked;
-    const scale = $("sequenceFit").checked;
-    const pending = [];
-    $("sequenceApply").disabled = true;
-    try {
-      if (frames > 1200) throw Error("Select Skip gaps for a sequence over 1,200 frames.");
-      let pixels = 0, width = 0, height = 0;
-      for (const {file,number} of list) {
-        const {bitmap,image} = await readImage(file);
-        pending.push({bitmap,image,file,number});
-        if (!dialog.open) return;
-        pixels += image.width * image.height;
-        if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
-        width = Math.max(width,image.width);
-        height = Math.max(height,image.height);
-      }
-      if (timeline !== root || before !== JSON.stringify(doc))
-        throw Error("Timeline changed during import. Reopen the sequence.");
-      const factor = scale ? Math.min(scene.width / width,scene.height / height) : 1;
-      const children = [];
-      checkpoint("Import image sequence");
-      for (const [i,{bitmap,image,file,number}] of pending.entries()) {
-        const id = "image" + crypto.randomUUID().slice(0,8);
-        images.set(bitmap,image);
-        scene.symbols[id] = {
-          kind:"bitmap",title:file.name,frames:1,bitmap,
-          w:image.width * factor,h:image.height * factor,
-        };
-        const at = compact ? i+1 : number - first.number + 1;
-        children.push({symbol:id,name:"drawing"+at,layerName:file.name,show:[at,at]});
-      }
-      if ($("sequenceGaps").value === "hold")
-        for (let i=1;i<children.length;i++)
-          children[i-1].show[1] = children[i].show[0]-1;
-      const id = "sequence" + crypto.randomUUID().slice(0,8);
-      scene.symbols[id] = {title:first.prefix || "Sequence",children,frames,
-        w:width*factor,h:height*factor,registration:{sync:"once"}};
-      dialog.close();
-      if (library) refresh();
-      else {
-        root.frames = Math.max(root.frames,start+frames-1);
-        place(id,false,0,0,start);
-      }
-      note("Imported " + files.length + " drawings across " + frames + " frames.");
-    } catch (err) {
-      $("sequenceError").textContent = err.message;
-    } finally {
-      $("sequenceApply").disabled = false;
-      for (const {bitmap,image} of pending)
-        if (images.get(bitmap) !== image) image.close();
-    }
-  };
-  dialog.showModal();
-}
-// Decode only selected bitmap planes after validating their own bounds.
-// Photoshop group and mask dimensions are independent of the canvas size.
-function psdDialog(file, psd, reader) {
-  if (psd.bitsPerChannel !== 8 || psd.colorMode !== 3)
-    throw Error("Save as an 8-bit RGB Photoshop document.");
-  let pixels = 0, count = 0;
-  function limit(w, h) {
-    pixels += w * h;
-    if (w < 0 || h < 0 || w > 8192 || h > 8192 || pixels > 64000000)
-      throw Error("Photoshop image exceeds 8,192 px per side or 64 megapixels total.");
-  }
-  limit(psd.width, psd.height);
-  const rows = [];
-  function visit(layer, parents) {
-    if (++count > 256) throw Error("Choose a Photoshop file with at most 256 layers.");
-    for (const plane of [layer, layer.mask, layer.realMask])
-      if (plane) limit(plane.right - plane.left, plane.bottom - plane.top);
-    if (layer.children) {
-      for (const child of layer.children) visit(child, [...parents, layer]);
-      return;
-    }
-    const label = document.createElement("label");
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.checked = layer.right>layer.left && !layer.hidden && !parents.some(p => p.hidden);
-    const path = parents.map(p => p.name).join("/");
-    const name = layer.name || "Layer " + count;
-    label.append(check, [path, name].filter(Boolean).join("/") +
-      (layer.text ? " · Text" : "") + (layer.mask ? " · Mask" : ""));
-    rows.push({ layer, check, name, path, label, parents });
-  }
-  for (const layer of psd.children) visit(layer, []);
-  const dialog = $("psdDialog");
-  $("psdLayers").replaceChildren(...rows.map(r => r.label).reverse());
-  $("psdSummary").textContent = file.name + " · " + psd.width + " × " + psd.height;
-  $("psdLayout").value = rows.some(({layer})=>layer.right>layer.left) ? "layers" : "composite";
-  $("psdEditable").checked = false;
-  $("psdError").textContent = "";
-  const before = JSON.stringify(doc);
-  const owner = root;
-  dialog.onclose = () => {
-    $("psdLayers").replaceChildren();
-    $("psdApply").onclick = null;
-    dialog.onclose = null;
-  };
-  $("psdApply").onclick = async () => {
-    const layout = $("psdLayout").value;
-    const composite = layout === "composite";
-    const selection = composite
-      ? [{ name:file.name, layer:{left:0,top:0,opacity:1}, path:"", parents:[] }]
-      : rows.filter(row => row.check.checked);
-    const defs = {}, children = [], cache = new Map();
-    const currentImport = dialog.onclose;
-    const editable = $("psdEditable").checked;
-    $("psdApply").disabled = true;
-    try {
-      if (!selection.length) throw Error("Select at least one layer.");
-      for (const { layer, name, path, parents } of selection) {
-        const id = "ps" + crypto.randomUUID().slice(0, 10);
-        const d = defs[id] = {frames:1, title:name, libraryPath:[file.name,path].filter(Boolean).join("/")};
-        if (editable && layer.text && !layer.mask) {
-          const text = layer.text;
-          const style = text.style;
-          const font = style.font.name;
-          const color = style.fillColor;
-          if (!Number.isFinite(style.fontSize) || style.fontSize <= 0 || style.fontSize > 1024 || ![color.r,color.g,color.b].every(Number.isFinite))
-            throw Error("Use rasterized text for " + name + ".");
-          Object.assign(d, {
-            field:"output", canvasText:true, text:text.text, mode:"multiline",
-            w:Math.max(1,layer.right - layer.left), h:Math.max(1,layer.bottom - layer.top),
-            font:JSON.stringify(font) + ", sans-serif", size:style.fontSize,
-            ink:"#"+[color.r,color.g,color.b].map(n => Math.round(n).toString(16).padStart(2,"0")).join(""),
-            weight:/bold/i.test(font) ? 700 : 400, align:"left",
-          });
-        } else {
-          const data = composite ? reader.getCompositeImageData(psd) : reader.getLayerImageData(layer);
-          if (!data) throw Error("No saved pixels for " + name + ". Choose another layer or the composite.");
-          const mask = layer.mask;
-          if (mask && !mask.disabled) {
-            const m = reader.getLayerMaskImageData(layer);
-            for (let y=0; y<data.height; y++) for (let x=0; x<data.width; x++) {
-              const u=x+layer.left-mask.left, v=y+layer.top-mask.top;
-              const gray = u>=0 && v>=0 && u<m.width && v<m.height
-                ? m.data[(v*m.width+u)*4] : mask.defaultColor;
-              data.data[(y*data.width+x)*4+3] *= gray / 255;
-            }
-          }
-          const c = document.createElement("canvas");
-          d.w = c.width = data.width;
-          d.h = c.height = data.height;
-          c.getContext("2d").putImageData(data,0,0);
-          d.kind = "bitmap";
-          d.bitmap = c.toDataURL().split(",")[1];
-          cache.set(d.bitmap,await decodeBitmap(d.bitmap));
-        }
-        const blend = layer.blendMode;
-        const placement = {
-          symbol:id, name:instanceName(name,children), layerName:name,
-          x:layer.left, y:layer.top, alpha:parents.reduce((a,p)=>a*p.opacity,layer.opacity),
-        };
-        if (["multiply","screen","overlay","lighten","darken","difference"].includes(blend))
-          placement.blendMode=blend;
-        if (layout==="frames") placement.show=[children.length+1,children.length+1];
-        children.push(placement);
-      }
-      if (!dialog.open || currentImport !== dialog.onclose || root !== owner || JSON.stringify(doc)!==before)
-        throw Error("Document changed. Reopen the Photoshop file.");
-      const id = "psd"+crypto.randomUUID().slice(0,10);
-      const frames = layout==="frames" ? children.length : 1;
-      defs[id] = { title:file.name, w:psd.width, h:psd.height, frontFirst:true, children, frames };
-      checkpoint("Import Photoshop layers");
-      Object.assign(scene.symbols,defs);
-      for (const [key,value] of cache) images.set(key,value);
-      const p = { name:instanceName(file.name,items), symbol:id, sync:"once" };
-      root.frames = Math.max(root.frames,frame + frames - 1);
-      if (frame>1) p.show=[frame,root.frames];
-      selected=items.push(p)-1;
-      dialog.close();
-      refresh();
-    } catch(e) {
-      for (const image of cache.values()) image.close();
-      $("psdError").textContent=e.message;
-    } finally {
-      $("psdApply").disabled = false;
-    }
-  };
-  dialog.showModal();
-}
-$("importSvg").onclick = () => $("svgFile").click();
-$("svgFile").onchange = async (e) => {
-  const file = e.target.files[0], owner = root;
-  e.target.value = "";
-  try {
-    if (file.size > 2 * 1024 * 1024) throw Error("Choose an SVG under 2 MiB.");
-    const { readSvg } = await import("./svg-import.js");
-    const { id, defs, count, warnings } = readSvg(await file.text(), file.name);
-    if (owner !== root) throw Error("Document changed. Reopen the SVG file.");
-    checkpoint();
-    Object.assign(scene.symbols, defs);
-    const p = { name: instanceName(file.name, items), symbol: id };
-    if (frame > 1) p.show = [frame, root.frames];
-    selected = items.push(p) - 1;
-    refresh();
-    note("Imported SVG · " + count + " layers" +
-      (warnings.length ? " · " + warnings.join("; ") : ""));
-  } catch (error) {
-    note("SVG import failed. " + error.message);
-  }
-};
-$("importPsd").onclick = () => $("psdFile").click();
-$("psdFile").onchange = async (e) => {
-  const file=e.target.files[0];
-  e.target.value="";
-  try {
-    if(file.size > 48*1024*1024) throw Error("Choose a PSD under 48 MiB.");
-    await import("/ag-psd.js");
-    const reader=window.agPsd;
-    const psd=reader.readPsd(await file.arrayBuffer(), {
-      useRawData:true, useRawThumbnail:true, skipThumbnail:true, totalMemoryLimit:128*1024*1024,
-    });
-    psdDialog(file,psd,reader);
-  } catch(error) {
-    note("PSD import failed. " + error.message);
-  }
-};
-$("importImage").onclick = () => $("imageFile").click();
-$("imageFile").onchange = async (e) => {
-  const files = Array.from(e.target.files), file = files[0];
-  e.target.value = "";
-  try {
-    if (files.length > 1) return sequenceDialog(files);
-    if (file.type === "image/gif" || /\.gif$/i.test(file.name))
-      return await importGif(file);
-    if (file.size * 1.34 + JSON.stringify(doc).length > 3500000)
-      throw Error("Image exceeds local project size limit.");
-    const { bitmap, image } = await readImage(file);
-    const id = "image" + crypto.randomUUID().slice(0, 8);
-    const factor = Math.min(
-      1,
-      (scene.width * 0.8) / image.width,
-      (scene.height * 0.8) / image.height,
-    );
-    checkpoint("Import image");
-    images.set(bitmap, image);
-    scene.symbols[id] = {
-      kind: "bitmap",
-      title: file.name,
-      frames: 1,
-      bitmap,
-      w: Math.round(image.width * factor),
-      h: Math.round(image.height * factor),
-    };
-    place(id, false);
-  } catch (error) {
-    note("Image import failed. " + error.message);
-  }
-};
-import { readKit } from "./figma.js";
-$("kit").onclick = () => {
-  $("kitForm").reset();
-  $("kitName").textContent = "Choose a kit JSON file";
-  $("kitError").textContent = "";
-  $("asClip").checked = $("linkedKit").checked;
-  $("kitDialog").showModal();
-};
-$("kitFile").onchange = () => {
-  $("kitName").textContent = $("kitFile").files[0].name;
-  $("kitError").textContent = "";
-};
-$("kitForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const selectedFile = $("kitFile").files[0];
-  $("confirmkit").disabled = true;
-  try {
-    const { kit, warnings } = readKit(JSON.parse(await selectedFile.text()));
-    if (!$("kitDialog").open || selectedFile !== $("kitFile").files[0]) return;
-    checkpoint("Import Figma kit");
-    $("linkedKit").checked = $("asClip").checked;
-    $("kitDialog").close();
-    doc.kit = [...(doc.kit ?? []), ...kit];
-    $("libraryTab").click();
-    refresh();
-    note(
-      "Library updated · " +
-        kit.length +
-        " Figma entries. Layout frozen, system fonts. " +
-        warnings.join(" / "),
-    );
-    $("note").title = $("note").textContent;
-    $("library").lastChild.scrollIntoView({ block: "nearest" });
-  } catch (err) {
-    $("kitError").textContent = err.message;
-  } finally {
-    $("confirmkit").disabled = false;
-  }
-};
+setupMediaImports(session, { $, note, checkpoint, place, refresh });
 function placeComponent(component) {
   const linked = $("linkedKit").checked;
   const inset =
