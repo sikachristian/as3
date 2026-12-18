@@ -25,6 +25,7 @@ import {
   createPlayer,
   pose,
   rotationDistance,
+  bitmapSize,
   decodeBitmap,
   placementMatrix,
   sliceRegions,
@@ -243,25 +244,66 @@ function missingVideo() {
 }
 let images;
 let archiveEntry = null, projectSession = 0;
+function imageBudget(
+  bitmaps,
+  {
+    maxAssets = 1200,
+    maxEncoded = 64 * 1024 * 1024,
+    maxPixels = 128000000,
+    message =
+      "Project images exceed 1,200 assets, 64 MiB, or 128 megapixels.",
+  } = {},
+) {
+  const dimensions = new Map();
+  let encoded = 0,
+    pixels = 0;
+  for (const bitmap of bitmaps) {
+    if (typeof bitmap !== "string" || !bitmap) throw Error(message);
+    if (dimensions.has(bitmap)) continue;
+    encoded += bitmap.length;
+    if (dimensions.size >= maxAssets || encoded > maxEncoded)
+      throw Error(message);
+    let size;
+    try {
+      size = bitmapSize(bitmap);
+    } catch {
+      throw Error(message);
+    }
+    pixels += size[0] * size[1];
+    if (pixels > maxPixels) throw Error(message);
+    dimensions.set(bitmap, size);
+  }
+  return dimensions;
+}
 async function openProject(data, entry = null) {
   const cache = new Map();
-  const text = Object.values(data.scene.symbols).filter((d) => typefaces.has(d.font));
-  if (text.length) await Promise.all(text.map(loadTypeface));
+  const bitmaps = [];
   for (const d of Object.values(data.scene.symbols))
     if (d.kind === "video") {
       if (d.videoSource) {
         d.video = [];
         continue;
       }
-      if (
-        !Array.isArray(d.video) ||
-        d.video.length !== d.frames ||
-        !d.video.every(Boolean)
-      )
+      if (!Array.isArray(d.video))
         throw Error("Missing video frames for " + d.title);
-      for (const data of d.video)
-        if (!cache.has(data)) cache.set(data, await decodeBitmap(data));
-    } else if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
+      if (d.video.length > 1200)
+        throw Error(
+          "Project images exceed 1,200 assets, 64 MiB, or 128 megapixels.",
+        );
+      if (d.video.length !== d.frames || !d.video.every(Boolean))
+        throw Error("Missing video frames for " + d.title);
+      for (const bitmap of d.video) bitmaps.push(bitmap);
+    } else if (d.bitmap) bitmaps.push(d.bitmap);
+  const dimensions = imageBudget(bitmaps);
+  const text = Object.values(data.scene.symbols).filter((d) => typefaces.has(d.font));
+  if (text.length) await Promise.all(text.map(loadTypeface));
+  try {
+    for (const bitmap of dimensions.keys())
+      cache.set(bitmap, await decodeBitmap(bitmap));
+  } catch (error) {
+    for (const image of cache.values()) image.close();
+    throw error;
+  }
   // A drag or playback timer belongs to the previous timeline. A pending
   // pointerup must never apply its coordinates to the new document.
   stop();
@@ -395,6 +437,12 @@ function saveLegacy(extension) {
 import { bitmapMovie, swfImages } from "./swf.js";
 async function importMovie(file) {
   const { fps, images, width, height } = await swfImages(file);
+  imageBudget(images, {
+    maxAssets: 96,
+    maxEncoded: 3200000,
+    maxPixels: 32000000,
+    message: "SWF images exceed the stage limit.",
+  });
   const root = {
     frames: images.length,
     labels: {},
@@ -513,6 +561,8 @@ $("file").onchange = async (e) => {
     if (/\.swf$/i.test(file.name)) return await importMovie(file);
     if (/\.(xfl|fla)$/i.test(file.name))
       return await openProject(stageClipLayers(nameImport(await readXfl(file, form.main, undefined, $("xflVideoSound").checked))));
+    if (file.size > 64 * 1024 * 1024)
+      throw Error("Choose a Studio project under 64 MiB.");
     const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (
@@ -15965,13 +16015,21 @@ $("videoFile").onchange = async (e) => {
     URL.revokeObjectURL(url);
   }
 };
-async function readImage(file) {
-  const bytes = await file.arrayBuffer();
+async function readImage(file, decode = true) {
+  if (file.size > 48 * 1024 * 1024)
+    throw Error("Choose an image under 48 MiB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const [width, height] = bitmapSize(bytes);
   let raw = "";
-  for (let i = 0; i < bytes.byteLength; i += 32768)
-    raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
+  for (let i = 0; i < bytes.length; i += 32768)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
   const bitmap = btoa(raw);
-  return { bitmap, image: await decodeBitmap(bitmap) };
+  return {
+    bitmap,
+    width,
+    height,
+    image: decode ? await decodeBitmap(bitmap) : null,
+  };
 }
 
 // GIF timestamps are in microseconds. Sample the frame visible at each
@@ -16024,11 +16082,7 @@ async function importGif(file) {
     start = frame,
     fps = scene.fps;
   const data = await file.arrayBuffer();
-  const bytes = new DataView(data);
-  const w = bytes.getUint16(6, true),
-    h = bytes.getUint16(8, true);
-  if (!w || !h || Math.max(w, h) > 8192 || w * h > 32000000)
-    throw Error("Choose a GIF under 8,192 px per side and 32 megapixels.");
+  const [w, h] = bitmapSize(data);
   const decoder = new ImageDecoder({
     data,
     type: "image/gif",
@@ -16142,15 +16196,23 @@ function sequenceDialog(files) {
     $("sequenceApply").disabled = true;
     try {
       if (frames > 1200) throw Error("Select Skip gaps for a sequence over 1,200 frames.");
-      let pixels = 0, width = 0, height = 0;
+      let pixels = 0;
       for (const {file,number} of list) {
-        const {bitmap,image} = await readImage(file);
-        pending.push({bitmap,image,file,number});
+        const {bitmap,width,height} = await readImage(file, false);
+        pending.push({bitmap,width,height,image:null,file,number});
         if (!dialog.open) return;
-        pixels += image.width * image.height;
+        pixels += width * height;
         if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
-        width = Math.max(width,image.width);
-        height = Math.max(height,image.height);
+      }
+      pixels = 0;
+      let width = 0, height = 0;
+      for (const item of pending) {
+        item.image = await decodeBitmap(item.bitmap);
+        if (!dialog.open) return;
+        pixels += item.image.width * item.image.height;
+        if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
+        width = Math.max(width,item.image.width);
+        height = Math.max(height,item.image.height);
       }
       if (timeline !== root || before !== JSON.stringify(doc))
         throw Error("Timeline changed during import. Reopen the sequence.");
@@ -16185,7 +16247,7 @@ function sequenceDialog(files) {
     } finally {
       $("sequenceApply").disabled = false;
       for (const {bitmap,image} of pending)
-        if (images.get(bitmap) !== image) image.close();
+        if (image && images.get(bitmap) !== image) image.close();
     }
   };
   dialog.showModal();

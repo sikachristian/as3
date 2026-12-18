@@ -37,7 +37,31 @@ assert.deepEqual(
   Object.keys(runtime).sort(),
   "Public runtime exports and TypeScript declarations must agree",
 );
-const { pose, graphicFrame } = runtime;
+const { pose, graphicFrame, bitmapSize } = runtime;
+const pngHeader = (w, h) => {
+  const bytes = new Uint8Array(24);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, w);
+  view.setUint32(20, h);
+  return bytes;
+};
+const jpegHeader = Uint8Array.of(
+  255, 216, 255, 192, 0, 11, 8, 0, 16, 0, 32, 1, 1, 17, 0,
+);
+const gifFrame = Uint8Array.of(
+  71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 0, 0, 0,
+  44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 1, 0, 0, 59,
+);
+assert.deepEqual(bitmapSize(pngHeader(32, 16)), [32, 16]);
+assert.deepEqual(bitmapSize(jpegHeader), [32, 16]);
+assert.deepEqual(bitmapSize(gifFrame), [1, 1]);
+assert.throws(() => bitmapSize(pngHeader(8193, 1)), /8,192/);
+assert.throws(() => bitmapSize(pngHeader(8000, 4001)), /32 megapixels/);
+const outsideGif = gifFrame.slice();
+outsideGif[15] = 1;
+assert.throws(() => bitmapSize(outsideGif), /Invalid or unsupported/);
+assert.throws(() => bitmapSize(Uint8Array.of(255, 216, 255, 218)), /Invalid/);
 const trimmedKeys = {
   keys: {
     2: { channels: ["rotation"], rotation: 30, tween: true },

@@ -1566,6 +1566,30 @@ export async function editor(origin, map) {
     const bad = Buffer.from(dataSWF);
     bad.writeUInt32LE(0xfffffff, 30);
     await invalidSWF(bad);
+    const oversizedSWF = Buffer.from(dataSWF),
+      pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    let pngAt = 0,
+      pngCount = 0;
+    while ((pngAt = oversizedSWF.indexOf(pngSignature, pngAt)) !== -1) {
+      oversizedSWF.writeUInt32BE(4000, pngAt + 16);
+      oversizedSWF.writeUInt32BE(4000, pngAt + 20);
+      pngAt += pngSignature.length;
+      pngCount++;
+    }
+    assert.equal(pngCount, 12);
+    await page.evaluate(() => {
+      window.realDecoder = window.createImageBitmap;
+      window.bitmapDecodeCalls = 0;
+      window.createImageBitmap = (...args) => {
+        window.bitmapDecodeCalls++;
+        return window.realDecoder(...args);
+      };
+    });
+    await invalidSWF(oversizedSWF);
+    assert.equal(await page.evaluate(() => window.bitmapDecodeCalls), 0);
+    await page.evaluate(() => {
+      window.createImageBitmap = window.realDecoder;
+    });
     await page.evaluate(() => {
       window.realDecoder = window.createImageBitmap;
       window.createImageBitmap = async () => ({
