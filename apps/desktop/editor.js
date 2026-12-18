@@ -4059,6 +4059,7 @@ function jointControls(svg, element, u) {
       "aria-label": u.name + " " + name,
     });
     handle.onpointerdown = (event) => {
+      event.preventDefault();
       event.stopPropagation();
       stop();
       const before = snapshot(),
@@ -4434,6 +4435,9 @@ function jointOverlay() {
         // Let the stage own the whole construction gesture, including presses
         // on an SVG handle. The selection tool still edits the actual joint.
         if (tool === "bone") return;
+        // Repainting moves the handles under the pointer. A native drag on
+        // an overlapping angle knob would cancel the captured pose gesture.
+        event.preventDefault();
         event.stopPropagation();
         stop();
         svg.setPointerCapture(event.pointerId);
