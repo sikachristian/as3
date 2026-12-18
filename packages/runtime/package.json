@@ -1,4 +1,4 @@
 {
   "name":"@sikahaus/runtime","version":"1.0.0-rc.1","private":true,"license":"MIT",
-  "type":"module","exports":"./index.js","types":"./index.d.ts","files":["index.js","index.d.ts","bytes.js","motion.js","audio-cues.js"]
+  "type":"module","exports":"./index.js","types":"./index.d.ts","files":["index.js","index.d.ts","bytes.js","motion.js","audio-cues.js","graphics.js","canvas-filters.js","native-controls.js","renderer.js"]
 }

@@ -14,6 +14,7 @@ export async function checkUncompressed(origin) {
 }
 
 export async function checkSeek(page) {
+  await checkRigSeek(page);
   await page.click("#fitTimeline");
   // Selecting a layer rebuilds the fitted grid. Seeking should reuse that grid.
   await page.locator("#rows .track .layerHead > button").first().click();
@@ -35,12 +36,22 @@ export async function checkSeek(page) {
         },
         n,
       ).shape.style;
+    // Two edits before either mount resolves must leave just the latest player.
+    const select = () =>
+      document.querySelector("#rows .track .layerHead > button").click();
+    select();
+    select();
+    await new Promise(requestAnimationFrame);
+    const canvas = document.querySelector("#art canvas");
     const input = document.querySelector("#frame");
     const rows = [...document.querySelectorAll("#rows .track")];
     const cells = rows.map((row) => row.children[2]);
     input.value = 2;
     input.dispatchEvent(new Event("change"));
     return {
+      reused:
+        canvas?.isConnected &&
+        document.querySelectorAll("#art canvas").length === 1,
       fits: document.querySelector("#rows").scrollLeft === 0,
       moved:
         rows.length > 1 &&
@@ -57,6 +68,7 @@ export async function checkSeek(page) {
     };
   });
   assert.deepEqual(result, {
+    reused: true,
     fits: true,
     moved: true,
     colors: [
@@ -65,4 +77,51 @@ export async function checkSeek(page) {
     ],
   });
   await page.click("#fitTimeline");
+}
+
+// Switching to FK moves an unkeyed goal. Returning to IK must be independent
+// of seek order, even with another chain whose goal has been removed.
+async function checkRigSeek(page) {
+  const [initial, bent, restored] = await page.evaluate(async () => {
+    const { createStagePreview } = await import("/stage-preview.js");
+    const doc = await (await fetch("/posing")).json();
+    const { scene } = doc;
+    const children = scene.symbols[scene.root].children;
+    const [arm, other] = children.filter((p) => p.ik);
+    other.ik.target = "missingGoal";
+    const goal = children.find((p) => p.name === arm.ik.target);
+    delete goal.keys;
+    arm.track = ["x", 1, 3, arm.x, arm.x + 40, "linear"];
+    arm.keys = { 2: { fk: true, shoulder: 45, flex: 30 } };
+    const art = document.createElement("div");
+    const preview = createStagePreview({
+      $: () => art,
+      canvasScene: () => structuredClone(scene),
+      contextStack: () => [],
+      offset: () => 0,
+    });
+    const output = [];
+    for (const frame of [1, 2, 1]) {
+      preview.draw({
+        doc,
+        path: [scene.root],
+        frame,
+        moving: true,
+        images: new Map(),
+      });
+      await new Promise(requestAnimationFrame);
+      const canvas = art.querySelector("canvas");
+      const scratch = new OffscreenCanvas(canvas.width, canvas.height);
+      const ctx = scratch.getContext("2d");
+      ctx.drawImage(canvas, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      output.push([
+        ...new Uint8Array(await crypto.subtle.digest("SHA-256", pixels.data)),
+      ]);
+    }
+    preview.dispose();
+    return output;
+  });
+  assert.notDeepEqual(initial, bent);
+  assert.deepEqual(initial, restored);
 }

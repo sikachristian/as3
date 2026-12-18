@@ -1,283 +1,14 @@
+import { GradientType, Matrix, GraphicsPathCommand, GraphicsPathWinding, Graphics, Point } from "./graphics.js";
+export { GradientType, Matrix, GraphicsPathCommand, GraphicsPathWinding, Graphics, Point };
+import { createControls } from "./native-controls.js";
+import { createRenderer } from "./renderer.js";
+import { filterChain } from "./canvas-filters.js";
 import { Endian, EOFError, ByteArray } from "./bytes.js";
 export { Endian, EOFError, ByteArray };
-import { limitSlide, easeAt, rotationDistance, pose, graphicElapsed, graphicFrame, solveBones, transforms, paintSkin } from "./motion.js";
+import { limitSlide, easeAt, rotationDistance, pose, graphicElapsed, graphicFrame, solveBones, transforms, paintSkin, sampleTrack } from "./motion.js";
 export { limitSlide, easeAt, rotationDistance, pose, graphicElapsed, graphicFrame, solveBones };
 import { cueTracks, publishedCues, connectCue } from "./audio-cues.js";
 export { cueTracks, publishedCues, connectCue };
-
-function rgba(color, alpha) {
-  return (
-    "rgba(" +
-    [(color >> 16) & 255, (color >> 8) & 255, color & 255, alpha].join(",") +
-    ")"
-  );
-}
-export const GradientType = Object.freeze({
-  LINEAR: "linear",
-  RADIAL: "radial",
-});
-export class Matrix {
-  constructor(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) {
-    this.setTo(a, b, c, d, tx, ty);
-  }
-  setTo(a, b, c, d, tx, ty) {
-    Object.assign(this, { a, b, c, d, tx, ty });
-  }
-  identity() {
-    this.setTo(1, 0, 0, 1, 0, 0);
-  }
-  clone() {
-    return new Matrix(this.a, this.b, this.c, this.d, this.tx, this.ty);
-  }
-  transformPoint(p) {
-    return new Point(
-      this.a * p.x + this.c * p.y + this.tx,
-      this.b * p.x + this.d * p.y + this.ty,
-    );
-  }
-  deltaTransformPoint(p) {
-    return new Point(this.a * p.x + this.c * p.y, this.b * p.x + this.d * p.y);
-  }
-  translate(x, y) {
-    this.tx += x;
-    this.ty += y;
-  }
-  concat(m) {
-    const { a, b, c, d, tx, ty } = this;
-    this.setTo(
-      m.a * a + m.c * b,
-      m.b * a + m.d * b,
-      m.a * c + m.c * d,
-      m.b * c + m.d * d,
-      m.a * tx + m.c * ty + m.tx,
-      m.b * tx + m.d * ty + m.ty,
-    );
-  }
-  scale(sx, sy) {
-    this.concat(new Matrix(sx, 0, 0, sy));
-  }
-  rotate(angle) {
-    const x = Math.cos(angle),
-      y = Math.sin(angle);
-    this.concat(new Matrix(x, y, -y, x));
-  }
-  invert() {
-    const { a, b, c, d, tx, ty } = this;
-    const det = a * d - b * c;
-    if (det === 0) return this.setTo(0, 0, 0, 0, -tx, -ty);
-    this.setTo(
-      d / det,
-      -b / det,
-      -c / det,
-      a / det,
-      (c * ty - d * tx) / det,
-      (b * tx - a * ty) / det,
-    );
-  }
-  createBox(sx, sy, rotation = 0, tx = 0, ty = 0) {
-    this.identity();
-    this.rotate(rotation);
-    this.scale(sx, sy);
-    this.translate(tx, ty);
-  }
-  createGradientBox(width, height, rotation = 0, tx = 0, ty = 0) {
-    this.createBox(
-      width / 1638.4,
-      height / 1638.4,
-      rotation,
-      tx + width / 2,
-      ty + height / 2,
-    );
-  }
-}
-function paintRamp(ctx, path, fill, winding) {
-  const { a, b, c, d, tx, ty } = fill.matrix;
-  const matrix = new DOMMatrix([a, b, c, d, tx, ty]);
-  const local = new Path2D();
-  local.addPath(path, matrix.inverse());
-  ctx.save();
-  ctx.transform(a, b, c, d, tx, ty);
-  const radius = 819.2;
-  const ramp =
-    fill.type === GradientType.LINEAR
-      ? ctx.createLinearGradient(-radius, 0, radius, 0)
-      : ctx.createRadialGradient(fill.focus * radius, 0, 0, 0, 0, radius);
-  for (const [at, color] of fill.stops) ramp.addColorStop(at, color);
-  ctx.fillStyle = ramp;
-  ctx.fill(local, winding);
-  ctx.restore();
-}
-export const GraphicsPathCommand = Object.freeze({
-  NO_OP: 0,
-  MOVE_TO: 1,
-  LINE_TO: 2,
-  CURVE_TO: 3,
-  WIDE_MOVE_TO: 4,
-  WIDE_LINE_TO: 5,
-  CUBIC_CURVE_TO: 6,
-});
-export const GraphicsPathWinding = Object.freeze({
-  EVEN_ODD: "evenOdd",
-  NON_ZERO: "nonZero",
-});
-export class Graphics {
-  constructor() {
-    this.clear();
-  }
-  clear() {
-    this.paths = [];
-    this.fill = null;
-    this.stroke = null;
-    this.active = null;
-    this.cx = this.cy = 0;
-  }
-  beginFill(color, alpha = 1) {
-    this.fill = rgba(color, alpha);
-    this.active = null;
-  }
-  beginGradientFill(
-    type,
-    colors,
-    alphas,
-    ratios,
-    matrix = null,
-    spread = "pad",
-    interpolation = "rgb",
-    focus = 0,
-  ) {
-    if (
-      !Object.values(GradientType).includes(type) ||
-      spread !== "pad" ||
-      interpolation !== "rgb"
-    )
-      throw Error("Unsupported gradient mode");
-    if (
-      !colors.length ||
-      colors.length !== alphas.length ||
-      colors.length !== ratios.length
-    )
-      throw Error("Invalid gradient stops");
-    this.fill = {
-      type,
-      focus: Math.max(-1, Math.min(1, focus)),
-      matrix: matrix?.clone() ?? new Matrix(),
-      stops: colors.map((color, i) => [
-        ratios[i] / 255,
-        rgba(color, alphas[i]),
-      ]),
-    };
-    this.active = null;
-  }
-  endFill() {
-    this.fill = null;
-    this.active = null;
-  }
-  lineStyle(thickness = NaN, color = 0, alpha = 1) {
-    this.stroke = Number.isNaN(thickness)
-      ? null
-      : { color: rgba(color, alpha), width: thickness || 1 };
-    this.active = null;
-  }
-  _path() {
-    if (!this.active) {
-      const path = new Path2D();
-      path.moveTo(this.cx, this.cy);
-      this.active = path;
-      this.paths.push({ path, fill: this.fill, stroke: this.stroke });
-    }
-    return this.active;
-  }
-  moveTo(x, y) {
-    this._path().moveTo(x, y);
-    this.cx = x;
-    this.cy = y;
-  }
-  lineTo(x, y) {
-    this._path().lineTo(x, y);
-    this.cx = x;
-    this.cy = y;
-  }
-  curveTo(cx, cy, x, y) {
-    this._path().quadraticCurveTo(cx, cy, x, y);
-    this.cx = x;
-    this.cy = y;
-  }
-  cubicCurveTo(a, b, c, d, x, y) {
-    this._path().bezierCurveTo(a, b, c, d, x, y);
-    this.cx = x;
-    this.cy = y;
-  }
-  drawPath(commands, data, winding = GraphicsPathWinding.EVEN_ODD) {
-    if (!Object.values(GraphicsPathWinding).includes(winding))
-      throw new RangeError("Invalid winding");
-    const path = new Path2D();
-    let x = this.cx,
-      y = this.cy,
-      i = 0;
-    path.moveTo(x, y);
-    const sizes = [0, 2, 2, 4, 4, 4, 6];
-    for (const op of commands) {
-      const size = sizes[op];
-      if (size === undefined || i + size > data.length)
-        throw new RangeError("Invalid path data");
-      if (!size) continue;
-      x = data[i + size - 2];
-      y = data[i + size - 1];
-      if (op === 1 || op === 4) path.moveTo(x, y);
-      else if (op === 2 || op === 5) path.lineTo(x, y);
-      else if (op === 3) path.quadraticCurveTo(data[i], data[i + 1], x, y);
-      else
-        path.bezierCurveTo(
-          data[i],
-          data[i + 1],
-          data[i + 2],
-          data[i + 3],
-          x,
-          y,
-        );
-      i += size;
-    }
-    this.paths.push({
-      path,
-      fill: this.fill,
-      stroke: this.stroke,
-      winding: winding.toLowerCase(),
-    });
-    this.active = null;
-    this.cx = x;
-    this.cy = y;
-  }
-  drawRect(x, y, w, h) {
-    this._path().rect(x, y, w, h);
-  }
-  drawRoundRect(x, y, w, h, ew, eh = ew) {
-    this._path().roundRect(x, y, w, h, { x: ew / 2, y: eh / 2 });
-  }
-  drawCircle(x, y, r) {
-    this.drawEllipse(x - r, y - r, r * 2, r * 2);
-  }
-  drawEllipse(x, y, w, h) {
-    const path = this._path();
-    path.moveTo(x + w, y + h / 2);
-    path.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-    path.closePath();
-  }
-  _paint(ctx) {
-    for (const { path, fill, stroke, winding = "evenodd" } of this.paths) {
-      if (fill?.matrix) paintRamp(ctx, path, fill, winding);
-      else if (fill) {
-        ctx.fillStyle = fill;
-        ctx.fill(path, winding);
-      }
-      if (stroke) {
-        ctx.lineWidth = stroke.width;
-        ctx.strokeStyle = stroke.color;
-        ctx.lineJoin = ctx.lineCap = "round";
-        ctx.stroke(path);
-      }
-    }
-  }
-}
 
 // Function constructors are required by Royale's generated base calls.
 export const BlendMode = Object.freeze({
@@ -934,65 +665,13 @@ export class MouseEvent extends Event {
     super(type, bubbles, cancelable);
   }
 }
-export class Point {
-  static distance(a, b) {
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  }
-  static interpolate(a, b, f) {
-    return new Point(b.x + (a.x - b.x) * f, b.y + (a.y - b.y) * f);
-  }
-  static polar(length, angle) {
-    return new Point(length * Math.cos(angle), length * Math.sin(angle));
-  }
-  setTo(x, y) {
-    this.x = x;
-    this.y = y;
-  }
-  copyFrom(p) {
-    this.setTo(p.x, p.y);
-  }
-  offset(dx, dy) {
-    this.x += dx;
-    this.y += dy;
-  }
-  equals(p) {
-    return this.x === p.x && this.y === p.y;
-  }
-  normalize(thickness) {
-    const len = this.length;
-    if (len) {
-      this.x *= thickness / len;
-      this.y *= thickness / len;
-    }
-  }
-  toString() {
-    return "(x=" + this.x + ", y=" + this.y + ")";
-  }
-
-  constructor(x = 0, y = 0) {
-    this.x = x;
-    this.y = y;
-  }
-  clone() {
-    return new Point(this.x, this.y);
-  }
-  add(p) {
-    return new Point(this.x + p.x, this.y + p.y);
-  }
-  subtract(p) {
-    return new Point(this.x - p.x, this.y - p.y);
-  }
-  get length() {
-    return Math.hypot(this.x, this.y);
-  }
-}
 export function placementMatrix(v, p) {
   const px = p.pivotX ?? 0,
     py = p.pivotY ?? 0;
   const matrix = new DOMMatrix()
-    .translate(v.x + px, v.y + py)
-    .rotate(v.rotation)
-    .scale(v.scaleX, v.scaleY);
+    .translateSelf(v.x + px, v.y + py)
+    .rotateSelf(v.rotation)
+    .scaleSelf(v.scaleX, v.scaleY);
   // Compose local X then Y shear. X alone preserves the decomposition
   // used by imported FLA files. Keep the registration translation last.
   const x = v.shearX ?? p.shearX, y = v.shearY ?? p.shearY;
@@ -1004,7 +683,7 @@ export function placementMatrix(v, p) {
     matrix.a += matrix.c * y;
     matrix.b += matrix.d * y;
   }
-  return matrix.translate(-px, -py);
+  return matrix.translateSelf(-px, -py);
 }
 // Source margins are local pixels, independent of the keyframe's scale.
 // Map each source interval into pre-transform coordinates so pivots,
@@ -2713,14 +2392,14 @@ function applyFrame(clip, linearExport = false) {
   if (!clip.children.length) return;
   for (const child of clip.children) {
     const p = child.placement;
-    // Imported exposure sheets often have thousands of fixed placements.
-    // A held drawing needs only its exposure interval and instance color.
-    if (!p.keys && !p.track && !p.ik && !p.perspective) {
+    // Held exposures and single-channel tracks don't need a full pose.
+    if (!p.keys && !p.ik && !p.perspective) {
       child._shown = !p.show || (clip._frame >= p.show[0] && clip._frame <= p.show[1]);
       child._colorEffect = p.colorEffect;
       child._shape = undefined;
       if (p.sync && (!linearExport || child._shown))
         child.enter(graphicFrame(p, clip._frame, child.totalFrames));
+      if (p.track) child[p.track[0]] = sampleTrack(p.track, clip._frame);
       continue;
     }
     const v = pose(p, clip._frame);
@@ -2881,114 +2560,10 @@ export async function createPlayer({
   const ctx = canvas.getContext("2d");
   const clips = [];
   const controls = new WeakMap();
+  const inputState = { keyPress: null };
   const lists = new Set();
-  // Canvas buttons keep their authored Hit frame for pointer interaction.
-  // Native peers supply focus, accessible names and keyboard activation.
-  const peers = new WeakMap();
-  let keyPress = null;
-  function expose(clip, p, def) {
-    const state = def.stateButton && p.symbol !== scene.root;
-    let node = clip.button;
-    if (
-      !node &&
-      (state ||
-        def.canvasText ||
-        p.accessibleName ||
-        p.description ||
-        p.tabIndex)
-    ) {
-      node = document.createElement(state ? "button" : "span");
-      node.style.cssText =
-        "position:absolute;pointer-events:none;border:0;background:transparent;padding:0;outline-offset:2px";
-      if (state) {
-        node.onblur = () => {
-          keyPress = null;
-          paint();
-        };
-      } else if (def.canvasText) {
-        node.setAttribute("role", "status");
-        node.style.color = "transparent";
-        node.style.overflow = "hidden";
-      } else node.setAttribute("role", "img");
-      node.setAttribute("aria-label", p.accessibleName || p.name);
-      peers.set(clip, node);
-      host.append(node);
-    }
-    if (!node) return;
-    if (p.accessibleName) node.setAttribute("aria-label", p.accessibleName);
-    if (p.description) node.setAttribute("aria-description", p.description);
-    controls.set(node, clip);
-  }
-  function accessAttribute(node, key, value) {
-    if (value) {
-      if (node.getAttribute(key) !== value) node.setAttribute(key, value);
-    } else if (node.hasAttribute(key)) node.removeAttribute(key);
-  }
-  function updateAccess(clip, shown, context) {
-    const peer = peers.get(clip);
-    const node = peer || clip.button;
-    if (!node) return;
-    const p = clip.placement;
-    const props = clip.accessibilityProperties;
-    // Native fields expose their current value independently from their name.
-    // Mirror canvas text only on change to avoid repeated announcements.
-    if (clip.def.canvasText && node.textContent !== clip.text)
-      node.textContent = clip.text;
-    const fallback =
-      clip instanceof ComboBox
-        ? clip.name || "ComboBox"
-        : p.accessibleName || clip.def.label || (!clip.def.button && p.name);
-    accessAttribute(node, "aria-label", props?.name || fallback);
-    accessAttribute(
-      node,
-      "aria-description",
-      props?.description || p.description,
-    );
-    let excluded = p.decorative || props?.silent;
-    let skip = !clip.tabEnabled || clip.def.field === "output";
-    for (let parent = clip.parent; parent; parent = parent.parent) {
-      const ancestor = parent.placement;
-      if (!parent.tabChildren) skip = true;
-      if (
-        ancestor.decorative ||
-        ancestor.hideChildren ||
-        parent.accessibilityProperties?.silent ||
-        parent.accessibilityProperties?.forceSimple ||
-        parent.def.stateButton
-      )
-        excluded = true;
-    }
-    const tabIndex =
-      excluded || skip
-        ? -1
-        : clip.tabIndex > 0
-          ? clip.tabIndex
-          : node.tagName === "BUTTON" ||
-              node.tagName === "SELECT" ||
-              clip.def.field === "input"
-            ? 0
-            : -1;
-    if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
-    if (excluded) node.setAttribute("aria-hidden", "true");
-    else node.removeAttribute("aria-hidden");
-    if (!peer) return;
-    node.hidden = !shown || excluded || !running;
-    node.disabled = !clip.enabled;
-    const { a, b, c, d, e, f } = context.getTransform();
-    const scale = devicePixelRatio;
-    const { w = 1, h = 1, left = 0, top = 0 } = clip.def;
-    node.style.width = (100 * w) / scene.width + "%";
-    node.style.height = (100 * h) / scene.height + "%";
-    node.style.left =
-      (100 * (e + a * left + c * top)) / scale / scene.width + "%";
-    node.style.top =
-      (100 * (f + b * left + d * top)) / scale / scene.height + "%";
-    node.style.transformOrigin = "0 0";
-    node.style.transform =
-      "matrix(" +
-      [a / scale, b / scale, c / scale, d / scale, 0, 0].join(",") +
-      ")";
-  }
+  const { peers, mountControl, updateAccess, mountVideoBar, videoBars } =
+    createControls({ scene, host, controls, Event, ComboBox, paint, inputState, isRunning: () => running });
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "Movie stage");
   let running = false,
@@ -3108,57 +2683,6 @@ export async function createPlayer({
     tone.start(t);
     tone.stop(t + 0.56);
   }
-  // Published playback chrome stays outside the canvas and rendered movies.
-  const videoBars = new Map();
-  function mountVideoBar(clip, settings) {
-    const bar = document.createElement("div");
-    const dark = settings.skin === "dark";
-    bar.dataset.videoControls = "";
-    bar.setAttribute("role", "group");
-    bar.setAttribute("aria-label", "Video controls · " + clip.name);
-    bar.style.cssText = "position:absolute;display:flex;align-items:center;box-sizing:border-box;transform-origin:0 0;gap:3px;padding:2px;color:" +
-      (dark ? "#fff;background:#101319e6" : "#141921;background:#fffffff0");
-    const toggle = document.createElement("button");
-    toggle.style.cssText = "padding:0;border:0;background:transparent;color:inherit;cursor:pointer;flex:none";
-    const seek = document.createElement("input");
-    seek.type = "range";
-    seek.min = 1;
-    seek.max = clip.totalFrames;
-    seek.setAttribute("aria-label", "Seek video");
-    seek.style.cssText = "min-width:0;flex:1;cursor:pointer;margin:0";
-    bar.append(toggle, seek);
-    host.append(bar);
-    toggle.onclick = () => {
-      if (clip.isPlaying) clip.stop();
-      else if (clip._frame === clip.totalFrames) clip.gotoAndPlay(1);
-      else clip.play();
-      paint();
-    };
-    seek.oninput = () => {
-      clip.enter(seek.valueAsNumber, true);
-      paint();
-    };
-    const h = Math.min(32, clip.def.h);
-    videoBars.set(clip, (ctx, shown) => {
-      bar.style.display = shown ? "flex" : "none";
-      if (!shown) return;
-      const s = devicePixelRatio;
-      const { a, b, c, d, e, f } = ctx.getTransform().translate(0, clip.def.h - h);
-      bar.style.transform = "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
-      bar.style.left = (100 * e) / s / scene.width + "%";
-      bar.style.top = (100 * f) / s / scene.height + "%";
-      bar.style.width = (100 * clip.def.w) / scene.width + "%";
-      bar.style.height = (100 * h) / scene.height + "%";
-      bar.style.opacity = ctx.globalAlpha;
-      toggle.style.width = (85 * h) / scene.width + "cqw";
-      toggle.style.fontSize = (50 * h) / scene.width + "cqw";
-      toggle.disabled = seek.disabled = !running;
-      toggle.textContent = clip.isPlaying ? "Ⅱ" : "▶";
-      toggle.setAttribute("aria-label", clip.isPlaying ? "Pause video" : "Play video");
-      seek.value = clip._frame;
-      seek.setAttribute("aria-valuetext", "Frame " + clip._frame + " of " + clip.totalFrames);
-    });
-  }
   function mount(clip, p) {
     clips.push(clip);
     const def = scene.symbols[p.symbol];
@@ -3247,86 +2771,7 @@ export async function createPlayer({
     for (const child of clip.children)
       if (child.placement.mask)
         child.mask = clip.getChildByName(child.placement.mask);
-    if (def.canvasText) clip.text = def.text;
-    else if (def.field) {
-      const input = def.field === "input";
-      const element = document.createElement(
-        input
-          ? def.mode === "multiline" || def.mode === "nowrap"
-            ? "textarea"
-            : "input"
-          : "output",
-      );
-      element.setAttribute("aria-label", def.label ?? p.name);
-      element.value = def.text;
-      element.dir = def.direction ?? "auto";
-      if (def.mode === "nowrap") element.wrap = "off";
-
-      if (input) {
-        if (def.mode === "password") element.type = "password";
-        if (def.maxChars) element.maxLength = def.maxChars;
-        element.oninput = () =>
-          clip.dispatchEvent(new Event(Event.CHANGE, true));
-        clip.setSelection = (start, end) =>
-          element.setSelectionRange(start, end);
-        clip.replaceSelectedText = (text) =>
-          element.setRangeText(
-            text,
-            element.selectionStart,
-            element.selectionEnd,
-            "end",
-          );
-        Object.defineProperties(clip, {
-          selectionBeginIndex: { get: () => element.selectionStart },
-          selectionEndIndex: { get: () => element.selectionEnd },
-          caretIndex: {
-            get: () =>
-              element.selectionDirection === "backward"
-                ? element.selectionStart
-                : element.selectionEnd,
-          },
-        });
-      }
-      clip.appendText = (text) => (element.value += text);
-      Object.defineProperty(clip, "length", {
-        get: () => element.value.length,
-      });
-      element.style.cssText =
-        "position:absolute;display:flex;align-items:center;box-sizing:border-box;white-space:pre-wrap;overflow:hidden;border:0;padding:" +
-        (input ? "0 1em" : "0");
-      element.style.resize = "none";
-      if (!input)
-        element.style.userSelect = def.selectable === false ? "none" : "text";
-      if (def.extending || def.mode === "nowrap")
-        element.style.whiteSpace = "pre";
-      element.style.overflowWrap = "anywhere";
-      element.style.backgroundColor = def.fill ?? "transparent";
-      element.style.color = def.ink ?? "#fff";
-      Object.defineProperty(clip, "text", {
-        get: () => element.value,
-        set: (value) => (element.value = value),
-      });
-      clip.button = element;
-      host.append(element);
-    }
-    if (def.button) {
-      const button = document.createElement("button");
-      button.textContent = def.button;
-      button.style.cssText =
-        "position:absolute;width:22%;height:15%;font:600 1rem monospace;border:0;color:#122633;cursor:pointer";
-      button.dataset.as3Button = "";
-      button.style.setProperty("--up", def.fill ?? "#ffb947");
-      button.style.setProperty("--over", def.over ?? "#ffcc77");
-      button.style.setProperty("--down", def.down ?? "#d68d22");
-      button.style.setProperty(
-        "--hit",
-        (-100 * Math.max(0, def.hit ?? 0)) / scene.width + "cqw",
-      );
-      button.style.color = def.ink ?? "#122633";
-      clip.button = button;
-      host.append(button);
-    }
-    expose(clip, p, def);
+    mountControl(clip, p, def);
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
@@ -3386,7 +2831,7 @@ export async function createPlayer({
     const target = controls.get(e.target) ?? root;
     if (!target.dispatchEvent(event)) e.preventDefault();
     if (target.def.stateButton && (e.key === " " || e.key === "Enter")) {
-      keyPress = e.type === "keydown" && !e.defaultPrevented ? target : null;
+      inputState.keyPress = e.type === "keydown" && !e.defaultPrevented ? target : null;
       if (e.repeat) e.preventDefault();
     }
     paint();
@@ -3505,380 +2950,11 @@ export async function createPlayer({
     for (const name of pointerEvents) node[name] = pointer;
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
-  const blends = {
-    add: "lighter",
-    hardlight: "hard-light",
-    layer: "source-over",
-  };
-  function filterChain(value, scale) {
-    return (
-      [value]
-        .flat()
-        .filter((fx) => !fx.disabled)
-        .map((fx) => effectStyle(fx, scale))
-        .join(" ") || "none"
-    );
-  }
-  function relief(fx) {
-    return ["bevel", "gradientBevel", "gradientGlow"].includes(fx.type);
-  }
-  function displacement(fx, scale) {
-    const angle = (fx.angle * Math.PI) / 180;
-    return [
-      Math.round(fx.distance * scale * Math.cos(angle)),
-      Math.round(fx.distance * scale * Math.sin(angle)),
-    ];
-  }
-  function effectStyle(fx, scale) {
-    if (fx.type === "color")
-      return `brightness(${fx.brightness}%) contrast(${fx.contrast}%) saturate(${fx.saturation}%) hue-rotate(${fx.hue}deg)`;
-    const radius = fx.radius * scale + "px";
-    if (fx.type === "blur") return "blur(" + radius + ")";
-    // Live DOM form controls retain native interaction. Approximate their
-    // relief with CSS shadows, using the actual ramp colors.
-    if (relief(fx)) {
-      const [x, y] = displacement(fx, scale);
-      const shadow = (s, sign) =>
-        `drop-shadow(${x * sign}px ${y * sign}px ${radius} ${s.color}${Math.round(
-          s.alpha * 255,
-        )
-          .toString(16)
-          .padStart(2, "0")})`;
-      if (fx.type === "gradientGlow") return shadow(fx.gradientStops[1], 1);
-      return (
-        shadow(fx.gradientStops[0], 1) +
-        " " +
-        shadow(fx.gradientStops.at(-1), -1)
-      );
-    }
-    const offset =
-      fx.type === "glow"
-        ? "0px 0px"
-        : fx.x * scale + "px " + fx.y * scale + "px";
-    return `drop-shadow(${offset} ${radius} ${fx.color})`;
-  }
-  function pass(src, out, lines, length, stride, step, size, channels) {
-    const divisor = 2 * size + 1;
-    for (let line = 0; line < lines; line++)
-      for (let c = 0; c < channels; c++) {
-        const base = line * stride + c;
-        let sum = 0;
-        for (let i = 0; i <= Math.min(size, length - 1); i++)
-          sum += src[base + i * step];
-        for (let i = 0; i < length; i++) {
-          out[base + i * step] = sum / divisor;
-          if (i >= size) sum -= src[base + (i - size) * step];
-          if (i + size + 1 < length) sum += src[base + (i + size + 1) * step];
-        }
-      }
-  }
-  // A signed difference between opposing samples of the softened alpha
-  // mask gives the two bevel faces. A glow uses the one-sided silhouette.
-  function blurMask(fx, d, w, h, radius) {
-    const mask = new Uint8ClampedArray(w * h);
-    const temp = new Uint8ClampedArray(mask.length);
-    for (let i = 0; i < mask.length; i++) mask[i] = d[4 * i + 3];
-    const size = Math.round(radius);
-    for (let k = 0; k < Math.min(3, Number(fx.quality ?? 3)); k++) {
-      pass(mask, temp, h, w, w, 1, size, 1);
-      pass(temp, mask, w, h, 1, w, Math.round((fx.radiusY ?? fx.radius) * devicePixelRatio), 1);
-    }
-    return mask;
-  }
-  function shadeRelief(fx, d, w, h, radius) {
-    const mask = blurMask(fx, d, w, h, radius);
-    const [dx, dy] = displacement(fx, devicePixelRatio);
-    const sample = (x, y) =>
-      x >= 0 && y >= 0 && x < w && y < h ? mask[y * w + x] : 0;
-    const ramp = new OffscreenCanvas(511, 1).getContext("2d");
-    const paint = ramp.createLinearGradient(0.5, 0, 510.5, 0);
-    for (const stop of fx.gradientStops)
-      paint.addColorStop(
-        stop.offset,
-        stop.color +
-          Math.round(stop.alpha * 255)
-            .toString(16)
-            .padStart(2, "0"),
-      );
-    ramp.fillStyle = paint;
-    ramp.fillRect(0, 0, 511, 1);
-    const colors = ramp.getImageData(0, 0, 511, 1).data;
-    // Canvas gradients can dither even the endpoint samples. Bevels use
-    // those two samples for entire faces, so preserve the exact stop RGBA.
-    for (const [index, stop] of [[0, fx.gradientStops[0]], [510, fx.gradientStops.at(-1)]]) {
-      const rgb = parseInt(stop.color.slice(1), 16);
-      colors.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, Math.round(stop.alpha * 255)], index * 4);
-    }
-    const glow = fx.type === "gradientGlow";
-    const intensity = fx.strength / 100;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const i = 4 * (y * w + x);
-        const a = d[i + 3] / 255;
-        const inside = a > 0;
-        if (
-          (inside && fx.region === "outer") ||
-          (!inside && fx.region === "inner")
-        ) {
-          if (fx.knockout) d[i + 3] = 0;
-          continue;
-        }
-        const back = sample(x - dx, y - dy);
-        const value = glow
-          ? inside
-            ? 255 - back
-            : back
-          : sample(x + dx, y + dy) - back;
-        const amount = Math.abs(value) / 255;
-        const stop =
-          4 *
-          (glow
-            ? 2 * value
-            : fx.type === "bevel"
-              ? value > 0
-                ? 510
-                : 0
-              : 255 + value);
-        const alpha = Math.min(
-          1,
-          (intensity * amount * colors[stop + 3]) / 255,
-        );
-        const layer = inside ? alpha * a : alpha;
-        const base = fx.knockout ? 0 : a * (1 - alpha);
-        const total = base + layer;
-        if (total)
-          for (let c = 0; c < 3; c++)
-            d[i + c] = (base * d[i + c] + layer * colors[stop + c]) / total;
-        d[i + 3] = total * 255;
-      }
-  }
-  // WebKit can accept an expando named filter without filtering the canvas.
-  // Compose the isolated layer before applying its blend mode to the parent.
-  function customFilter(fx) {
-    return relief(fx) || (fx.radiusY !== undefined && fx.radiusY !== fx.radius) ||
-      fx.region === "inner" || fx.knockout || fx.hideObject ||
-      (fx.opacity ?? 100) !== 100 || (fx.strength ?? 100) !== 100;
-  }
-  function shadeShadow(context, fx, w, h, radius) {
-    const image = context.getImageData(0, 0, w, h), d = image.data;
-    const mask = blurMask(fx, d, w, h, radius);
-    // Glow has no offset. Compact projects may omit both shadow fields.
-    const dx = fx.type === "glow" ? 0 : Math.round(devicePixelRatio * fx.x);
-    const dy = fx.type === "glow" ? 0 : Math.round(devicePixelRatio * fx.y);
-    const rgb = [1,3,5].map(i => parseInt(fx.color.slice(i,i+2),16));
-    const intensity = (fx.opacity ?? 100) * (fx.strength ?? 100) / 10000;
-    const inner = fx.region === "inner";
-    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
-      const i = 4*(y*w+x), u=x-dx, v=y-dy;
-      const source = d[i+3]/255;
-      const shadow = u>=0 && v>=0 && u<w && v<h ? mask[v*w+u]/255 : 0;
-      const alpha = Math.min(1, (inner ? 1-shadow : shadow) * intensity);
-      const original = fx.hideObject || fx.knockout ? 0 : source;
-      const base = inner ? original*(1-alpha) : original;
-      const tint = alpha * (inner ? source : fx.hideObject && !fx.knockout ? 1 : 1-source);
-      const total = base+tint;
-      if (total) for (let c=0;c<3;c++) d[i+c]=(base*d[i+c]+tint*rgb[c])/total;
-      d[i+3]=255*total;
-    }
-    context.putImageData(image,0,0);
-  }
-  function softwareFilters(context, stack) {
-    const { width: w, height: h } = context.canvas;
-    for (const fx of [stack].flat()) {
-      if (fx.disabled) continue;
-      const radius = fx.radius * devicePixelRatio;
-      if (fx.type === "shadow" || fx.type === "glow") {
-        if (customFilter(fx)) {
-          shadeShadow(context, fx, w, h, radius);
-          continue;
-        }
-        const source = new OffscreenCanvas(w, h);
-        source.getContext("2d").drawImage(context.canvas, 0, 0);
-        context.save();
-        context.resetTransform();
-        context.clearRect(0, 0, w, h);
-        context.shadowColor = fx.color;
-        context.shadowBlur = 2 * radius;
-        if (fx.type === "shadow") {
-          context.shadowOffsetX = fx.x * devicePixelRatio;
-          context.shadowOffsetY = fx.y * devicePixelRatio;
-        }
-        context.drawImage(source, 0, 0);
-        context.restore();
-        continue;
-      }
-      const pixels = context.getImageData(0, 0, w, h),
-        d = pixels.data;
-      if (relief(fx)) shadeRelief(fx, d, w, h, radius);
-      else if (fx.type === "color") {
-        const brightness = fx.brightness / 100,
-          contrast = fx.contrast / 100,
-          sat = fx.saturation / 100,
-          angle = (fx.hue * Math.PI) / 180;
-        const cos = Math.cos(angle),
-          sin = Math.sin(angle);
-        const adjust = (v) =>
-          Math.min(
-            255,
-            Math.max(
-              0,
-              (Math.min(255, v * brightness) - 127.5) * contrast + 127.5,
-            ),
-          );
-        for (let i = 0; i < d.length; i += 4) {
-          const red = adjust(d[i]),
-            green = adjust(d[i + 1]),
-            blue = adjust(d[i + 2]);
-          const y = 0.213 * red + 0.715 * green + 0.072 * blue;
-          const r = (red - y) * sat,
-            g = (green - y) * sat,
-            b = (blue - y) * sat;
-          d[i] = y + cos * r + sin * b;
-          d[i + 1] = y + cos * g + sin * (0.143 * r + 0.14 * g - 0.283 * b);
-          d[i + 2] = y + cos * b - sin * r;
-        }
-      } else {
-        // Three separable box passes approximate a Gaussian. Premultiply to
-        // keep transparent pixels from darkening colored edges.
-        const size = Math.round(radius);
-        const temp = new Uint8ClampedArray(d.length);
-        for (let i = 0; i < d.length; i += 4)
-          for (let c = 0; c < 3; c++) d[i + c] *= d[i + 3] / 255;
-        for (let k = 0; k < 3; k++) {
-          pass(d, temp, h, w, w * 4, 4, size, 4);
-          pass(temp, d, w, h, 4, w * 4, Math.round((fx.radiusY ?? fx.radius) * devicePixelRatio), 4);
-        }
-        for (let i = 0; i < d.length; i += 4)
-          if (d[i + 3]) for (let c = 0; c < 3; c++) d[i + c] *= 255 / d[i + 3];
-      }
-      context.putImageData(pixels, 0, 0);
-    }
-  }
-  // Project a flat display list around its registration point. Inverse-map
-  // the image so oblique edges have no gaps between triangular patches.
-  function projectPlane(target, parent, clip, angles) {
-    const p = clip.placement, camera = p.perspective;
-    const local = placementMatrix(clip, p).translate(camera.x, camera.y);
-    const basis = camera.global
-      ? parent.translate(local.e, local.f)
-      : parent.multiply(local);
-    const lens = new DOMMatrix();
-    lens.m34 = 1 / camera.distance;
-    const matrix = basis.multiply(lens)
-      .translate(0, 0, angles.depth)
-      .rotate(angles.tiltX, angles.tiltY, 0)
-      .multiply(basis.inverse());
-    // Restrict the homography to z=0 before inversion.
-    matrix.m13 = matrix.m23 = matrix.m43 = 0;
-    matrix.m31 = matrix.m32 = matrix.m34 = 0;
-    matrix.m33 = 1;
-    const inv = matrix.inverse();
-    const { width, height } = target.canvas;
-    const src = target.getImageData(0, 0, width, height).data;
-    const result = target.createImageData(width, height);
-    const dst = result.data;
-    for (let y = 0; y < height; y++) {
-      let u = inv.m21 * (y + 0.5) + inv.m41 + inv.m11 / 2;
-      let v = inv.m22 * (y + 0.5) + inv.m42 + inv.m12 / 2;
-      let w = inv.m24 * (y + 0.5) + inv.m44 + inv.m14 / 2;
-      for (let x = 0; x < width; x++, u += inv.m11, v += inv.m12, w += inv.m14) {
-        const a = u / w, b = v / w;
-        if (!(w > 0 && a >= 0 && a < width && b >= 0 && b < height)) continue;
-        // Interpolate premultiplied samples to avoid dark outlines on
-        // translucent artwork, then return straight RGBA to ImageData.
-        const sx = Math.max(0, a - 0.5), sy = Math.max(0, b - 0.5);
-        const left = Math.floor(sx), top = Math.floor(sy);
-        const dx = sx - left, dy = sy - top;
-        const tl = 4 * (top * width + left);
-        const tr = tl + 4 * Math.min(1, width - 1 - left);
-        const bl = tl + 4 * width * Math.min(1, height - 1 - top);
-        const br = bl + tr - tl;
-        const one = src[tl+3] * (1-dx) * (1-dy), two = src[tr+3] * dx * (1-dy);
-        const three = src[bl+3] * (1-dx) * dy, four = src[br+3] * dx * dy;
-        const alpha = one + two + three + four;
-        if (!alpha) continue;
-        const j = (y * width + x) * 4;
-        dst[j+3] = alpha;
-        for (let k = 0; k < 3; k++)
-          dst[j+k] = (one*src[tl+k] + two*src[tr+k] +
-            three*src[bl+k] + four*src[br+k]) / alpha;
-      }
-    }
-    target.putImageData(result, 0, 0);
-  }
-  const surfaces = new WeakMap();
-  let slicing = false, canvasOnly = false;
-  function render(clip, ancestorShown = true, output = ctx) {
-    // Interactive playback still visits hidden descendants to synchronize
-    // accessibility peers, video controls and native fields.
-    if (canvasOnly && (!ancestorShown || !clip.visible || clip._shown === false)) return;
-    let target = output;
-    const fx = clip.placement.effect;
-    const transform = clip._colorEffect?.values;
-    if (ancestorShown && clip.visible && clip._shown !== false &&
-        (clip._plane || clip.blendMode !== BlendMode.NORMAL || transform || (fx && !clip.button))) {
-      if (!surfaces.has(clip))
-        surfaces.set(
-          clip,
-          new OffscreenCanvas(canvas.width, canvas.height).getContext("2d"),
-        );
-      target = surfaces.get(clip);
-      if (
-        target.canvas.width !== canvas.width ||
-        target.canvas.height !== canvas.height
-      ) {
-        target.canvas.width = canvas.width;
-        target.canvas.height = canvas.height;
-      }
-      target.reset();
-      target.setTransform(output.getTransform());
-    }
-    renderContents(clip, ancestorShown, target);
-    if (target !== output) {
-      output.save();
-      output.resetTransform();
-      output.globalCompositeOperation =
-        blends[clip.blendMode] ?? clip.blendMode;
-      if (clip._plane) projectPlane(target, target.getTransform(), clip, clip._plane);
-      if (transform) {
-        const pixels=target.getImageData(0,0,target.canvas.width,target.canvas.height);
-        const data=pixels.data;
-        for(let i=0;i<data.length;i+=4) {
-          if(!data[i+3]) continue;
-          for(let k=0;k<4;k++) data[i+k]=data[i+k]*transform[k]/100+transform[k+4];
-        }
-        target.putImageData(pixels,0,0);
-      }
-      if (fx) {
-        if ("filter" in output && ![fx].flat().some(customFilter))
-          output.filter = filterChain(fx, devicePixelRatio);
-        else softwareFilters(target, fx);
-      }
-      output.drawImage(target.canvas, 0, 0);
-      output.restore();
-    }
-  }
-  function renderContents(clip, ancestorShown, ctx) {
-    const shown =
-      ancestorShown && clip.visible && clip._shown !== false && !isMask(clip);
-    ctx.save();
-    if (clip.mask && clip.parent) ctx.clip(maskPath(clip.mask));
-    if (shown && clip._mesh) {
-      ctx.save();
-      ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
-      paintSkin(ctx, clip);
-      ctx.restore();
-    }
-    if (shown && clip._wire && !clip._mesh && !clip._covered) {
-      ctx.save();
-      ctx.strokeStyle = clip._wire;
-      ctx.lineWidth = 1.4;
-      ctx.stroke(maskPath(clip, true));
-      ctx.restore();
-    }
-    const m = placementMatrix(clip, clip.placement);
-    ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-    ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
+  const renderStage = createRenderer({
+    ctx, canvas, BlendMode, placementMatrix, sliceRegions, artwork, drawClassicText,
+    maskPath, updateControls,
+  });
+  function updateControls(clip, shown, ctx, render) {
     if (clip instanceof ComboBox && !lists.has(clip)) {
       lists.add(clip);
       host.append(clip.button);
@@ -3944,7 +3020,7 @@ export async function createPlayer({
     }
     if (clip.def.stateButton && clip.parent) {
       const state =
-        clip.enabled && keyPress === clip
+        clip.enabled && inputState.keyPress === clip
           ? 3
           : hover === clip && clip.enabled
             ? pressed === clip
@@ -3968,46 +3044,13 @@ export async function createPlayer({
         }
       }
     }
-    const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
-    // Render vector children directly into each clipped region. Nested
-    // grids are suppressed to bound work to nine passes per subtree.
-    const cells = rigid && !slicing && sliceRegions(clip);
-    if (cells) {
-      slicing = true;
-      for (const { x, y, width, height, a, d, e, f } of cells) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, width, height);
-        ctx.clip();
-        ctx.transform(a, 0, 0, d, e, f);
-        drawBody(clip, ctx, rigid, shown);
-        ctx.restore();
-      }
-      slicing = false;
-    } else drawBody(clip, ctx, rigid, shown);
-    ctx.restore();
-  }
-  function drawBody(clip, ctx, rigid, shown) {
-    if (rigid && clip.bitmap) {
-      const smooth = ctx.imageSmoothingEnabled;
-      ctx.imageSmoothingEnabled = clip.def.smoothing !== false;
-      ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
-      ctx.imageSmoothingEnabled = smooth;
-    }
-    if (rigid) artwork(ctx, clip);
-    // Imported text paints at its actual display-list depth. Native
-    // inputs and buttons retain their interactive HTML elements.
-    if (rigid && clip.def.canvasText) drawClassicText(ctx, clip);
-    if (shown && !clip._wire) clip.graphics._paint(ctx);
-    solveBones(clip.children, clip._frame, clip._fps);
-    for (const child of clip.children) render(child, shown, ctx);
   }
   function paint() {
     if (sound && running) for (const track of streaming) syncStream(track);
     ctx.clearRect(0, 0, scene.width, scene.height);
     // Plain MovieClip playback has no document class updating native UI.
     // Recheck each frame in case controls were mounted after initialization.
-    canvasOnly = linearExport || (Main === MovieClip && host.childElementCount === 2);
+    const canvasOnly = linearExport || (Main === MovieClip && host.childElementCount === 2);
     if (!canvasOnly) for (const clip of clips)
       if (clip.root !== root) {
         videoBars.get(clip)?.(ctx, false);
@@ -4022,7 +3065,7 @@ export async function createPlayer({
         for (const name of pointerEvents) list.button[name] = null;
       }
     }
-    render(root);
+    renderStage(root, canvasOnly);
   }
   function resize() {
     const scale = devicePixelRatio;
@@ -4034,6 +3077,12 @@ export async function createPlayer({
   // The editor strips frame scripts for movie and sprite capture. Independent
   // MovieClips keep ticking even when their parent is off the display list.
   const clocks = linearExport && clips.filter(c => c.isPlaying && !c.def.stateButton);
+  // Frame events never bubble. Preserve custom dispatch and look up listeners
+  // at delivery time because an earlier handler can change later subscriptions.
+  function frameEvent(clip, type) {
+    if (clip.dispatch !== EventDispatcher.prototype.dispatch || clip.listeners.has(type))
+      clip.dispatch(new Event(type));
+  }
   function tick() {
     if (clocks) {
       for (const clip of clocks) clip.enter(clip._frame % clip.totalFrames + 1);
@@ -4045,7 +3094,7 @@ export async function createPlayer({
       for (const child of c.children) visit(child);
     }
     visit(root);
-    for (const c of active) c.dispatch(new Event(Event.ENTER_FRAME));
+    for (const c of active) frameEvent(c, Event.ENTER_FRAME);
     for (const c of active)
       if (c.isPlaying && !c.def.stateButton && c.root === root) {
         if (autoplay && c.placement.player && c._frame === c.totalFrames &&
@@ -4054,7 +3103,7 @@ export async function createPlayer({
           c.dispatchEvent(new Event(Event.COMPLETE));
         } else c.enter((c._frame % c.totalFrames) + 1);
       }
-    for (const c of active) c.dispatch(new Event(Event.EXIT_FRAME));
+    for (const c of active) frameEvent(c, Event.EXIT_FRAME);
   }
   function loop(now) {
     // Do not subtract elapsed time when resuming in an already active frame.

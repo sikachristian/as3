@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const allFrames = process.argv.includes("--all-frames");
+const port = Number(
+  process.argv.slice(2).find((arg) => arg !== "--all-frames") ?? 4174,
+);
+const browser = await chromium.launch(
+  process.env.CHROME_BIN
+    ? { executablePath: process.env.CHROME_BIN }
+    : { channel: "chrome" },
+);
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1366, height: 860 },
+  });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("http://127.0.0.1:" + port, { waitUntil: "networkidle" });
+  for (const name of ["station", "posing", "airtime", "crowd", "exposures"]) {
+    const project = await page.evaluate(async (name) => {
+      if (name === "airtime" || name === "posing")
+        return (await fetch("/" + name)).json();
+      const [doc] = await (await fetch("/examples")).json();
+      if (name === "exposures") {
+        const root = doc.scene.symbols[doc.scene.root];
+        root.frames = 48;
+        root.children = Array.from({ length: 1200 }, (_, i) => ({
+          name: "signal" + i,
+          symbol: "light",
+          x: 10 + (i % 60) * 13,
+          y: 10 + Math.floor(i / 60) * 17,
+          show: [(i % 12) + 1, 36 + (i % 12)],
+        }));
+      }
+      if (name === "crowd") {
+        const root = doc.scene.symbols[doc.scene.root];
+        root.children = Array.from({ length: 120 }, (_, i) => ({
+          name: "clock" + i,
+          symbol: "clock",
+          x: 30 + 65 * (i % 12),
+          y: 18 + 36 * Math.floor(i / 12),
+          start: (i % 24) + 1,
+          scaleX: 0.35,
+          scaleY: 0.35,
+        }));
+      }
+      return doc;
+    }, name);
+    await page.setInputFiles("#file", {
+      name: name + ".as3studio",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(project)),
+    });
+    await page.waitForFunction(
+      () =>
+        !document.getElementById("file").disabled &&
+        document.querySelector("#art canvas"),
+    );
+    const result = await page.evaluate(
+      async ({ scene, allFrames }) => {
+        await document.fonts.ready;
+        const { createPlayer } = await import("/player.js");
+        for (const def of Object.values(scene.symbols)) delete def.scripts;
+        const measure = async (advance, container) => {
+          let previous,
+            changes = 0;
+          const times = [],
+            frames = [],
+            submit = [];
+          const source = container.querySelector("canvas");
+          // Keep readbacks off the live canvas. Chrome can switch a frequently
+          // sampled canvas to a software backend, changing edge antialiasing.
+          const read = new OffscreenCanvas(
+            source.width,
+            source.height,
+          ).getContext("2d", { willReadFrequently: true });
+          read.globalCompositeOperation = "copy";
+          for (let i = 0; i < 36; i++) {
+            const start = performance.now();
+            advance();
+            await Promise.resolve();
+            const canvas = container.querySelector("canvas");
+            // Force completed raster output before stopping the clock.
+            if (i >= 4) submit.push(performance.now() - start);
+            read.drawImage(canvas, 0, 0);
+            const pixels = read.getImageData(0, 0, canvas.width, canvas.height);
+            if (i >= 4) times.push(performance.now() - start);
+            if (previous && previous !== canvas) changes++;
+            previous = canvas;
+            if (allFrames || [0, 5, 15, 23, 35].includes(i)) {
+              const digest = await crypto.subtle.digest("SHA-256", pixels.data);
+              frames.push(
+                Array.from(new Uint8Array(digest), (x) =>
+                  x.toString(16).padStart(2, "0"),
+                ).join(""),
+              );
+            }
+          }
+          times.sort((a, b) => a - b);
+          return {
+            submit: submit.sort((a, b) => a - b)[16],
+            median: times[16],
+            p95: times[30],
+            changes,
+            frames,
+          };
+        };
+        const play = document.getElementById("play"),
+          original = window.setInterval;
+        let pulse, editor;
+        window.setInterval = (fn) => {
+          pulse = fn;
+          return -1;
+        };
+        try {
+          play.click();
+          editor = await measure(() => pulse(), document.getElementById("art"));
+        } finally {
+          window.setInterval = original;
+          play.click();
+        }
+        const container = document.createElement("div");
+        const player = await createPlayer({
+          container,
+          project: { scene, link: ({ flash }) => flash.display.MovieClip },
+        });
+        const runtime = await measure(() => player.step(), container);
+        player.destroy();
+        return { editor, runtime };
+      },
+      { scene: project.scene, allFrames },
+    );
+    for (const mode of ["editor", "runtime"])
+      assert.ok(
+        new Set(result[mode].frames).size > 1,
+        name + " " + mode + " did not animate",
+      );
+    console.log(JSON.stringify({ name, ...result }));
+    await page.click("#projects");
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}

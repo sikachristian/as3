@@ -49,4 +49,22 @@ Frame navigation preserves cells, thumbnail observers and selection. Changes to 
 | `apps/desktop/binary-fla.js` | 1,454 | 1,214 | Legacy vector geometry |
 | `apps/desktop/xfl-timeline.js` | 1,149 | 851 | XFL bitmap, sound and video handling |
 
-The two largest modules still coordinate multiple responsibilities. The next candidates are the 1,121-line inspector function and the 1,308-line player factory. Separate inspector sections by selected object type and isolate player lifecycle management before changing render scheduling. Profile real projects with long timelines and nested symbols before introducing more caching. The current stage recreates players during repaint, and a full structural edit still builds every frame for each visible track. Neither behavior is measured by the chooser score.
+## Rendering and playback
+
+The second pass started at `5d69558`. The editor now delegates the inspector to sections for the selected tool, document and object types. A stage preview module owns the player, applies timeline seeks and disposes superseded mounts. The main editor file went from 14,794 to 13,593 lines. The runtime entry point went from 4,140 to 3,189 lines by moving graphics primitives, filters, native controls and recursive rendering into separate modules.
+
+Ordinary playback and scrubbing reuse the stage canvas. Edits, resolution changes, nested in-place editing and previews that filter imported exposures rebuild the player. Onion skins use a separate player. The renderer indexes sibling masks once per pass, applies simple transforms directly and keeps the existing matrix path for pivots, rotation and shear. Held exposures and single-channel tracks skip full pose construction. Playback checks for frame listeners at dispatch time.
+
+Run `node tools/benchmark-playback.js 4174` with Studio running. For a comparison, run that same script against each revision on its own port. The following local Chrome measurements are medians of three paired runs, in milliseconds per frame. Each run advanced 36 frames per project and excluded the first four from timing. The editor used the Play button and deterministic timer ticks. The standalone player used script-free steps. Each measurement includes drawing to a separate canvas and reading all pixels to force raster completion. The JSON field `submit` excludes that copy and readback. These timings exclude timer waits, audio, display synchronization and video encoding.
+
+| Scene | Editor median | Editor p95 | Runtime median | Runtime p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 2.7 → 1.2 | 5.3 → 1.8 | 0.9 → 0.9 | 2.9 → 2.4 |
+| Pose Lab | 3.7 → 1.7 | 5.8 → 2.3 | 1.6 → 1.5 | 3.0 → 2.2 |
+| Air Time | 3.6 → 1.8 | 6.2 → 3.9 | 1.6 → 1.5 | 4.3 → 3.3 |
+| 120 nested clocks | 9.3 → 3.5 | 12.3 → 6.1 | 2.0 → 1.7 | 5.1 → 4.1 |
+| 1,200 held layers | 12.1 → 4.5 | 16.4 → 7.4 | 6.2 → 2.7 | 9.0 → 5.7 |
+
+All 50 sampled SHA-256 hashes of the RGBA pixels matched between revisions in each run. A separate run with `--all-frames` matched all 360 frames across both modes and all five projects. The editor replaced its canvas zero times between measured ticks, down from 35. Small differences near 0.1 ms can fall within timing noise. The samples do not cover every scene or GPU. A separate follow-up Lighthouse run scored 100 for performance on both desktop and mobile with 381 KiB transferred.
+
+Large structural edits still rebuild the timeline grid. The main editor still owns drawing interactions and timeline editing, and the runtime entry point still includes event dispatch, networking and player lifecycle code.

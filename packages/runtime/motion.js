@@ -180,6 +180,11 @@ export function rotationDistance(delta, spin) {
   const sign = spin.direction === "cw" ? 1 : -1;
   return sign * (((arc * sign + 360) % 360) + spin.turns * 360);
 }
+export function sampleTrack(track, frame) {
+  const [, a, b, start, end, ease] = track;
+  const t = Math.max(0, Math.min(1, (frame - a) / (b - a)));
+  return start + (end - start) * (ease === "quad" ? t * t : t);
+}
 export function pose(p, f) {
   const { track, show, keys } = p;
   const value = {
@@ -200,11 +205,7 @@ export function pose(p, f) {
   const translation = p.ik?.translation;
   if (translation)
     for (const key of slides) value[key] = p[key] ?? 0;
-  if (track) {
-    const [key, a, b, start, end, ease] = track;
-    const t = Math.max(0, Math.min(1, (f - a) / (b - a)));
-    value[key] = start + (end - start) * (ease === "quad" ? t * t : t);
-  }
+  if (track) value[track[0]] = sampleTrack(track, f);
   if (keys) {
     const frames = Object.keys(keys).map(Number);
     const a = frames.findLast((k) => k <= f);
@@ -497,19 +498,22 @@ function jointSegment(length, x, y) {
 export function solveBones(children, frame = 1, fps = 24) {
   // Resolve parents before their branches, independently of paint order.
   // A missing parent or a circular link has no root, so it stays unsolved.
-  const pending = new Map(), queue = [];
+  let pending, queue;
   for (const child of children) {
     child._mesh = null;
     child._chain = null;
     child._covered = false;
     const rig = child.placement.ik;
     if (!rig) continue;
+    queue ??= [];
     if (!rig.parent) queue.push([child]);
     else {
+      pending ??= new Map();
       if (!pending.has(rig.parent)) pending.set(rig.parent, []);
       pending.get(rig.parent).push(child);
     }
   }
+  if (!queue) return;
   for (const [upper, parent] of queue) {
     const p = upper.placement,
       rig = p.ik;
@@ -651,7 +655,7 @@ export function solveBones(children, frame = 1, fps = 24) {
       hand,
       target,
     };
-    const linked = pending.get(p.name);
+    const linked = pending?.get(p.name);
     if (linked) {
       pending.delete(p.name);
       for (const child of linked) queue.push([child, upper._chain]);

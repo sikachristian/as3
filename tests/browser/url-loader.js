@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { cpSync, writeFileSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { instrument } from "../collect.js";
+import { instrument, runtimeFiles } from "../collect.js";
 
 export async function checkLoader(map, build) {
   cpSync("examples/station", "coverage/loader", { recursive: true });
@@ -51,7 +51,7 @@ loader.load(request);
       });
       return res.end("<main></main>");
     }
-    if (["/bytes.js", "/motion.js", "/audio-cues.js"].includes(req.url)) {
+    if (runtimeFiles.includes(req.url.slice(1))) {
       res.setHeader("Content-Type", "text/javascript");
       return res.end(instrument("dist" + req.url, "packages/runtime" + req.url));
     }

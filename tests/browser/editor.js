@@ -4,7 +4,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-import { instrument } from "../collect.js";
+import { instrument, runtimeFiles } from "../collect.js";
 import { pathToFileURL } from "node:url";
 export async function editor(origin, map) {
   const browser = await chromium.launch(
@@ -110,7 +110,9 @@ export async function editor(origin, map) {
       "webm.js",
       "bitmap-trace.js",
       "sprite-export.js",
-      "bytes.js", "motion.js", "audio-cues.js",
+      ...runtimeFiles,
+      "inspector.js",
+      "stage-preview.js",
       "actions.js",
       "media-import.js",
       "xfl-media.js",
@@ -119,7 +121,7 @@ export async function editor(origin, map) {
       "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
       const path = name === "player.js" ? "packages/runtime/index.js" :
-        ["bytes.js", "motion.js", "audio-cues.js"].includes(name) ? "packages/runtime/" + name : "apps/desktop/" + name;
+        runtimeFiles.includes(name) ? "packages/runtime/" + name : "apps/desktop/" + name;
       const body = instrument(path, path);
       await page.route("**/" + name, (r) =>
         r.fulfill({ contentType: "text/javascript", body }),

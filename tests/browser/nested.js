@@ -1,6 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-import { instrument } from "../collect.js";
+import { measureRuntime } from "../collect.js";
 import { serve } from "../../packages/preview/server.js";
 import { once } from "node:events";
 
@@ -18,12 +18,7 @@ export async function nested(map) {
     const messages = [];
     page.on("console", (msg) => messages.push(msg.text()));
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.route("**/player.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("dist/player.js", "packages/runtime/index.js"),
-      }),
-    );
+    await measureRuntime(page);
     await page.route("**/index.html", async (route) => {
       const response = await route.fetch();
       await route.fulfill({

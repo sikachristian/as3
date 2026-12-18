@@ -14,6 +14,10 @@ export function serve() {
         "bytes.js",
         "motion.js",
         "audio-cues.js",
+        "graphics.js",
+        "canvas-filters.js",
+        "native-controls.js",
+        "renderer.js",
         "bundle.js",
       ].includes(name)
     ) {

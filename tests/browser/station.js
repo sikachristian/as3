@@ -1,7 +1,7 @@
 import { soundPlayer } from "../audio.js";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { instrument } from "../collect.js";
+import { instrument, runtimeFiles } from "../collect.js";
 import { serve } from "../../packages/preview/server.js";
 import { once } from "node:events";
 
@@ -29,7 +29,7 @@ export async function exercise(coverage) {
           return route.abort();
         }
         const name = url.pathname.split("/").pop();
-        if (measured && ["bytes.js", "motion.js", "audio-cues.js"].includes(name))
+        if (measured && runtimeFiles.includes(name))
           return route.fulfill({
             contentType: "text/javascript",
             body: instrument("dist/" + name, "packages/runtime/" + name),
