@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="/studio.css" />
     <link rel="stylesheet" href="/workspace.css" />
   </head>
-  <body>
+  <body inert>
     <svg width="0" height="0" style="position: absolute">
       <defs>
         <symbol id="mark" viewBox="0 0 32 32">
@@ -1385,6 +1385,43 @@
         </div>
       </form>
     </dialog>
-    <script type="module" src="/editor.js"></script>
+    <script type="module">
+      const key = "as3-studio-capability";
+      const launched = location.hash.slice(1);
+      const valid = (value) => /^[A-Za-z0-9_-]{43}$/.test(value || "");
+      const capability = valid(launched)
+        ? launched
+        : sessionStorage.getItem(key);
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      if (!valid(capability)) {
+        document.body.inert = false;
+        document.body.textContent =
+          "This Studio link is no longer valid. Relaunch Studio to continue.";
+        throw new Error("Studio launch capability missing");
+      }
+      sessionStorage.setItem(key, capability);
+      const send = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const request =
+          input instanceof Request
+            ? new Request(input, init)
+            : new Request(new URL(input, location.href), init);
+        if (
+          request.method === "POST" &&
+          new URL(request.url).origin === location.origin
+        ) {
+          const headers = new Headers(request.headers);
+          headers.set("X-AS3-Studio-Capability", capability);
+          return send(new Request(request, { headers }));
+        }
+        return send(request);
+      };
+      await import("/editor.js");
+      document.body.inert = false;
+    </script>
   </body>
 </html>

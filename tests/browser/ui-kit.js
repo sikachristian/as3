@@ -71,7 +71,13 @@ async function shot(name, selector) {
 const server = studio().listen(0, "127.0.0.1");
 await once(server, "listening");
 try {
-  await page.goto("http://127.0.0.1:" + server.address().port);
+  await page.goto(
+    "http://127.0.0.1:" +
+      server.address().port +
+      "/#" +
+      server.capability,
+  );
+  await page.waitForFunction(() => !document.body.inert);
   await page.evaluate(() => document.fonts.ready);
   await shot("Projects", ".chooser");
   assert.deepEqual(await page.locator("#examplesPane button:visible").evaluateAll(

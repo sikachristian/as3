@@ -3689,7 +3689,10 @@ function bitmapBytes(source) {
     if (!source || source.length > maxBitmapEncoded)
       throw Error("Image exceeds the 48 MiB encoded limit.");
     try {
-      bytes = Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+      // Avoid allocating an intermediate array of individual characters.
+      const raw = atob(source);
+      bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     } catch {
       invalidBitmap();
     }
@@ -3742,11 +3745,17 @@ function gifBlocks(bytes, at) {
     at += length;
   }
 }
+function checkedBitmapSize(w, h) {
+  if (!w || !h || Math.max(w, h) > maxBitmapSide || w * h > maxBitmapPixels)
+    throw Error("Choose an image under 8,192 px per side and 32 megapixels.");
+  return [w, h];
+}
 function gifBitmapSize(bytes, view) {
   const signature = String.fromCharCode(...bytes.subarray(0, 6));
   if (!/^GIF8[79]a$/.test(signature) || bytes.length < 14) invalidBitmap();
   const w = view.getUint16(6, true),
     h = view.getUint16(8, true);
+  checkedBitmapSize(w, h);
   let at = 13;
   if (bytes[10] & 0x80) at += 6 << (bytes[10] & 7);
   let frames = 0;
@@ -3780,30 +3789,27 @@ export function bitmapSize(source) {
   const bytes = bitmapBytes(source);
   if (bytes.length < 10) invalidBitmap();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let size;
-  if (view.getUint16(0) === 0xffd8) size = jpegBitmapSize(bytes);
-  else if (
+  if (view.getUint16(0) === 0xffd8) return checkedBitmapSize(...jpegBitmapSize(bytes));
+  if (
     bytes.length >= 24 &&
     view.getUint32(0) === 0x89504e47 &&
     view.getUint32(4) === 0x0d0a1a0a &&
     view.getUint32(8) === 13 &&
     view.getUint32(12) === 0x49484452
   )
-    size = [view.getUint32(16), view.getUint32(20)];
-  else size = gifBitmapSize(bytes, view);
-  const [w, h] = size;
-  if (!w || !h || Math.max(w, h) > maxBitmapSide || w * h > maxBitmapPixels)
-    throw Error("Choose an image under 8,192 px per side and 32 megapixels.");
-  return size;
+    return checkedBitmapSize(view.getUint32(16), view.getUint32(20));
+  return gifBitmapSize(bytes, view);
 }
-function checkBitmapBudget(bitmaps) {
+// Validate the entire library before the editor or player starts decoding.
+// The cache is keyed by payload, so repeated frames need only one allocation.
+export function projectBitmaps(symbols) {
   const unique = new Set();
   let encoded = 0,
     pixels = 0;
-  for (const bitmap of bitmaps) {
+  function include(bitmap) {
     if (typeof bitmap !== "string" || !bitmap)
       throw Error("Invalid project image data.");
-    if (unique.has(bitmap)) continue;
+    if (unique.has(bitmap)) return;
     unique.add(bitmap);
     encoded += bitmap.length;
     if (unique.size > 1200 || encoded > maxBitmapEncoded)
@@ -3815,6 +3821,15 @@ function checkBitmapBudget(bitmaps) {
     if (pixels > 128000000)
       throw Error("Project images exceed 128 megapixels.");
   }
+  for (const def of Object.values(symbols)) {
+    if (def.bitmap) include(def.bitmap);
+    if (def.video) {
+      if (!Array.isArray(def.video) || def.video.length > 1200)
+        throw Error("A video may contain up to 1,200 frames.");
+      for (const bitmap of def.video) include(bitmap);
+    }
+  }
+  return unique;
 }
 export function decodeBitmap(encoded) {
   const bytes = bitmapBytes(encoded);
@@ -3960,14 +3975,7 @@ export async function createPlayer({
 }) {
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
-  checkBitmapBudget(
-    (function* () {
-      for (const def of Object.values(scene.symbols)) {
-        if (def.bitmap) yield def.bitmap;
-        if (Array.isArray(def.video)) yield* def.video;
-      }
-    })(),
-  );
+  projectBitmaps(scene.symbols);
   const timers = new Set();
   const loaders = new Set();
   const simulation = simulator();

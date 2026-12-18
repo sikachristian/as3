@@ -18,7 +18,13 @@ try {
   const page = await browser.newPage({ viewport: { width: 1512, height: 990 } });
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.goto("http://127.0.0.1:" + server.address().port);
+  await page.goto(
+    "http://127.0.0.1:" +
+      server.address().port +
+      "/#" +
+      server.capability,
+  );
+  await page.waitForFunction(() => !document.body.inert);
   await page.selectOption("#collection", "motion");
   for (const name of ["Pip", "Peek", "Relay", "Switchboard"]) {
     const project = JSON.parse(readFileSync("examples/" + name + ".as3studio"));

@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { instrument } from "../collect.js";
 import { pathToFileURL } from "node:url";
-export async function editor(origin, map) {
+export async function editor(origin, map, capability) {
   const browser = await chromium.launch(
     process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
@@ -124,7 +124,8 @@ export async function editor(origin, map) {
         return original.apply(this, args);
       };
     });
-    await page.goto(origin);
+    await page.goto(origin + "/#" + capability);
+    await page.waitForFunction(() => !document.body.inert);
     await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [
       (await import("./bone-tool.js")).checkBoneTool,
@@ -224,6 +225,7 @@ export async function editor(origin, map) {
       await collectCoverage();
       await page.evaluate(() => localStorage.clear());
       await page.reload();
+      await page.waitForFunction(() => !document.body.inert);
     }
     await (await import("./fonts.js")).checkFonts(page);
     await (await import("./xfl-more.js")).checkXflMore(page);
@@ -233,6 +235,7 @@ export async function editor(origin, map) {
     await collectCoverage();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.waitForFunction(() => !document.body.inert);
     await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
     await (await import("./xfl-text.js")).checkXflText(page);
     await (await import("./xfl-shape.js")).checkXflShape(page);

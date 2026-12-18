@@ -307,6 +307,9 @@ export function placementMatrix(
 export function bitmapSize(
   source: string | ArrayBuffer | ArrayBufferView,
 ): [number, number];
+export function projectBitmaps(
+  symbols: Record<string, { bitmap?: string; video?: string[] }>,
+): Set<string>;
 export function decodeBitmap(encoded: string): Promise<ImageBitmap>;
 type TimelineCue = number | { id: string; layer?: string; guide?: boolean };
 type SoundFrames<T> = Record<number, T | T[]>;

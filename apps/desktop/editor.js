@@ -26,6 +26,7 @@ import {
   pose,
   rotationDistance,
   bitmapSize,
+  projectBitmaps,
   decodeBitmap,
   placementMatrix,
   sliceRegions,
@@ -244,61 +245,19 @@ function missingVideo() {
 }
 let images;
 let archiveEntry = null, projectSession = 0;
-function imageBudget(
-  bitmaps,
-  {
-    maxAssets = 1200,
-    maxEncoded = 64 * 1024 * 1024,
-    maxPixels = 128000000,
-    message =
-      "Project images exceed 1,200 assets, 64 MiB, or 128 megapixels.",
-  } = {},
-) {
-  const dimensions = new Map();
-  let encoded = 0,
-    pixels = 0;
-  for (const bitmap of bitmaps) {
-    if (typeof bitmap !== "string" || !bitmap) throw Error(message);
-    if (dimensions.has(bitmap)) continue;
-    encoded += bitmap.length;
-    if (dimensions.size >= maxAssets || encoded > maxEncoded)
-      throw Error(message);
-    let size;
-    try {
-      size = bitmapSize(bitmap);
-    } catch {
-      throw Error(message);
-    }
-    pixels += size[0] * size[1];
-    if (pixels > maxPixels) throw Error(message);
-    dimensions.set(bitmap, size);
-  }
-  return dimensions;
-}
 async function openProject(data, entry = null) {
   const cache = new Map();
-  const bitmaps = [];
-  for (const d of Object.values(data.scene.symbols))
-    if (d.kind === "video") {
-      if (d.videoSource) {
-        d.video = [];
-        continue;
-      }
-      if (!Array.isArray(d.video))
-        throw Error("Missing video frames for " + d.title);
-      if (d.video.length > 1200)
-        throw Error(
-          "Project images exceed 1,200 assets, 64 MiB, or 128 megapixels.",
-        );
-      if (d.video.length !== d.frames || !d.video.every(Boolean))
-        throw Error("Missing video frames for " + d.title);
-      for (const bitmap of d.video) bitmaps.push(bitmap);
-    } else if (d.bitmap) bitmaps.push(d.bitmap);
-  const dimensions = imageBudget(bitmaps);
+  for (const d of Object.values(data.scene.symbols)) {
+    if (d.kind !== "video") continue;
+    if (d.videoSource) d.video = [];
+    else if (!Array.isArray(d.video) || d.video.length !== d.frames || !d.video.every(Boolean))
+      throw Error("Missing video frames for " + d.title);
+  }
+  const bitmaps = projectBitmaps(data.scene.symbols);
   const text = Object.values(data.scene.symbols).filter((d) => typefaces.has(d.font));
   if (text.length) await Promise.all(text.map(loadTypeface));
   try {
-    for (const bitmap of dimensions.keys())
+    for (const bitmap of bitmaps)
       cache.set(bitmap, await decodeBitmap(bitmap));
   } catch (error) {
     for (const image of cache.values()) image.close();
@@ -437,12 +396,14 @@ function saveLegacy(extension) {
 import { bitmapMovie, swfImages } from "./swf.js";
 async function importMovie(file) {
   const { fps, images, width, height } = await swfImages(file);
-  imageBudget(images, {
-    maxAssets: 96,
-    maxEncoded: 3200000,
-    maxPixels: 32000000,
-    message: "SWF images exceed the stage limit.",
-  });
+  // swfImages has already capped the record count and compressed bytes.
+  // This path decodes each record, even when two frames share the same data.
+  let pixels = 0;
+  for (const bitmap of images) {
+    const [w, h] = bitmapSize(bitmap);
+    pixels += w * h;
+    if (pixels > 32000000) throw Error("SWF images exceed the stage limit.");
+  }
   const root = {
     frames: images.length,
     labels: {},
@@ -16016,8 +15977,6 @@ $("videoFile").onchange = async (e) => {
   }
 };
 async function readImage(file, decode = true) {
-  if (file.size > 48 * 1024 * 1024)
-    throw Error("Choose an image under 48 MiB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const [width, height] = bitmapSize(bytes);
   let raw = "";

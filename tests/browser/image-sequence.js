@@ -45,17 +45,98 @@ export async function checkImageSequence(page, upload, click, download) {
     kind:"bitmap",frames:1,w:1,h:1,title:"Image "+i,
     bitmap:pngHeader(8000,4000,i).toString("base64"),
   };
-  const alert=page.waitForEvent("dialog");
-  const opening=upload(aggregate);
-  const dialog=await alert;
-  assert.match(dialog.message(),/128 megapixels/);
-  await dialog.accept();
-  await opening;
+  async function rejectedOpen(action, message) {
+    const event = page.waitForEvent("dialog");
+    const opening = action();
+    const dialog = await event;
+    const text = dialog.message();
+    await dialog.accept();
+    await opening;
+    assert.match(text, message);
+  }
+  await rejectedOpen(() => upload(aggregate), /128 megapixels/);
+  await rejectedOpen(() => page.evaluate(() => {
+    const input = document.getElementById("file");
+    const files = new DataTransfer();
+    files.items.add(new File(["{}"], "too-large.as3studio"));
+    input.files = files.files;
+    Object.defineProperty(input.files[0], "size", { value: 64*1024*1024 + 1 });
+    input.dispatchEvent(new Event("change"));
+  }), /under 64 MiB/);
+  await page.setInputFiles("#imageFile", Array.from({length: 5}, (_, i) => ({
+    name: "large" + i + ".png", mimeType: "image/png", buffer: pngHeader(8000,4000,i),
+  })));
+  await submit();
+  assert.match(await page.innerText("#sequenceError"), /128 megapixels/);
+  await page.keyboard.press("Escape");
+  await choose("held1.png","held2.jpg");
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      File.prototype.arrayBuffer = read;
+      document.getElementById("sequenceDialog").close();
+      return read.call(this);
+    };
+  });
+  await submit();
   assert.equal(await page.evaluate(()=>window.bitmapDecodeCalls),0);
+
+  // Opening a damaged project must release earlier decodes and leave the
+  // previous project's timeline available.
+  await page.evaluate(() => {
+    window.released = 0;
+    window.createImageBitmap = async () => {
+      if (window.bitmapDecodeCalls++) throw Error("Decode failed");
+      return { close() { window.released++; } };
+    };
+  });
+  const partial = structuredClone(project);
+  partial.scene.symbols.image = { bitmap: raw[0] };
+  partial.scene.symbols.other = { bitmap: raw[1] };
+  await rejectedOpen(() => upload(partial), /Decode failed/);
+  assert.equal(await page.evaluate(() => window.released), 1);
   await page.evaluate(()=>{
     window.createImageBitmap=window.originalBitmapDecoder;
     delete window.originalBitmapDecoder;
+    delete window.bitmapDecodeCalls;
+    delete window.released;
   });
+  assert.deepEqual(Object.keys((await save()).scene.symbols), ["app"]);
+
+  // Keep existing cache entries and concurrent replacements when one of
+  // several new player images fails to decode.
+  const rollback = await page.evaluate(async ({scene, keys}) => {
+    const {createPlayer} = await import("/player.js");
+    keys.forEach((bitmap, i) => {
+      const symbol = "pic" + i;
+      scene.symbols[symbol] = {frames:1, bitmap, w:1, h:1};
+      scene.symbols.app.children.push({name:symbol, symbol});
+    });
+    const previous = {}, replacement = {};
+    const images = new Map([[keys[0], previous]]);
+    const decode = window.createImageBitmap;
+    let calls = 0, released = 0;
+    window.createImageBitmap = async () => {
+      if (++calls === 3) {
+        images.set(keys[1], replacement);
+        throw Error("Decode failed");
+      }
+      return { close() { released++; } };
+    };
+    try {
+      await createPlayer({
+        container: document.createElement("div"),
+        project: {scene, link: ({flash}) => flash.display.MovieClip},
+        images,
+      });
+    } catch (error) {
+      return [error.message, calls, released, images.size,
+        images.get(keys[0]) === previous, images.get(keys[1]) === replacement];
+    } finally {
+      window.createImageBitmap = decode;
+    }
+  }, {scene:project.scene, keys:[...raw, pngHeader(1,1).toString("base64"), pngHeader(2,2).toString("base64")]});
+  assert.deepEqual(rollback, ["Decode failed", 3, 2, 2, true, true]);
   await choose("bad.png","b.jpg");
   await msg("ending in frame numbers");
   await choose("a01.png","a1.jpg");
