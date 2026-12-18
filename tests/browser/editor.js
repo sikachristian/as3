@@ -86,6 +86,18 @@ export async function editor(origin, map, capability) {
     await page.mouse.up();
   };
   const download = async (id) => {
+    if (id === "publish") {
+      // Allow the compiler its 45-second deadline, but fail on an error response.
+      const timeout = 50000;
+      const [file] = await Promise.all([
+        page.waitForEvent("download", { timeout }),
+        page.waitForResponse(origin + "/compile", { timeout }).then(async (res) => {
+          if (!res.ok()) assert.fail(await res.text());
+        }),
+        click(id),
+      ]);
+      return file;
+    }
     const event = page.waitForEvent("download", { timeout: 20000 });
     if (id === "save") {
       await click("saveOptions");

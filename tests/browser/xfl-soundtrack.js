@@ -14,6 +14,10 @@ function film(sound) {
     "color=green:s=32x16:r=10:d=0.4",
     ...(sound
       ? [
+          // Leave one Opus packet of lead-in. FFmpeg 5 otherwise shifts the
+          // WebM timeline for negative audio timestamps and adds a video frame.
+          "-itsoffset",
+          "0.020",
           "-f",
           "lavfi",
           "-i",
