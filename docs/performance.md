@@ -67,4 +67,20 @@ Run `node tools/benchmark-playback.js 4174` with Studio running. For a compariso
 
 All 50 sampled SHA-256 hashes of the RGBA pixels matched between revisions in each run. A separate run with `--all-frames` matched all 360 frames across both modes and all five projects. The editor replaced its canvas zero times between measured ticks, down from 35. Small differences near 0.1 ms can fall within timing noise. The samples do not cover every scene or GPU. A separate follow-up Lighthouse run scored 100 for performance on both desktop and mobile with 381 KiB transferred.
 
-Large structural edits still rebuild the timeline grid. The main editor still owns drawing interactions and timeline editing, and the runtime entry point still includes event dispatch, networking and player lifecycle code.
+## Editor and runtime module guide
+
+The next refactor started at `379c6a9`. The editor entry point went from 13,593 to 7,485 lines. The runtime entry point went from 3,189 to 807 lines. Existing projects, commands and public runtime imports stay the same.
+
+| Directory | Responsibility | Modules |
+| --- | --- | --- |
+| `apps/desktop` | Drawing, tracing and geometry | `bitmap-tools`, `combine-objects`, `paint-tools`, `pen-tool`, `pull-tool`, `warp-tool` |
+| `apps/desktop` | Fill, stroke and shape tween handles | `gradient-tool`, `width-tool`, `shape-hints` |
+| `apps/desktop` | Motion and timeline edits | `motion-curves`, `motion-presets`, `motion-path`, `frame-ranges`, `scene-order` |
+| `apps/desktop` | Audio cues, trims, envelopes and video markers | `sound-editor`, `video-editor` |
+| `packages/runtime` | Display hierarchy, hit testing, vector artwork and text | `display-list`, `artwork`, `text` |
+| `packages/runtime` | ActionScript bindings, event delivery, timers and errors | `bindings`, `events`, `errors` |
+| `packages/runtime` | URL loading, audio playback and device simulation | `network`, `sound`, `devices` |
+
+Editor tools read the active document and selection through the editor session. A tool callback can run after the user has switched projects or navigated into a different symbol. Keep those reads inside the callback. The runtime entry point owns player creation and teardown and re-exports the public classes. Add new runtime dependencies to the runtime package manifest and both local server allowlists.
+
+The full-frame comparison against `379c6a9` matched all 360 RGBA hashes. In a local cold-load check Lighthouse performance scored 100 on desktop and mobile. The extra module requests increased chooser transfer from 381 to 405 KiB. Large structural edits still rebuild the timeline grid. The editor entry point still handles project state, timeline UI, stage interaction and rigging.

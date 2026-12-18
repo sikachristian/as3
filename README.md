@@ -193,7 +193,7 @@ npm run preview
 
 The command-line build uses a separate timeline fixture. Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
 
-For a static deployment, serve the contents of `dist/`. Keep `bytes.js`, `motion.js`, `audio-cues.js`, `graphics.js`, `canvas-filters.js`, `native-controls.js` and `renderer.js` alongside `player.js` when using the unbundled entry point. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
+For a static deployment, serve the contents of `dist/`. When using the unbundled entry point, deploy all generated JavaScript modules alongside `player.js` and preserve their filenames. The [performance review](docs/performance.md) maps the editor and runtime modules to their responsibilities. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
 
 ```js
 import { createPlayer } from "@sikahaus/runtime";

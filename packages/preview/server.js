@@ -18,6 +18,15 @@ export function serve() {
         "canvas-filters.js",
         "native-controls.js",
         "renderer.js",
+        "display-list.js",
+        "bindings.js",
+        "text.js",
+        "artwork.js",
+        "devices.js",
+        "sound.js",
+        "errors.js",
+        "network.js",
+        "events.js",
         "bundle.js",
       ].includes(name)
     ) {
