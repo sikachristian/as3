@@ -28,6 +28,26 @@ async function connectArchive() {
 const archive = await connectArchive().catch((error) =>
   console.error("Archive unavailable", error.message),
 );
-studio({ ...settings(), archive }).listen(4174, "127.0.0.1", () =>
-  console.log("Studio listening at http://127.0.0.1:4174/"),
-);
+const server = studio({ ...settings(), archive });
+server.listen(0, "127.0.0.1", () => {
+  const url =
+    "http://127.0.0.1:" +
+    server.address().port +
+    "/#" +
+    server.capability;
+  const launchFile = process.env.AS3_STUDIO_LAUNCH_FILE;
+  if (!launchFile) {
+    console.log(url);
+    return;
+  }
+  const redirect = JSON.stringify(url).replaceAll("<", "\\u003c");
+  writeFileSync(
+    launchFile,
+    '<!doctype html><meta charset="utf-8"><title>Opening AS3 Studio</title>' +
+      "<script>location.replace(" +
+      redirect +
+      ")</script>",
+    { mode: 0o600, flag: "wx" },
+  );
+  console.log("Studio launch prepared.");
+});

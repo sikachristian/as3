@@ -29,8 +29,21 @@ export async function checkWebMSeek(page, movie) {
     check(red(i ? 50 : 10), red(i ? 10 : 50), "Decoded WebM frame " + (i + 1));
   }
 
-  const result = await page.evaluate(
-    async (url) => {
+  const result = await sampleWebM(page, file, 0.65, 0.01);
+  assert.deepEqual(result.info, [80, 40, 1]);
+  for (const name of ["initial", "rewind"]) {
+    const [time, left, right] = result[name];
+    assert.equal(time, 0, name + " WebM frame timestamp in µs");
+    check(left, right, name + " WebM frame at " + time);
+  }
+  const [time, left, right] = result.later;
+  assert.equal(time, 583000, "WebM frame timestamp at 0.65 s in µs");
+  check(right, left, "WebM frame at " + time);
+}
+
+export async function sampleWebM(page, file, later, rewind) {
+  return page.evaluate(
+    async ({ url, later, rewind }) => {
       const el = document.createElement("video");
       // loadeddata and seeked can fire before a drawable frame exists.
       // Require both the media event and a newly presented frame.
@@ -81,23 +94,18 @@ export async function checkWebMSeek(page, movie) {
         return {
           info: [el.videoWidth, el.videoHeight, el.duration],
           initial: sample(),
-          later: await seek(0.65),
-          rewind: await seek(0.01),
+          later: await seek(later),
+          rewind: await seek(rewind),
         };
       } finally {
         el.removeAttribute("src");
         el.load();
       }
     },
-    "data:video/webm;base64," + (await readFile(file)).toString("base64"),
+    {
+      url: "data:video/webm;base64," + (await readFile(file)).toString("base64"),
+      later,
+      rewind,
+    },
   );
-  assert.deepEqual(result.info, [80, 40, 1]);
-  for (const name of ["initial", "rewind"]) {
-    const [time, left, right] = result[name];
-    assert.equal(time, 0, name + " WebM frame timestamp in µs");
-    check(left, right, name + " WebM frame at " + time);
-  }
-  const [time, left, right] = result.later;
-  assert.equal(time, 583000, "WebM frame timestamp at 0.65 s in µs");
-  check(right, left, "WebM frame at " + time);
 }

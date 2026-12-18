@@ -90,7 +90,7 @@ npm run setup
 npm start
 ```
 
-Open [flashERAS on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
+Open the full localhost link printed in the terminal. Each launch uses a new port and a private access key. Keep the link private and use **Save** before quitting. Browser recovery drafts belong to that launch, while saved projects remain available in the archive. On macOS, `Open AS3 Studio.command` opens the link in Chrome for you. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
 For a signed Mac build, see the [Mac packaging guide](tools/mac/README.md).
 

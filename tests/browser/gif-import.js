@@ -199,6 +199,16 @@ export async function checkGifImport(page, upload, click, download) {
   await note("under 8,192 px");
   await send(gif(frames, 0, 8, 0));
   await note("under 8,192 px");
+  // Recheck the native track metadata even when the container passed preflight.
+  await page.evaluate(() => {
+    const native = window.ImageDecoder;
+    window.ImageDecoder = class {
+      tracks = { selectedTrack: { frameCount: 1201 } };
+      close() { window.ImageDecoder = native; }
+    };
+  });
+  await send(gif(frames));
+  await note("1,200 GIF drawings");
   await send(gif(Array(1201).fill(frames[0])));
   await note("1,200 GIF drawings");
   await send(gif(frames, 5000));

@@ -14,14 +14,25 @@ export async function checkStudio(map) {
   const origin = "http://127.0.0.1:" + server.address().port;
   try {
     const [station, form] = await (await fetch(origin + "/examples")).json();
-    const post = (body, source = origin) =>
+    const post = (body, source = origin, capability = server.capability) =>
       fetch(origin + "/compile", {
         method: "POST",
-        headers: { Origin: source, "Content-Type": "application/json" },
+        headers: {
+          Origin: source,
+          "Content-Type": "application/json",
+          ...(capability && {
+            "X-AS3-Studio-Capability": capability,
+          }),
+        },
         body: JSON.stringify(body),
       });
     assert.equal((await fetch(origin + "/private")).status, 404);
     assert.equal((await fetch(origin + "/player.js")).status, 200);
+    assert.equal((await post(form, origin, null)).status, 400);
+    assert.equal((await post(form, origin, "short")).status, 400);
+    const other = studio();
+    assert.notEqual(other.capability, server.capability);
+    assert.equal((await post(form, origin, other.capability)).status, 400);
     assert.equal((await post(form, "https://example.org")).status, 400);
     assert.equal((await post({ ...station, main: 'include "a"' })).status, 400);
     assert.equal(
@@ -66,7 +77,11 @@ export async function checkStudio(map) {
     assert.equal(check.status, 200, (await check.text()).slice(0, 700));
     const response = await post(form);
     assert.match(await response.text(), /data:text\/javascript;base64,/);
-    await (await import("./editor.js")).editor(origin, map);
+    await (await import("./editor.js")).editor(
+      origin,
+      map,
+      server.capability,
+    );
     await (await import("./timing.js")).timing(post);
   } finally {
     server.close();

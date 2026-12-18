@@ -37,6 +37,7 @@ assert.deepEqual(
   Object.keys(runtime).sort(),
   "Public runtime exports and TypeScript declarations must agree",
 );
+await import("./bitmap-limits.js");
 const { pose, graphicFrame } = runtime;
 const trimmedKeys = {
   keys: {

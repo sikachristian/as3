@@ -13,6 +13,10 @@ function footage(color, time, hz) {
     "color=" + color + ":s=48x24:r=12:d=" + time,
     ...(hz
       ? [
+          // Leave one Opus packet of lead-in. FFmpeg 5 otherwise shifts the
+          // WebM timeline for negative audio timestamps and adds a video frame.
+          "-itsoffset",
+          "0.020",
           "-f",
           "lavfi",
           "-i",

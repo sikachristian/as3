@@ -8,7 +8,11 @@ steps:
     commands:
       - apt-get update -qq && apt-get install -y --no-install-recommends openjdk-17-jre-headless chromium ffmpeg unzip
       - export JAVA_HOME=$(dirname $(dirname $(readlink -f $(command -v java))))
-      - export CHROME_BIN=/usr/bin/chromium
       - npm ci --ignore-scripts
       - npm run setup
-      - npm test
+      # This disposable container runs as root. Match Playwright's test browser
+      # for nested exports without changing Studio's sandboxed Chrome launcher.
+      - |
+        printf '%s\n' '#!/bin/sh' 'exec /usr/bin/chromium --no-sandbox "$@"' > .tools/ci-chromium
+        chmod 700 .tools/ci-chromium
+        CHROME_BIN="$PWD/.tools/ci-chromium" npm test

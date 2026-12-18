@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 let busy = false;
-export async function renderInChrome(origin, payload) {
+export async function renderInChrome(origin, payload, capability) {
   if (busy) throw Error("Another Chrome export is in progress.");
   busy = true;
   let browser;
@@ -34,7 +34,9 @@ export async function renderInChrome(origin, payload) {
           (request.method() === "POST" && url.pathname === "/export-mp4"));
       return allowed ? route.continue() : route.abort();
     });
-    await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
+    await page.goto(origin + "/#" + capability, {
+      waitUntil: "domcontentloaded",
+    });
     // Start the listener before rendering. A render failure rejects immediately,
     // and a download timeout also tears down a stalled page in finally.
     await page.exposeFunction("takeRenderJob", () => payload);

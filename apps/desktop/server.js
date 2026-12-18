@@ -6,6 +6,7 @@ import { encodeMP4 } from "../../tools/export-mp4.js";
 import { generate } from "./agent.js";
 import { formatAS3 } from "./format.js";
 import { createServer } from "node:http";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -81,8 +82,18 @@ async function compile({ scene, main, actions, sources = {}, debug, audioProfile
     fs.rmSync(folder, { recursive: true, force: true });
   }
 }
-export function studio(config) {
-  return createServer(async (req, res) => {
+function hasCapability(value, expected) {
+  if (typeof value !== "string") return false;
+  const supplied = Buffer.from(value),
+    capability = Buffer.from(expected);
+  return (
+    supplied.length === capability.length &&
+    timingSafeEqual(supplied, capability)
+  );
+}
+export function studio(config = {}) {
+  const capability = randomBytes(32).toString("base64url");
+  const server = createServer(async (req, res) => {
     try {
       const host = "127.0.0.1:" + req.socket.localPort;
       assert.equal(req.headers.host, host);
@@ -90,6 +101,13 @@ export function studio(config) {
       res.setHeader("X-Frame-Options", "DENY");
       if (req.method === "POST") {
         assert.equal(req.headers.origin, "http://" + host);
+        assert(
+          hasCapability(
+            req.headers["x-as3-studio-capability"],
+            capability,
+          ),
+          "Studio capability required",
+        );
         if (req.url === "/import-video") {
           assert.equal(req.headers["content-type"], "application/octet-stream");
           assert(+req.headers["content-length"] <= 64 * 1024 * 1024, "Video exceeds 64 MiB");
@@ -138,7 +156,7 @@ export function studio(config) {
           assert(Number.isInteger(count) && count > 0 && count <= 2000);
           assert(ms == null || (Number.isInteger(ms) && ms > 0 && ms <= 600000));
           const {renderInChrome} = await import("./headless.js");
-          const bytes = await renderInChrome("http://" + host,job);
+          const bytes = await renderInChrome("http://" + host,job,capability);
           res.writeHead(200, {"Content-Type":"application/octet-stream"}).end(bytes);
           return;
         }
@@ -250,4 +268,5 @@ export function studio(config) {
         .end(error.message.slice(-3500));
     }
   });
+  return Object.assign(server, { capability });
 }
