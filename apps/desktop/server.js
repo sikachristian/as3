@@ -5,7 +5,7 @@ import { proxyArchive } from "./archive.js";
 import { encodeMP4 } from "../../tools/export-mp4.js";
 import { generate } from "./agent.js";
 import { formatAS3 } from "./format.js";
-import { gzip } from "node:zlib";
+import { brotliCompress, constants, gzip } from "node:zlib";
 import { createServer } from "node:http";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -146,6 +146,19 @@ const files = {
   "/width-tool.js": "apps/desktop/width-tool.js",
   "/warp-tool.js": "apps/desktop/warp-tool.js",
   "/frame-ranges.js": "apps/desktop/frame-ranges.js",
+  "/layer-tree.js": "apps/desktop/layer-tree.js",
+  "/armatures.js": "apps/desktop/armatures.js",
+  "/bone-tool.js": "apps/desktop/bone-tool.js",
+  "/stage-guides.js": "apps/desktop/stage-guides.js",
+  "/timeline-ruler.js": "apps/desktop/timeline-ruler.js",
+  "/timeline-playhead.js": "apps/desktop/timeline-playhead.js",
+  "/timeline-layers.js": "apps/desktop/timeline-layers.js",
+  "/timeline-keys.js": "apps/desktop/timeline-keys.js",
+  "/timeline-grid.js": "apps/desktop/timeline-grid.js",
+  "/pencil-tool.js": "apps/desktop/pencil-tool.js",
+  "/stage-selection.js": "apps/desktop/stage-selection.js",
+  "/stage-pointer.js": "apps/desktop/stage-pointer.js",
+  "/transform-handles.js": "apps/desktop/transform-handles.js",
   "/editor.js": "apps/desktop/editor.js",
   "/player.js": "packages/runtime/index.js",
   "/xfl-text.js": "apps/desktop/xfl-text.js",
@@ -170,15 +183,22 @@ const files = {
 };
 
 const compress = promisify(gzip);
+const brotli = promisify(brotliCompress);
 
 // Only public assets use compression. Keep project data and API replies private.
 async function sendAsset(req, res, type, data) {
   res.setHeader("Content-Type", type);
   res.setHeader("Vary", "Accept-Encoding");
-  if (type !== "font/woff2" && data.length >= 1024 &&
-      /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers["accept-encoding"] ?? "")) {
-    data = await compress(data, { level: 4 });
-    res.setHeader("Content-Encoding", "gzip");
+  if (type !== "font/woff2" && data.length >= 1024) {
+    // Prefer Brotli for browsers that advertise it without a quality penalty.
+    const accepted = req.headers["accept-encoding"] ?? "";
+    if (/(?:^|,)\s*br\s*(?:,|$)/i.test(accepted)) {
+      data = await brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });
+      res.setHeader("Content-Encoding", "br");
+    } else if (/(?:^|,)\s*gzip\s*(?:,|$)/i.test(accepted)) {
+      data = await compress(data, { level: 4 });
+      res.setHeader("Content-Encoding", "gzip");
+    }
   }
   res.end(data);
 }
@@ -264,6 +284,16 @@ export function studio(config) {
         }
         const result = await compile(JSON.parse(body));
         res.writeHead(200, { "Content-Type": "text/plain" }).end(result);
+        return;
+      }
+      // Blank documents and imports need the form template. Ink carries a
+      // large drawing and is only needed when that example is opened.
+      if (req.url === "/starter-projects") {
+        await sendAsset(req, res, "application/json", JSON.stringify(["station", "form"].map(example)));
+        return;
+      }
+      if (req.url === "/ink") {
+        await sendAsset(req, res, "application/json", JSON.stringify(example("ink")));
         return;
       }
       if (req.url === "/examples") {

@@ -92,7 +92,7 @@ npm start
 
 Open [flashERAS on localhost](http://127.0.0.1:4174/) in Chrome. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
-The project chooser appears immediately. Open or export a project as usual. The local server compresses large assets automatically, and the editor loads format-specific tools such as XFL, SVG and WebM when you use them. Scrub the timeline or enter a frame number to move the playhead without rebuilding the frame grid.
+The project chooser appears immediately. Open or export a project as usual. Choose **Ink** to load the drawing studio example on demand. The local server automatically compresses large public assets with Brotli or gzip. The editor loads format-specific tools such as XFL, SVG and WebM when you use them. Scrub the timeline or enter a frame number to move the playhead without rebuilding the frame grid.
 
 To check performance, leave the server running and run `node tools/benchmark.js` in another terminal. It opens a separate Chrome profile and measures startup transfer and frame changes on a generated 30-layer project. Run `node tools/benchmark-playback.js` against the same server to measure editor and standalone rendering on five animated projects. Pass a port number if Studio is running on a different port. Each JSON line includes frame times in milliseconds, canvas replacements and five pixel hashes. See the [performance review](docs/performance.md) for the test setup, Lighthouse results and remaining work.
 

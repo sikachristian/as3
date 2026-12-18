@@ -13,7 +13,9 @@ export async function checkStudio(map) {
   await once(server, "listening");
   const origin = "http://127.0.0.1:" + server.address().port;
   try {
-    const [station, form] = await (await fetch(origin + "/examples")).json();
+    const [station, form, ink] = await (await fetch(origin + "/examples")).json();
+    assert.deepEqual(await (await fetch(origin + "/starter-projects")).json(), [station, form]);
+    assert.deepEqual(await (await fetch(origin + "/ink")).json(), ink);
     const post = (body, source = origin) =>
       fetch(origin + "/compile", {
         method: "POST",
@@ -25,13 +27,17 @@ export async function checkStudio(map) {
       headers: { "Accept-Encoding": encoding },
     });
     await (await import("./seek.js")).checkUncompressed(origin);
-    const compressed = await asset("br, gzip");
+    const preferred = await asset("br, gzip");
+    assert.equal(preferred.headers.get("content-encoding"), "br");
+    const compressed = await asset("br;q=0, gzip");
     const plain = await asset("gzip;q=0, identity");
     assert.equal(compressed.status, 200);
     assert.equal(compressed.headers.get("content-encoding"), "gzip");
     assert.equal(compressed.headers.get("vary"), "Accept-Encoding");
     assert.equal(plain.headers.get("content-encoding"), null);
-    assert.equal(await compressed.text(), await plain.text());
+    const source = await plain.text();
+    assert.equal(await preferred.text(), source);
+    assert.equal(await compressed.text(), source);
     assert.match(await (await fetch(origin + "/fonts.css")).text(), /@font-face/);
     assert.equal((await post(form, "https://example.org")).status, 400);
     assert.equal((await post({ ...station, main: 'include "a"' })).status, 400);

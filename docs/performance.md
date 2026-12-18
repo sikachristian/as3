@@ -83,4 +83,22 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 
 Editor tools read the active document and selection through the editor session. A tool callback can run after the user has switched projects or navigated into a different symbol. Keep those reads inside the callback. The runtime entry point owns player creation and teardown and re-exports the public classes. Add new runtime dependencies to the runtime package manifest and both local server allowlists.
 
-The full-frame comparison against `379c6a9` matched all 360 RGBA hashes. In a local cold-load check Lighthouse performance scored 100 on desktop and mobile. The extra module requests increased chooser transfer from 381 to 405 KiB. Large structural edits still rebuild the timeline grid. The editor entry point still handles project state, timeline UI, stage interaction and rigging.
+The full-frame comparison against `379c6a9` matched all 360 RGBA hashes. In a local cold-load check Lighthouse performance scored 100 on desktop and mobile. The extra module requests increased chooser transfer from 381 to 405 KiB. Large structural edits still rebuild the timeline grid. At that revision the editor entry point still handled project state, timeline UI, stage interaction and rigging.
+
+## Timeline, rigging and stage interactions
+
+Starting from `6f762a4`, the editor entry point went from 7,485 to 4,096 lines. It wires the tools to the active project and keeps the library, history, publishing and transport commands. These modules live in `apps/desktop`.
+
+| Task | Modules |
+| --- | --- |
+| Draw timeline rows, ruler, thumbnails and playhead | `timeline-grid`, `timeline-ruler`, `timeline-playhead` |
+| Select, move and edit keyframes, layers and folders | `timeline-keys`, `timeline-layers`, `layer-tree` |
+| Resolve armature poses and edit bones, limits and joints | `armatures`, `bone-tool` |
+| Handle stage selection, drawing gestures and transforms | `stage-selection`, `stage-pointer`, `pencil-tool`, `transform-handles` |
+| Manage stage zoom, guides and snapping | `stage-guides` |
+
+The chooser fetches Station and Form from `/starter-projects`. Ink loads from `/ink` when selected. Clients that need all three projects can still use `/examples`. The local server prefers Brotli for supported public assets and retains gzip and plain responses. Private project data stays outside this compression path.
+
+A paired local Lighthouse check in Chrome 159 used the same empty archive and viewport profiles. Desktop transfer fell from 415,197 to 358,684 bytes (405 to 350 KiB, a 13.6% reduction). The initial examples request fell from 50,247 to 1,720 bytes. Desktop and mobile performance both scored 100 before and after the change. Opening Ink incurs a separate local request. These measurements describe the chooser, and timing varies by machine.
+
+For visual verification, `node tools/benchmark-playback.js 4174 --all-frames` matched all 360 RGBA hashes against the baseline across the five test projects in editor and standalone playback.

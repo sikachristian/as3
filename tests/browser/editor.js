@@ -129,6 +129,19 @@ export async function editor(origin, map) {
       "width-tool.js",
       "warp-tool.js",
       "frame-ranges.js",
+      "layer-tree.js",
+      "armatures.js",
+      "bone-tool.js",
+      "stage-guides.js",
+      "timeline-ruler.js",
+      "timeline-playhead.js",
+      "timeline-layers.js",
+      "timeline-keys.js",
+      "timeline-grid.js",
+      "pencil-tool.js",
+      "stage-selection.js",
+      "stage-pointer.js",
+      "transform-handles.js",
       "actions.js",
       "media-import.js",
       "xfl-media.js",
@@ -152,6 +165,11 @@ export async function editor(origin, map) {
       };
     });
     await page.goto(origin);
+    const startup = await page.evaluate(() =>
+      performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname),
+    );
+    assert.ok(startup.includes("/starter-projects"));
+    assert.ok(!startup.includes("/examples") && !startup.includes("/ink"));
     await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [
       (await import("./bone-tool.js")).checkBoneTool,
