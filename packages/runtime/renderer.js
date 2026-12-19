@@ -20,6 +20,9 @@ export function createRenderer({
   updateControls,
 }) {
   const surfaces = new WeakMap();
+  // Repeated instances often share the same rotation but have different
+  // translations. Keep one exact angle per bucket, never quantize the angle.
+  const rotations = new Array(256);
   let slicing = false,
     canvasOnly = false;
   function render(clip, ancestorShown = true, output = ctx, masks) {
@@ -117,21 +120,39 @@ export function createRenderer({
       ctx.stroke(maskPath(clip, true));
       ctx.restore();
     }
-    // A single canvas transform avoids allocating a DOMMatrix for unrotated art.
     const p = clip.placement;
     if (
-      !clip.rotation &&
       !p.pivotX &&
       !p.pivotY &&
       !(clip.shearX ?? p.shearX) &&
       !(clip.shearY ?? p.shearY)
     ) {
-      ctx.transform(clip.scaleX, 0, 0, clip.scaleY, clip.x, clip.y);
+      const angle = clip.rotation;
+      if (!angle) {
+        ctx.transform(clip.scaleX, 0, 0, clip.scaleY, clip.x, clip.y);
+      } else {
+        const slot = angle & 255;
+        let entry = rotations[slot];
+        if (!entry || entry.angle !== angle) {
+          const matrix = new DOMMatrix().rotateSelf(angle);
+          entry = rotations[slot] = { angle, matrix };
+        }
+        const m = entry.matrix;
+        ctx.transform(
+          m.a * clip.scaleX,
+          m.b * clip.scaleX,
+          m.c * clip.scaleY,
+          m.d * clip.scaleY,
+          clip.x,
+          clip.y,
+        );
+      }
     } else {
       const m = placementMatrix(clip, p);
       ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     }
-    if (clip.alpha !== 1) ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
+    if (clip.alpha !== 1)
+      ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
     updateControls(clip, shown, ctx, render);
     const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
     // Render vector children directly into each clipped region. Nested

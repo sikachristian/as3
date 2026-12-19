@@ -15,6 +15,7 @@ export async function checkUncompressed(origin) {
 
 export async function checkSeek(page) {
   await checkRigSeek(page);
+  await checkRotations(page);
   await page.click("#fitTimeline");
   // Selecting a layer rebuilds the fitted grid. Seeking should reuse that grid.
   await page.locator("#rows .track .layerHead > button").first().click();
@@ -124,4 +125,54 @@ async function checkRigSeek(page) {
   });
   assert.notDeepEqual(initial, bent);
   assert.deepEqual(initial, restored);
+}
+
+// Repeat an angle with different scales, then collide in the same cache slot.
+// Every submitted transform must still agree with the full placement matrix.
+async function checkRotations(page) {
+  const { actual, expected } = await page.evaluate(async () => {
+    const { createPlayer, placementMatrix } = await import("/player.js");
+    const container = document.createElement("div");
+    const scene = {
+      version: 1,
+      width: 80,
+      height: 80,
+      fps: 24,
+      root: "stage",
+      symbols: {
+        stage: { frames: 1, children: [{ symbol: "tile", name: "tile" }] },
+        tile: { frames: 1, art: [["rect", 0, 0, 12, 6, "#ffffff"]] },
+      },
+    };
+    const player = await createPlayer({
+      container,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    const ctx = container.querySelector("canvas").getContext("2d");
+    const transform = ctx.transform.bind(ctx);
+    const actual = [],
+      expected = [];
+    let submitted;
+    ctx.transform = (...args) => {
+      submitted = args;
+      transform(...args);
+    };
+    const clip = player.root.tile;
+    for (const [i, angle] of [
+      12.25, 12.25, 12.75, 268.25, -12.5, 12.25,
+    ].entries()) {
+      clip.x = 20 + i;
+      clip.y = 35 - i;
+      clip.rotation = angle;
+      clip.scaleX = i % 2 ? -1.25 : 0.75;
+      clip.scaleY = 0.5 + i;
+      const { a, b, c, d, e, f } = placementMatrix(clip, clip.placement);
+      expected.push([a, b, c, d, e, f]);
+      player.redraw();
+      actual.push(submitted);
+    }
+    player.destroy();
+    return { actual, expected };
+  });
+  assert.deepEqual(actual, expected);
 }

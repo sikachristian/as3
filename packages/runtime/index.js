@@ -2,14 +2,7 @@ import { ComboBox } from "./list-controls.js";
 import { applyFrame } from "./clip-timeline.js";
 export { frameLabels, sceneList } from "./clip-timeline.js";
 export { Rectangle } from "./rectangle.js";
-import {
-  BlendMode,
-  MovieClip,
-  SimpleButton,
-  moveDrag,
-  broadcastStage,
-  hit,
-} from "./display-list.js";
+import { BlendMode, MovieClip, broadcastStage, hit } from "./display-list.js";
 export {
   BlendMode,
   DisplayObject,
@@ -21,7 +14,12 @@ export {
   Shape,
 } from "./display-list.js";
 import { linkDocument } from "./bindings.js";
-import { EventDispatcher, Event, KeyboardEvent, MouseEvent } from "./events.js";
+import { Event } from "./events.js";
+import { createPlayerAudio } from "./player-audio.js";
+import { attachInput } from "./player-input.js";
+import { createTick } from "./player-clock.js";
+import { loadImages } from "./player-images.js";
+export { decodeBitmap } from "./player-images.js";
 export {
   EventDispatcher,
   Event,
@@ -29,7 +27,6 @@ export {
   MouseEvent,
   TimerEvent,
 } from "./events.js";
-import { soundClasses } from "./sound.js";
 import { simulator } from "./devices.js";
 import { placementMatrix, sliceRegions, artwork, maskPath } from "./artwork.js";
 export {
@@ -43,7 +40,7 @@ export {
   paintPath,
   draw,
 } from "./artwork.js";
-import { extendingWidth, drawClassicText } from "./text.js";
+import { drawClassicText } from "./text.js";
 export { extendingWidth } from "./text.js";
 import { Point } from "./graphics.js";
 export {
@@ -56,7 +53,6 @@ export {
 } from "./graphics.js";
 import { createControls } from "./native-controls.js";
 import { createRenderer } from "./renderer.js";
-import { filterChain } from "./canvas-filters.js";
 export { Endian, EOFError, ByteArray } from "./bytes.js";
 export {
   limitSlide,
@@ -67,17 +63,8 @@ export {
   graphicFrame,
   solveBones,
 } from "./motion.js";
-import { cueTracks, publishedCues, connectCue } from "./audio-cues.js";
-export { cueTracks, publishedCues, connectCue };
+export { cueTracks, publishedCues, connectCue } from "./audio-cues.js";
 
-export function decodeBitmap(encoded) {
-  return createImageBitmap(
-    new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]),
-  );
-}
-// Legacy timelines store a number or object directly at each frame.
-// Only simultaneous cues need an array. A stream ends at the next key on
-// its own layer, independent of keys on other layers of the same clip.
 export async function createPlayer({
   container,
   project,
@@ -90,9 +77,9 @@ export async function createPlayer({
   const timers = new Set();
   const loaders = new Set();
   const simulation = simulator(hit);
-  const streamBuffers = new Map();
-  const buffers = new Map(),
-    channels = new Set();
+  let running = false;
+  const isRunning = () => running;
+  const audio = createPlayerAudio(scene, isRunning);
   // Keep authored placements on their raw constructors. AS3 new expressions
   // receive a constructor that hydrates a fresh tree before returning it.
   const Main = linkDocument(
@@ -101,7 +88,7 @@ export async function createPlayer({
     loaders,
     scene,
     simulation,
-    soundClasses(scene, buffers, channels, audioOutput),
+    audio.classes,
     (symbol, Type) =>
       new Proxy(Type, {
         construct(Target) {
@@ -130,7 +117,6 @@ export async function createPlayer({
   const clips = [];
   const controls = new WeakMap();
   const inputState = { keyPress: null };
-  const lists = new Set();
   const { peers, mountControl, updateAccess, mountVideoBar, videoBars } =
     createControls({
       scene,
@@ -140,138 +126,16 @@ export async function createPlayer({
       ComboBox,
       paint,
       inputState,
-      isRunning: () => running,
+      isRunning,
     });
   canvas.tabIndex = 0;
   canvas.setAttribute("aria-label", "Movie stage");
-  let running = false,
-    dead = false,
+  let dead = false,
     request,
     last,
     elapsed = 0,
     depth = 0;
-  let sound,
-    pendingResume,
-    pendingPause,
-    volume,
-    muted = false;
-  function setMuted(value) {
-    muted = value;
-    if (volume) volume.gain.value = muted ? 0 : 1;
-  }
-  function audioOutput() {
-    if (!sound) {
-      sound = new AudioContext();
-      volume = sound.createGain();
-      volume.connect(sound.destination);
-      setMuted(muted);
-      pendingResume = sound.resume();
-    }
-    return volume;
-  }
-  function unlock() {
-    if (running && sound) pendingResume = sound.resume();
-    if (Object.values(scene.symbols).some((data) => data.cues)) audioOutput();
-  }
-  host.addEventListener("click", unlock, true);
-  const voices = new Map();
-  function decodeSound(encoded) {
-    const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-    return new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes.buffer);
-  }
-  for (const [id, data] of Object.entries(scene.sounds ?? {})) {
-    buffers.set(id, await decodeSound(data.bytes));
-    if (data.streamBytes)
-      streamBuffers.set(id, await decodeSound(data.streamBytes));
-    voices.set(id, new Set());
-  }
-  function playCue(cue) {
-    if (typeof cue === "number") return chime(cue);
-    const active = voices.get(cue.id);
-    if (cue.mode === "stop") {
-      for (const source of active) source.stop();
-      active.clear();
-      return;
-    }
-    if (cue.mode === "start" && active.size) return;
-    startVoice(
-      cue,
-      0,
-      cue.loop ? undefined : (cue.end - cue.start) * cue.plays,
-    );
-  }
-  function startVoice(cue, offset, duration) {
-    const active = voices.get(cue.id);
-    const source = sound.createBufferSource();
-    source.buffer =
-      cue.mode === "stream" && streamBuffers.has(cue.id)
-        ? streamBuffers.get(cue.id)
-        : buffers.get(cue.id);
-    source.loop = !!cue.loop || cue.plays > 1;
-    source.loopStart = cue.start;
-    source.loopEnd = cue.end;
-    connectCue(source, volume, cue, sound.currentTime, offset);
-    active.add(source);
-    source.onended = () => active.delete(source);
-    source.start(0, cue.start + (offset % (cue.end - cue.start)), duration);
-    return source;
-  }
-  // A stream belongs to a clip and spans the interval up to its next cue.
-  // Seek into the trimmed region on entry, including after a wrap or jump.
-  const streaming = [];
-  const buttonSounds = new WeakMap();
-  function syncStream(track) {
-    const { clip, times, voice } = track;
-    const frame = clip._frame;
-    const from = times.findLast((n) => n <= frame);
-    const cue = track.cues[from];
-    const playing =
-      clip.isPlaying && clip.root === root && cue?.mode === "stream";
-    const offset = (frame - from) / scene.fps;
-    if (voice) {
-      const drift = Math.abs(sound.currentTime - track.epoch - offset);
-      if (
-        playing &&
-        from === track.from &&
-        frame >= track.frame &&
-        drift < 1.25 / scene.fps + 0.06
-      ) {
-        track.frame = frame;
-        return;
-      }
-      if (voices.get(track.id).delete(voice)) voice.stop();
-      track.voice = null;
-    }
-    if (!playing) return;
-    const end = times.find((n) => n > from) ?? clip.totalFrames + 1;
-    // Segment positions are seconds across the original trimmed repeats.
-    // Keep the stream clock local, but seek the source and envelope together.
-    const [begin, finish] = cue.segment ?? [
-      0,
-      cue.loop ? Infinity : (cue.end - cue.start) * cue.plays,
-    ];
-    const duration =
-      Math.min((end - from) / scene.fps, finish - begin) - offset;
-    if (duration <= 0) return;
-    track.id = cue.id;
-    track.voice = startVoice(cue, begin + offset, duration);
-    track.frame = frame;
-    track.from = from;
-    track.epoch = sound.currentTime - offset;
-  }
-
-  function chime(hz) {
-    const tone = sound.createOscillator(),
-      gain = sound.createGain(),
-      t = sound.currentTime;
-    tone.frequency.value = hz;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-    tone.connect(gain).connect(volume);
-    tone.start(t);
-    tone.stop(t + 0.56);
-  }
+  await audio.load(host);
   function mount(clip, p) {
     clips.push(clip);
     const def = scene.symbols[p.symbol];
@@ -293,17 +157,7 @@ export async function createPlayer({
       scaleY: p.scaleY ?? 1,
       rotation: p.rotation ?? 0,
     });
-    const streams = [];
-    const audible = def.cues && publishedCues(def);
-    if (def.stateButton && audible)
-      buttonSounds.set(clip, { cues: audible, state: 1 });
-    else if (!p.sync && audible)
-      for (const cues of cueTracks(audible).values()) {
-        if (!Object.values(cues).some((cue) => cue.mode === "stream")) continue;
-        const track = { clip, cues, times: Object.keys(cues).map(Number) };
-        streams.push(track);
-        streaming.push(track);
-      }
+    const { streams, audible } = audio.register(clip, p, def);
     if (autoplay && !p.sync && def.video && p.player) {
       clip.playing = p.player.start !== "paused";
       if (p.player.skin !== "hidden") mountVideoBar(clip, p.player);
@@ -342,9 +196,15 @@ export async function createPlayer({
         }
       }
       applyFrame(clip, linearExport);
-      if (!def.stateButton && !p.sync && sound && running && audible?.[frame])
+      if (
+        !def.stateButton &&
+        !p.sync &&
+        running &&
+        audio.active &&
+        audible?.[frame]
+      )
         for (const cue of [].concat(audible[frame]))
-          if (cue.mode !== "stream") playCue(cue);
+          if (cue.mode !== "stream") audio.playCue(cue);
       if (!p.sync && def.scripts?.[frame]) {
         depth++;
         try {
@@ -368,182 +228,27 @@ export async function createPlayer({
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
-  for (const clip of clips) {
-    const source = scene.symbols[clip.placement.ik?.skin?.source];
-    if (source) {
-      if (source.bitmap) {
-        if (!images.has(source.bitmap))
-          images.set(source.bitmap, await decodeBitmap(source.bitmap));
-        clip._texture = images.get(source.bitmap);
-      } else {
-        const texture = new OffscreenCanvas(
-          Math.ceil(source.w),
-          Math.ceil(source.h),
-        );
-        const g = texture.getContext("2d");
-        g.translate(-(source.left ?? 0), -(source.top ?? 0));
-        artwork(g, { def: source });
-        clip._texture = texture;
-      }
-    }
-    if (clip.def.video) {
-      clip._video = [];
-      for (const data of clip.def.video) {
-        if (!images.has(data)) images.set(data, await decodeBitmap(data));
-        clip._video.push(images.get(data));
-      }
-    }
-    const key = clip.def.bitmapFill
-      ? scene.symbols[clip.def.bitmapFill.source].bitmap
-      : clip.def.bitmap;
-    if (key) {
-      if (!images.has(key)) images.set(key, await decodeBitmap(key));
-      if (clip.def.bitmapFill) clip._tile = images.get(key);
-      else clip.bitmap = images.get(key);
-    }
-  }
+  await loadImages(scene, clips, images);
   root._stage = root;
   const detachSimulation = simulation.attach(root);
   root._pointer = new Point();
   root.stageWidth = scene.width;
   root.stageHeight = scene.height;
   broadcastStage(root, Event.ADDED_TO_STAGE);
-  host.onkeydown = host.onkeyup = (e) => {
-    if (!running) return;
-    const event = new KeyboardEvent(
-      e.type === "keydown" ? KeyboardEvent.KEY_DOWN : KeyboardEvent.KEY_UP,
-      true,
-      true,
-      e.key.length === 1 ? e.key.charCodeAt(0) : 0,
-      e.keyCode,
-      e.location,
-      e.ctrlKey,
-      e.altKey,
-      e.shiftKey,
-    );
-    const target = controls.get(e.target) ?? root;
-    if (!target.dispatchEvent(event)) e.preventDefault();
-    if (target.def.stateButton && (e.key === " " || e.key === "Enter")) {
-      inputState.keyPress =
-        e.type === "keydown" && !e.defaultPrevented ? target : null;
-      if (e.repeat) e.preventDefault();
-    }
-    paint();
-  };
-  let hover = null,
-    pressed = null,
-    clickOrigin = null;
-  function pointer(e, outside = false) {
-    if (!running || (e.type === "mouseleave" && host.contains(e.relatedTarget)))
-      return;
-    const rect = canvas.getBoundingClientRect();
-    const control = controls.get(e.target);
-    if (control?.def.stateButton && e.type === "click") {
-      if (control.enabled)
-        control.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
-      paint();
-      return;
-    }
-    const stage = new Point(
-      ((e.clientX - rect.left) * scene.width) / rect.width,
-      ((e.clientY - rect.top) * scene.height) / rect.height,
-    );
-    root._pointer = stage;
-    // Resolve the final pointer before RELEASE_OUTSIDE listeners can
-    // call stopDrag() and retain the previous target.
-    if (e.type === "mousemove" || e.type === "mouseup") moveDrag(root, outside);
-    const target =
-      outside || e.type === "mouseleave"
-        ? null
-        : (controls.get(e.target) ?? hit(root, stage, true, true) ?? root);
-    function emit(node, type, relatedObject = null, bubbles = true) {
-      const local = node.globalToLocal(stage);
-      const event = new MouseEvent(type, bubbles);
-      Object.assign(event, {
-        stageX: stage.x,
-        stageY: stage.y,
-        localX: local.x,
-        localY: local.y,
-        relatedObject,
-        buttonDown: !!e.buttons,
-        altKey: e.altKey,
-        ctrlKey: e.ctrlKey,
-        shiftKey: e.shiftKey,
-        delta: type === MouseEvent.MOUSE_WHEEL ? -Math.sign(e.deltaY) : 0,
-      });
-      node.dispatch(event);
-    }
-    // Canvas clicks share one DOM target even when the pointer crossed
-    // display objects. Keep the original AS3 target through mouseup.
-    if (e.type === "mousedown") pressed = clickOrigin = target;
-    if (e.type === "mouseup" && pressed && target !== pressed)
-      emit(pressed, MouseEvent.RELEASE_OUTSIDE);
-    if (e.type === "click") {
-      const origin = clickOrigin;
-      clickOrigin = null;
-      if (e.detail && origin && target !== origin) return;
-    }
-    if (!e.buttons) pressed = null;
-    canvas.style.cursor =
-      (target instanceof SimpleButton ||
-        target?.def.stateButton ||
-        target?.buttonMode) &&
-      target.useHandCursor
-        ? "pointer"
-        : "default";
-    if (hover !== target) {
-      const old = hover;
-      hover = target;
-      const chain = (node) => {
-        const result = [];
-        for (let n = node; n; n = n.parent) result.push(n);
-        return result;
-      };
-      const from = chain(old),
-        to = chain(target);
-      if (old) emit(old, MouseEvent.MOUSE_OUT, target);
-      for (const node of from)
-        if (!to.includes(node)) emit(node, MouseEvent.ROLL_OUT, target, false);
-      for (const node of to.reverse())
-        if (!from.includes(node)) emit(node, MouseEvent.ROLL_OVER, old, false);
-      if (target) emit(target, MouseEvent.MOUSE_OVER, old);
-    }
-    if (target && (e.type !== "dblclick" || target.doubleClickEnabled))
-      emit(
-        target,
-        {
-          mousedown: MouseEvent.MOUSE_DOWN,
-          mouseup: MouseEvent.MOUSE_UP,
-          mousemove: MouseEvent.MOUSE_MOVE,
-          click: MouseEvent.CLICK,
-          dblclick: MouseEvent.DOUBLE_CLICK,
-          wheel: MouseEvent.MOUSE_WHEEL,
-        }[e.type],
-      );
-    paint();
-  }
-  function pointerOffStage(e) {
-    if (pressed && !host.contains(e.target)) pointer(e, true);
-  }
-  document.addEventListener("mousemove", pointerOffStage, true);
-  document.addEventListener("mouseup", pointerOffStage, true);
-  const pointerEvents = [
-    "onclick",
-    "onmousemove",
-    "onmousedown",
-    "onmouseup",
-    "onmouseleave",
-    "ondblclick",
-    "onwheel",
-  ];
-  const surfacesForInput = [
+  const input = attachInput({
+    root,
+    scene,
+    container,
     canvas,
-    ...host.querySelectorAll(
-      ":is(input,output,button,textarea):not([data-video-controls] *)",
-    ),
-  ];
-  for (const node of surfacesForInput)
-    for (const name of pointerEvents) node[name] = pointer;
+    host,
+    controls,
+    inputState,
+    paint,
+    isRunning,
+    updateAccess,
+    videoBars,
+    audio,
+  });
   // Attach all named children before running the first frame of any timeline.
   for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
   const renderStage = createRenderer({
@@ -555,104 +260,10 @@ export async function createPlayer({
     artwork,
     drawClassicText,
     maskPath,
-    updateControls,
+    updateControls: input.updateControls,
   });
-  function updateControls(clip, shown, ctx, render) {
-    if (clip instanceof ComboBox && !lists.has(clip)) {
-      lists.add(clip);
-      host.append(clip.button);
-      controls.set(clip.button, clip);
-      for (const name of pointerEvents) clip.button[name] = pointer;
-    }
-    updateAccess(clip, shown, ctx);
-    videoBars.get(clip)?.(ctx, shown);
-    if (clip.button) {
-      const style = clip.button.style;
-      if (clip.def.extending && clip._measuredText !== clip.text) {
-        clip._measuredText = clip.text;
-        clip._fieldWidth = extendingWidth(clip.def, clip.text);
-      }
-      style.width =
-        (100 * (clip._fieldWidth ?? clip.def.w ?? scene.width * 0.22)) /
-          scene.width +
-        "%";
-      style.height =
-        (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
-      style.font =
-        (clip.def.weight ?? "600") +
-        " " +
-        (100 * (clip.def.size ?? 18)) / scene.width +
-        "cqw " +
-        (clip.def.font ?? "system-ui");
-      if (clip.def.field) {
-        style.textAlign = clip.def.align ?? "start";
-        style.fontKerning = clip.def.kerning === false ? "none" : "auto";
-        style.justifyContent = style.textAlign;
-        style.letterSpacing =
-          (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
-      }
-      style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
-      style.display = shown && !clip._wire ? "flex" : "none";
-      if (clip.def.button) {
-        style.justifyContent = "center";
-        style.cursor =
-          clip.useHandCursor && clip.enabled ? "pointer" : "default";
-      }
-      style.alignItems = "center";
-      clip.button.hidden = !shown || !!clip._wire;
-      clip.button.disabled = !running || !clip.enabled;
-      const { a, b, c, d, e, f } = ctx.getTransform(),
-        s = devicePixelRatio;
-      style.left = (100 * e) / s / scene.width + "%";
-      style.top = (100 * f) / s / scene.height + "%";
-      style.transformOrigin = "0 0";
-      style.transform =
-        "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
-      style.opacity = ctx.globalAlpha;
-      const fx = clip.placement.effect;
-      style.filter = fx
-        ? filterChain(fx, container.clientWidth / scene.width)
-        : "none";
-    }
-    if (shown && clip instanceof SimpleButton) {
-      let visual = clip.upState;
-      if (hover === clip && clip.enabled)
-        visual = pressed === clip ? clip.downState : clip.overState;
-      if (visual && visual !== clip && !visual.parent)
-        render(visual, true, ctx);
-    }
-    if (clip.def.stateButton && clip.parent) {
-      const state =
-        clip.enabled && inputState.keyPress === clip
-          ? 3
-          : hover === clip && clip.enabled
-            ? pressed === clip
-              ? 3
-              : 2
-            : 1;
-      if (clip._frame !== state) clip.enter(state);
-      // Keep the interaction state separate from script seeks, parent
-      // sync and frame-4 Hit probes. Legacy Stream cues on a button play
-      // as events because the states have no independent playback clock.
-      const button = buttonSounds.get(clip);
-      if (button && button.state !== state) {
-        button.state = state;
-        const value = button.cues[state];
-        if (
-          value &&
-          running &&
-          shown &&
-          clip.enabled &&
-          (sound || navigator.userActivation.hasBeenActive)
-        ) {
-          audioOutput();
-          for (const cue of [].concat(value)) playCue(cue);
-        }
-      }
-    }
-  }
   function paint() {
-    if (sound && running) for (const track of streaming) syncStream(track);
+    audio.sync(root);
     ctx.clearRect(0, 0, scene.width, scene.height);
     // Plain MovieClip playback has no document class updating native UI.
     // Recheck each frame in case controls were mounted after initialization.
@@ -666,13 +277,7 @@ export async function createPlayer({
           const peer = peers.get(clip);
           if (peer) peer.hidden = true;
         }
-    for (const list of lists) {
-      if (list.root !== root) {
-        list.button.remove();
-        lists.delete(list);
-        for (const name of pointerEvents) list.button[name] = null;
-      }
-    }
+    input.detachLists();
     renderStage(root, canvasOnly);
   }
   function resize() {
@@ -682,48 +287,7 @@ export async function createPlayer({
     ctx.scale(scale, scale);
     paint();
   }
-  // The editor strips frame scripts for movie and sprite capture. Independent
-  // MovieClips keep ticking even when their parent is off the display list.
-  const clocks =
-    linearExport && clips.filter((c) => c.isPlaying && !c.def.stateButton);
-  // Frame events never bubble. Preserve custom dispatch and look up listeners
-  // at delivery time because an earlier handler can change later subscriptions.
-  function frameEvent(clip, type) {
-    if (
-      clip.dispatch !== EventDispatcher.prototype.dispatch ||
-      clip.listeners.has(type)
-    )
-      clip.dispatch(new Event(type));
-  }
-  // Snapshot the tree before dispatch. Handlers can reparent clips or
-  // step the player again, so each tick owns its own list.
-  function visit(c, active) {
-    active.push(c);
-    for (const child of c.children) visit(child, active);
-  }
-  function tick() {
-    if (clocks) {
-      for (const clip of clocks)
-        clip.enter((clip._frame % clip.totalFrames) + 1);
-      return;
-    }
-    const active = [];
-    visit(root, active);
-    for (const c of active) frameEvent(c, Event.ENTER_FRAME);
-    for (const c of active)
-      if (c.isPlaying && !c.def.stateButton && c.root === root) {
-        if (
-          autoplay &&
-          c.placement.player &&
-          c._frame === c.totalFrames &&
-          c.placement.player.start !== "loop"
-        ) {
-          c.stop();
-          c.dispatchEvent(new Event(Event.COMPLETE));
-        } else c.enter((c._frame % c.totalFrames) + 1);
-      }
-    for (const c of active) frameEvent(c, Event.EXIT_FRAME);
-  }
+  const tick = createTick(root, clips, linearExport, autoplay);
   function loop(now) {
     // Do not subtract elapsed time when resuming in an already active frame.
     now = Math.max(now, last);
@@ -749,12 +313,12 @@ export async function createPlayer({
   function play() {
     if (dead) throw Error("Destroyed player");
     running = true;
-    pendingResume = sound?.resume();
+    audio.resume();
     schedule();
     paint();
   }
   function pause() {
-    pendingPause = sound?.suspend();
+    audio.pause();
     running = false;
     schedule();
     paint();
@@ -765,26 +329,14 @@ export async function createPlayer({
     detachSimulation();
     timers.clear();
     for (const loader of loaders) loader.close();
-    for (const channel of channels) channel.stop();
     running = false;
     cancelAnimationFrame(request);
     document.removeEventListener("visibilitychange", schedule);
-    document.removeEventListener("mousemove", pointerOffStage, true);
-    document.removeEventListener("mouseup", pointerOffStage, true);
     for (const clip of clips) {
       clip.listeners.clear();
     }
-    for (const node of surfacesForInput)
-      for (const name of pointerEvents) node[name] = null;
-    for (const list of lists)
-      for (const name of pointerEvents) list.button[name] = null;
-    lists.clear();
-    host.onkeydown = host.onkeyup = null;
-    host.removeEventListener("click", unlock, true);
-    // Closing the context can reject a pending transport change. Settle
-    // these promises during teardown, including an immediate pause/resume.
-    Promise.allSettled([pendingPause, pendingResume]);
-    sound?.close();
+    input.destroy();
+    audio.destroy(host);
     host.remove();
   }
   resize();
@@ -797,7 +349,7 @@ export async function createPlayer({
     pause,
     resume: play,
     resize,
-    setMuted,
+    setMuted: audio.setMuted,
     redraw: paint,
     destroy,
     step() {

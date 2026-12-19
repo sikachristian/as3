@@ -78,6 +78,8 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 | `apps/desktop` | Motion and timeline edits | `motion-curves`, `motion-presets`, `motion-path`, `frame-ranges`, `scene-order` |
 | `apps/desktop` | Audio import, cue placement, envelopes, audition and video markers | `sound-editor`, `sound-tracks`, `sound-envelope`, `sound-audition`, `video-editor` |
 | `apps/desktop` | XFL import, vector shapes, layer masks and bounds | `xfl-timeline`, `xfl-shapes`, `xfl-layers` |
+| `apps/desktop` | Binary FLA matching, symbol assembly and media recovery | `binary-companion`, `binary-symbols`, `binary-media` |
+| `packages/runtime` | Player audio, frame events, texture loading and input | `player-audio`, `player-clock`, `player-images`, `player-input` |
 | `packages/runtime` | Scene navigation and frame updates, list controls and rectangle geometry | `clip-timeline`, `list-controls`, `rectangle` |
 | `packages/runtime` | Display hierarchy, hit testing, vector artwork and text | `display-list`, `artwork`, `text` |
 | `packages/runtime` | ActionScript bindings, event delivery, timers and errors | `bindings`, `events`, `errors` |
@@ -161,3 +163,21 @@ The table shows local Chrome frame times in milliseconds, including canvas readb
 | Exposures | 5.2 | 4.8 | 2.8 | 2.2 |
 
 All 360 pixel hashes matched in each pair of runs. Neither player replaced its canvas during the measured frames. Results depend on browser and machine load, especially differences near the timer resolution of 0.1 ms. The chooser still transferred 107 KiB and scored 100 for performance in local desktop and mobile Lighthouse audits.
+
+### Binary FLA and player refactor
+
+Compared with `d1b25d9`, `binary-fla.js` went from 821 to 236 lines and `packages/runtime/index.js` from 808 to 360. The entry points still export the same recovery and playback APIs.
+
+Each renderer caches up to 256 rotation matrices. It checks the full angle before reuse and applies each placement's scale and translation separately. Pivots and shears still use the full placement matrix. The browser suite compares the submitted transforms with that matrix for fractional rotations, cache collisions and negative scales. Stream playback now finds both cue boundaries with one binary search over integer frame keys.
+
+Local Chrome timings below are the median of five run medians per revision in milliseconds, including readback. The runs alternated revision order using `node tools/benchmark-playback.js PORT --all-frames`. All 1,800 paired pixel comparisons matched.
+
+| Project | Editor before | Editor after | Runtime before | Runtime after |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 2.1 | 1.9 | 1.4 | 1.3 |
+| Posing | 2.8 | 2.9 | 2.5 | 2.6 |
+| Air Time | 2.6 | 2.7 | 2.4 | 2.4 |
+| Crowd | 5.0 | 5.1 | 2.7 | 2.5 |
+| Exposures | 6.1 | 6.0 | 3.6 | 3.6 |
+
+Results varied with machine load. Several differences are within one 0.1 ms timer increment. A separate 800 × 600 test rotated 1,200 rectangles together in 15-degree steps at 24 fps. Across five runs of 48 steps per revision, median submission time went from 1.5 to 1.3 ms and median time including readback went from 4.8 to 4.5 ms. The 24 distinct frame hashes matched. Local Lighthouse performance was 100 on both desktop and mobile with 107 KiB transferred on the chooser.

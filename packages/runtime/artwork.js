@@ -436,6 +436,14 @@ function strokeArtwork(ctx, clip, width, path) {
   ctx.restore();
 }
 export function draw(ctx, op, paint, clip) {
+  // Circles have a shorter tuple with the color at index 4.
+  if (op[0] === "circle") {
+    ctx.fillStyle = paint ?? op[4];
+    ctx.beginPath();
+    ctx.arc(op[1], op[2], op[3], 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
   const [
     kind,
     x,
@@ -449,7 +457,7 @@ export function draw(ctx, op, paint, clip) {
     quadratic,
     linear,
   ] = op;
-  ctx.fillStyle = paint ?? (kind === "circle" ? b : color);
+  ctx.fillStyle = paint ?? color;
   if (kind === "vector") return drawVector(ctx, op);
   if (kind === "stroke" && profile)
     return inkStroke(ctx, a, b, profile, samples);
@@ -486,10 +494,6 @@ export function draw(ctx, op, paint, clip) {
   } else if (kind === "ellipse") {
     ctx.beginPath();
     ctx.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === "circle") {
-    ctx.beginPath();
-    ctx.arc(x, y, a, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === "text") {
     ctx.font = "bold " + a + "px monospace";
