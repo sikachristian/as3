@@ -207,6 +207,7 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
       )
         mounted.player.redraw();
       mounted.frame = frame;
+      if (!enabled) return;
     }
     for (const ghost of enabled ? [false, true] : [false]) {
       if (reuse && !ghost) continue;
@@ -219,6 +220,8 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
       createPlayer({
         container,
         images,
+        // Only the deep copy is isolated from live artwork edits.
+        staticArtwork: !preview,
         project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
       }).then((player) => {
         // A rapid edit can supersede a pending asynchronous mount.

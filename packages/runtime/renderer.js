@@ -18,11 +18,15 @@ export function createRenderer({
   drawClassicText,
   maskPath,
   updateControls,
+  staticArtwork,
 }) {
   const surfaces = new WeakMap();
   // Repeated instances often share the same rotation but have different
   // translations. Keep one exact angle per bucket, never quantize the angle.
   const rotations = new Array(256);
+  // A script-free preview owns its artwork until the next edit remounts
+  // the scene. Ordinary players must detect in-place edits on each redraw.
+  const fixedPaths = staticArtwork && new WeakMap();
   let paths;
   let slicing = false,
     canvasOnly = false;
@@ -200,9 +204,7 @@ export function createRenderer({
   }
   return (root, onlyCanvas) => {
     canvasOnly = onlyCanvas;
-    // A redraw is synchronous. Revalidate shared geometry on the next
-    // pass so edits between frames are always reflected.
-    paths = new WeakMap();
+    paths = fixedPaths || new WeakMap();
     render(root);
   };
 }

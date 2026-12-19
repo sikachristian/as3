@@ -185,7 +185,7 @@ export function createShapeHints(
   function drawHints() {
     const svg = $("hints"),
       p = current();
-    svg.replaceChildren();
+    if (svg.firstChild) svg.replaceChildren();
     if (!showHints || !p?.keys?.[session.frame]?.shape || p.locked || p.hidden)
       return;
     svg.setAttribute("viewBox", $("joints").getAttribute("viewBox"));

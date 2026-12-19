@@ -481,4 +481,32 @@ async function checkSharedPaths(page) {
     }
   });
   assert.deepEqual(matches, Array(6).fill(true));
+
+  // The editor owns a deep copy for the life of each preview. Redrawing
+  // that copy should not walk the brush vertices again.
+  const reads = await page.evaluate(async () => {
+    const { createPlayer } = await import("/player.js");
+    let count = 0;
+    const point = [1, 1];
+    Object.defineProperty(point, "0", { get() { count++; return 1; } });
+    const art = [["paint", 0, 0, [[point, [8, 1], [1, 8]]], 0, "#ff0000"]];
+    const scene = {
+      version: 1, width: 16, height: 16, fps: 24, root: "app",
+      symbols: { app: { frames: 1, art } },
+    };
+    const player = await createPlayer({
+      container: document.createElement("div"), staticArtwork: true,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    try {
+      const before = count;
+      player.redraw();
+      player.resize();
+      return [before, count];
+    } finally {
+      player.destroy();
+    }
+  });
+  assert.ok(reads[0] > 0);
+  assert.equal(reads[1], reads[0]);
 }

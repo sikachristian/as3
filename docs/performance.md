@@ -343,3 +343,32 @@ Motion runtime p95 varied with the setup. In the three-tab runs it moved from 1.
 With readback included, editor p95 rose for Station, Air Time, Crowd and Paint. They were slower in 11, 10, 13 and 12 of 24 paired runs respectively. No editor submission p95 increased across the combined runs. The pooled results also show occasional slower frames, most notably in Exposures runtime. These measurements do not establish a consistent improvement in every scene.
 
 All 14,688 short-window hashes matched the previous build. A separate full-loop comparison matched another 1,718 frames. Neither player replaced its canvas. The shared artwork checks matched immediate drawing at 1×, 1.25× and 2× after geometry and color edits. Local Lighthouse performance scored 100 on desktop and mobile with 107 KiB transferred.
+
+## Editor playback, joint controls and tall timelines
+
+The editor now reuses joint paths and handles in paint order, refreshes their event handlers and avoids redundant writes to selection labels and empty overlays. Timelines with at least 64 layers start mounting cells near the viewport above 8,192 cells. Shorter timelines retain the 40,000-cell threshold. All layer headers remain available. Scrolling back to a row restores the current playhead and frame selection.
+
+Isolated preview copies keep a private geometry cache across redraws. Imported previews sharing source artwork and ordinary runtime players still check for in-place geometry edits. Animation transforms, fills and opacity are applied on each draw. The player skips the bone solver on timeline updates for lists without current or former rigs or synchronized children.
+
+The comparison used the same short windows and alternating Chrome wrapper as above, with two batches of 12 paired runs against `926c9d7`. Tab order reversed each run. Each entry shows the baseline → update in milliseconds. The first three columns take the median of each build's 24 per-run results. The last column takes p95 over all timed frames for that build. Host load varied substantially between batches, so compare builds within this experiment.
+
+| Project and player | Median including readback | Submission p95 | P95 including readback | Pooled p95 including readback |
+| --- | ---: | ---: | ---: | ---: |
+| Station editor | 2.30 → 2.15 | 0.90 → 0.80 | 3.80 → 4.00 | 6.30 → 5.90 |
+| Station runtime | 1.65 → 1.60 | 0.20 → 0.20 | 3.40 → 3.15 | 4.70 → 4.40 |
+| Posing editor | 3.45 → 3.50 | 0.90 → 0.80 | 4.90 → 4.60 | 8.40 → 8.30 |
+| Posing runtime | 2.75 → 2.95 | 0.50 → 0.50 | 5.40 → 5.00 | 7.20 → 7.00 |
+| Air Time editor | 3.55 → 3.70 | 0.85 → 0.75 | 5.80 → 6.40 | 9.80 → 10.10 |
+| Air Time runtime | 2.75 → 2.65 | 0.35 → 0.35 | 5.50 → 5.05 | 9.70 → 9.00 |
+| Crowd editor | 4.15 → 3.20 | 2.90 → 1.20 | 6.45 → 5.40 | 9.30 → 8.90 |
+| Crowd runtime | 2.70 → 2.50 | 0.95 → 0.80 | 4.35 → 3.75 | 7.70 → 7.70 |
+| Exposures editor | 2.75 → 2.05 | 1.95 → 1.55 | 5.80 → 4.95 | 7.30 → 6.40 |
+| Exposures runtime | 4.25 → 4.25 | 1.75 → 1.85 | 5.85 → 6.45 | 9.30 → 8.80 |
+| Paint editor | 5.40 → 5.30 | 1.00 → 0.90 | 7.30 → 6.75 | 9.30 → 9.30 |
+| Paint runtime | 4.65 → 4.70 | 0.30 → 0.20 | 6.45 → 6.35 | 8.00 → 8.20 |
+| Motion editor | 3.75 → 2.80 | 3.80 → 1.10 | 6.65 → 4.70 | 8.70 → 6.50 |
+| Motion runtime | 2.00 → 2.20 | 0.70 → 0.70 | 3.90 → 3.80 | 6.40 → 6.00 |
+
+The most consistent editor gains were on tall timelines. Readback-inclusive p95 was higher in only 2 of 24 Crowd comparisons and 1 of 24 Motion comparisons. Paint improved on the aggregate measure but was slower in 13 pairs. Station and Air Time still had higher aggregate editor p95 with readback included, despite lower submission p95. Their readback-inclusive p95 was higher in 14 and 12 pairs respectively. In the second, lighter batch, Station editor p95 went from 2.80 to 3.20 ms and Air Time from 3.50 to 3.55 ms. The timings do not isolate GPU rasterization from the forced copy, readback or browser scheduling.
+
+All 14,688 short-window canvas hashes matched. Full loops matched a further 1,718 canvas frames and 859 editor snapshots comparing frame numbers, joint SVG attributes, selection geometry, labels and native controls. Neither player replaced its canvas. The scrolling tests covered 100 layers at both 96 and 410 frames. The full suite passed with 100% coverage. Local Lighthouse performance remained 100 on both desktop and mobile with 107 KiB transferred.

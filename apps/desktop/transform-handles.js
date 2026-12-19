@@ -282,7 +282,7 @@ export function createTransformHandles(
     const svg = $("pathHandles"),
       p = current(),
       shape = p?.keys?.[session.frame]?.shape;
-    svg.replaceChildren();
+    if (svg.firstChild) svg.replaceChildren();
     if (
       session.widthOwner &&
       session.widthOwner === p &&

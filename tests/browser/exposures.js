@@ -82,6 +82,18 @@ export async function checkExposures(page,upload,click,download){
   await rows.evaluate(el => { el.scrollTop = 0; });
   await rows.locator('.track[data-index="0"] > :nth-child(7).active').waitFor({ state: "attached" });
   await click("projects");
+
+  // Tall projects can be virtualized well below the wide-sheet budget.
+  project.scene.symbols.app.frames = 96;
+  await upload(project);
+  const first = rows.locator('.track[data-index="0"] > button');
+  await first.first().waitFor({ state: "attached" });
+  assert.equal(await last.locator(":scope > button").count(), 0);
+  await rows.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await first.first().waitFor({ state: "detached" });
+  await page.getByTitle("tile99 · 8", { exact: true }).click();
+  assert.equal(await page.inputValue("#frame"), "8");
+  await click("projects");
 }
 
 // Advance the real editor timer through held drawings, switches and a wrap.

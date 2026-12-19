@@ -437,20 +437,31 @@ export function createBoneTool(
   function jointOverlay(poses) {
     boneTargets.length = 0;
     const svg = $("joints");
-    svg.replaceChildren();
-    svg.setAttribute(
-      "viewBox",
-      [
-        -offset("width"),
-        -offset("height"),
-        session.scene.width,
-        session.scene.height,
-      ].join(" "),
-    );
+    const viewBox = [
+      -offset("width"),
+      -offset("height"),
+      session.scene.width,
+      session.scene.height,
+    ].join(" ");
+    if (svg.getAttribute("viewBox") !== viewBox)
+      svg.setAttribute("viewBox", viewBox);
+    // Keep the SVG nodes in paint order. Paths and handles can change
+    // roles when joints disappear, so refresh listeners and optional class.
+    let next = svg.firstElementChild;
     function element(tag, attrs) {
-      const el = document.createElementNS(svg.namespaceURI, tag);
-      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-      svg.append(el);
+      let el = next;
+      if (el?.localName === tag) {
+        next = el.nextElementSibling;
+        el.onclick = el.oncontextmenu = el.onpointerdown = null;
+        if (!attrs.class) el.removeAttribute("class");
+      } else {
+        el = document.createElementNS(svg.namespaceURI, tag);
+        svg.insertBefore(el, next);
+      }
+      for (const k in attrs) {
+        const value = String(attrs[k]);
+        if (el.getAttribute(k) !== value) el.setAttribute(k, value);
+      }
       return el;
     }
     for (const u of poses ?? []) {
@@ -604,6 +615,11 @@ export function createBoneTool(
           };
         };
       }
+    }
+    while (next) {
+      const stale = next;
+      next = next.nextElementSibling;
+      stale.remove();
     }
   }
   return { slideFields, cancelBone, beginBone, finishBone, jointOverlay };

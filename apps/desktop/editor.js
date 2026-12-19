@@ -211,8 +211,9 @@ const stagePreview = createStagePreview({ $, canvasScene, contextStack, offset }
 function paint(moving = false) {
   if (!moving) layout();
   const enabled = $("onion").classList.contains("active");
-  $("ghosts").hidden = !enabled;
-  const [first, last] = onionRange();
+  const ghosts = $("ghosts");
+  if (ghosts.hidden === enabled) ghosts.hidden = !enabled;
+  const [first, last] = enabled ? onionRange() : [];
   // The ruler and loop markers are static during ordinary playback.
   if (!moving || enabled) {
     const header = $("rows").firstElementChild;

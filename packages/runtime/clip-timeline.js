@@ -42,8 +42,12 @@ export function destination(clip, target, name) {
 
 export function applyFrame(clip, linearExport = false) {
   if (!clip.children.length) return;
+  let needsSolve = false;
   for (const child of clip.children) {
     const p = child.placement;
+    // Synchronized children can run scripts during enter() and change
+    // earlier siblings. Revisit those lists and any current or former rig.
+    if (p.sync || p.ik || child._chain || child._covered) needsSolve = true;
     // Held exposures and single-channel tracks don't need a full pose.
     if (!p.keys && !p.ik && !p.perspective) {
       child._shown =
@@ -90,5 +94,5 @@ export function applyFrame(clip, linearExport = false) {
     }
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
-  solveBones(clip.children, clip._frame, clip._fps);
+  if (needsSolve) solveBones(clip.children, clip._frame, clip._fps);
 }

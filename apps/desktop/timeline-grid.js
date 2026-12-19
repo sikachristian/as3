@@ -52,7 +52,10 @@ export function createTimelineGrid(
       rulerObserver.unobserve(rows.firstElementChild.firstElementChild);
     mountedTracks.clear();
     rows.replaceChildren();
-    const large = session.items.length * session.root.frames > 40000;
+    // Tall timelines pay for two playhead class changes per mounted row
+    // every frame. Virtualize these earlier than short, wide timelines.
+    const budget = session.items.length >= 64 ? 8192 : 40000;
+    const large = session.items.length * session.root.frames > budget;
     if (large) {
       // Observe vertical proximity even when the ruler is scrolled far right.
       visibleTracks = new IntersectionObserver(

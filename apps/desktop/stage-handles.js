@@ -168,14 +168,16 @@ export function createStageHandles(
   function highlight(b) {
     const target = current();
     sliceGuides(target, b);
-    textGrip.hidden = !(target && !target.locked && symbol(target).field);
+    const hideGrip = !(target && !target.locked && symbol(target).field);
+    if (textGrip.hidden !== hideGrip) textGrip.hidden = hideGrip;
     if (!textGrip.hidden)
       textGrip.classList.toggle("extending", !!symbol(target).extending);
 
-    $("selection").hidden = !b?.visible;
-    $("selectionInfo").textContent =
-      b?.visible && current()
-        ? current().name +
+    const selection = $("selection"), info = $("selectionInfo");
+    if (selection.hidden !== !b?.visible) selection.hidden = !b?.visible;
+    const label =
+      b?.visible && target
+        ? target.name +
           "　/　X " +
           Math.round(b.x) +
           "　Y " +
@@ -185,8 +187,9 @@ export function createStageHandles(
           "　H " +
           Math.round(b.h)
         : "";
+    if (info.textContent !== label) info.textContent = label;
     if (b)
-      Object.assign($("selection").style, {
+      Object.assign(selection.style, {
         transformOrigin: "0 0",
         transform: b.matrix?.toString() ?? "none",
         left: (100 * (b.x + offset("width"))) / session.scene.width + "%",

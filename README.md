@@ -212,6 +212,8 @@ player.resume();
 player.destroy();
 ```
 
+For a player whose artwork geometry stays fixed, pass `staticArtwork: true` to `createPlayer` to reuse circle, rounded rectangle and brush paths across frames. Instances can still move, rotate and scale. Leave this option off if your code edits coordinates or brush points in place. Studio enables it automatically for isolated preview copies and rebuilds them after edits.
+
 ## Contributing
 
 Start with a small reproducible project and the expected result. For compatibility work, include the relevant Adobe API or manual section, player version and a failing behavior test. Distinguish planned features from behavior verified by tests.

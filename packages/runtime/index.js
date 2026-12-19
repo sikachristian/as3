@@ -70,6 +70,7 @@ export async function createPlayer({
   project,
   autoplay = false,
   linearExport = false,
+  staticArtwork = false,
   images = new Map(),
 }) {
   const { scene, link } = project;
@@ -260,6 +261,7 @@ export async function createPlayer({
     artwork,
     drawClassicText,
     maskPath,
+    staticArtwork,
     updateControls: input.updateControls,
   });
   function paint() {

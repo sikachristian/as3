@@ -337,6 +337,8 @@ export function createPlayer(options: {
   container: HTMLElement;
   project: { scene: object; link: Function };
   autoplay?: boolean;
+  /** Reuse paths across frames only if artwork geometry stays immutable. */
+  staticArtwork?: boolean;
 }): Promise<Player>;
 export declare const MovieClip: { new (): Clip };
 export declare const GradientType: Readonly<{
