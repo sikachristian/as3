@@ -76,7 +76,9 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 | `apps/desktop` | Drawing, tracing and geometry | `bitmap-tools`, `combine-objects`, `paint-tools`, `pen-tool`, `pull-tool`, `warp-tool` |
 | `apps/desktop` | Fill, stroke and shape tween handles | `gradient-tool`, `width-tool`, `shape-hints` |
 | `apps/desktop` | Motion and timeline edits | `motion-curves`, `motion-presets`, `motion-path`, `frame-ranges`, `scene-order` |
-| `apps/desktop` | Audio cues, trims, envelopes and video markers | `sound-editor`, `video-editor` |
+| `apps/desktop` | Audio import, cue placement, envelopes, audition and video markers | `sound-editor`, `sound-tracks`, `sound-envelope`, `sound-audition`, `video-editor` |
+| `apps/desktop` | XFL import, vector shapes, layer masks and bounds | `xfl-timeline`, `xfl-shapes`, `xfl-layers` |
+| `packages/runtime` | Scene navigation and frame updates, list controls and rectangle geometry | `clip-timeline`, `list-controls`, `rectangle` |
 | `packages/runtime` | Display hierarchy, hit testing, vector artwork and text | `display-list`, `artwork`, `text` |
 | `packages/runtime` | ActionScript bindings, event delivery, timers and errors | `bindings`, `events`, `errors` |
 | `packages/runtime` | URL loading, audio playback and device simulation | `network`, `sound`, `devices` |
@@ -141,3 +143,21 @@ Compared with `14564c1`, `editor.js` went from 1,864 to 621 lines, `inspector.js
 | Compound file streams, metadata and timeline records | `binary-container`, `binary-records` |
 
 The browser suite checks that all 15 modules stay off the initial chooser request list. Local Lighthouse reported 110,077 bytes across 11 requests and a performance score of 100 on desktop and mobile. In five alternating runs per revision, median Station click to canvas was 53 ms before and 54 ms after. The chooser screenshot and all 360 playback pixel hashes matched the previous revision.
+
+### Sound, display list and XFL playback pass
+
+Compared with `f3db1a6`, `sound-editor.js` went from 891 to 377 lines, `display-list.js` from 858 to 498 and `xfl-timeline.js` from 851 to 422.
+
+The editor records which timeline rows have cells as they enter or leave the viewport. Playback updates those rows directly. Each script-free preview builds a parent-first list of independently advancing clips once and reuses it for seeks. Standalone playback still snapshots the display tree on each tick so scripts can change it. The renderer skips redundant alpha and circle fill-style writes while retaining the same vector paths and backing resolution.
+
+The table shows local Chrome frame times in milliseconds, including canvas readback. Each entry is the median of five run medians from `node tools/benchmark-playback.js PORT --all-frames`, alternating which revision ran first.
+
+| Project | Editor before | Editor after | Runtime before | Runtime after |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 1.4 | 1.4 | 0.9 | 0.9 |
+| Posing | 2.1 | 2.0 | 1.8 | 1.7 |
+| Air Time | 2.2 | 1.8 | 1.8 | 1.7 |
+| Crowd | 4.3 | 3.7 | 2.0 | 1.7 |
+| Exposures | 5.2 | 4.8 | 2.8 | 2.2 |
+
+All 360 pixel hashes matched in each pair of runs. Neither player replaced its canvas during the measured frames. Results depend on browser and machine load, especially differences near the timer resolution of 0.1 ms. The chooser still transferred 107 KiB and scored 100 for performance in local desktop and mobile Lighthouse audits.

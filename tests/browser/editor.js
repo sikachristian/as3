@@ -7,6 +7,11 @@ import assert from "node:assert/strict";
 import { instrument, runtimeFiles } from "../collect.js";
 import { pathToFileURL } from "node:url";
 const deferredModules = [
+  "sound-tracks.js",
+  "sound-audition.js",
+  "sound-envelope.js",
+  "xfl-shapes.js",
+  "xfl-layers.js",
   "binary-container.js",
   "binary-records.js",
   "context-menus.js",

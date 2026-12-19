@@ -236,8 +236,11 @@ function artwork(ctx, clip, part = "normal") {
   if (d.pattern === "dash") ctx.setLineDash([9, 6]);
   if (d.pattern === "dot") ctx.setLineDash([0.1, 8]);
   const cuts = clip.placement?.erasures;
-  const baseOpacity = ctx.globalAlpha;
-  ctx.globalAlpha *= d.fillOpacity ?? 1;
+  // Inherit the parent alpha without crossing the canvas API for opaque art.
+  const fillAlpha = d.fillOpacity ?? 1;
+  const lineAlpha = d.lineOpacity ?? 1;
+  const baseOpacity = fillAlpha !== 1 || lineAlpha !== 1 ? ctx.globalAlpha : 1;
+  if (fillAlpha !== 1) ctx.globalAlpha = baseOpacity * fillAlpha;
   const outlineOnly = part === "lines" && !d.points;
   if (cuts || outlineOnly) {
     ctx.save();
@@ -253,9 +256,9 @@ function artwork(ctx, clip, part = "normal") {
     path = new Path2D(d.art[0][6]);
   } else for (const shape of d.art ?? []) draw(ctx, shape, paint, clip);
   if (cuts || outlineOnly) ctx.restore();
-  ctx.globalAlpha = baseOpacity;
+  if (fillAlpha !== 1) ctx.globalAlpha = baseOpacity;
   if (d.outline && part !== "fills") {
-    ctx.globalAlpha *= d.lineOpacity ?? 1;
+    if (lineAlpha !== 1) ctx.globalAlpha = baseOpacity * lineAlpha;
     if (cuts) {
       ctx.save();
       cutArtwork(ctx, cuts, "lines", d);
@@ -264,8 +267,8 @@ function artwork(ctx, clip, part = "normal") {
     if (!path && d.art?.[0]?.[0] === "vector") path = new Path2D(d.art[0][6]);
     strokeArtwork(ctx, clip, d.outline, path);
     if (cuts) ctx.restore();
+    if (lineAlpha !== 1) ctx.globalAlpha = baseOpacity;
   }
-  ctx.globalAlpha = baseOpacity;
   if (d.pattern) ctx.setLineDash([]);
   if (d.brushClip) ctx.restore();
 }
@@ -446,7 +449,7 @@ export function draw(ctx, op, paint, clip) {
     quadratic,
     linear,
   ] = op;
-  ctx.fillStyle = paint ?? color;
+  ctx.fillStyle = paint ?? (kind === "circle" ? b : color);
   if (kind === "vector") return drawVector(ctx, op);
   if (kind === "stroke" && profile)
     return inkStroke(ctx, a, b, profile, samples);
@@ -485,7 +488,6 @@ export function draw(ctx, op, paint, clip) {
     ctx.ellipse(x + a / 2, y + b / 2, a / 2, b / 2, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (kind === "circle") {
-    ctx.fillStyle = paint ?? b;
     ctx.beginPath();
     ctx.arc(x, y, a, 0, Math.PI * 2);
     ctx.fill();

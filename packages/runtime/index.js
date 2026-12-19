@@ -1,12 +1,14 @@
+import { ComboBox } from "./list-controls.js";
+import { applyFrame } from "./clip-timeline.js";
+export { frameLabels, sceneList } from "./clip-timeline.js";
+export { Rectangle } from "./rectangle.js";
 import {
   BlendMode,
   MovieClip,
   SimpleButton,
-  ComboBox,
   moveDrag,
   broadcastStage,
   hit,
-  applyFrame,
 } from "./display-list.js";
 export {
   BlendMode,
@@ -17,9 +19,6 @@ export {
   MovieClip,
   SimpleButton,
   Shape,
-  Rectangle,
-  frameLabels,
-  sceneList,
 } from "./display-list.js";
 import { linkDocument } from "./bindings.js";
 import { EventDispatcher, Event, KeyboardEvent, MouseEvent } from "./events.js";
@@ -696,6 +695,12 @@ export async function createPlayer({
     )
       clip.dispatch(new Event(type));
   }
+  // Snapshot the tree before dispatch. Handlers can reparent clips or
+  // step the player again, so each tick owns its own list.
+  function visit(c, active) {
+    active.push(c);
+    for (const child of c.children) visit(child, active);
+  }
   function tick() {
     if (clocks) {
       for (const clip of clocks)
@@ -703,11 +708,7 @@ export async function createPlayer({
       return;
     }
     const active = [];
-    function visit(c) {
-      active.push(c);
-      for (const child of c.children) visit(child);
-    }
-    visit(root);
+    visit(root, active);
     for (const c of active) frameEvent(c, Event.ENTER_FRAME);
     for (const c of active)
       if (c.isPlaying && !c.def.stateButton && c.root === root) {

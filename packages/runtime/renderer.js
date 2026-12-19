@@ -131,7 +131,7 @@ export function createRenderer({
       const m = placementMatrix(clip, p);
       ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
     }
-    ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
+    if (clip.alpha !== 1) ctx.globalAlpha *= Math.max(0, Math.min(1, clip.alpha));
     updateControls(clip, shown, ctx, render);
     const rigid = shown && !clip._wire && !clip._mesh && !clip._covered;
     // Render vector children directly into each clipped region. Nested

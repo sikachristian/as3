@@ -485,8 +485,9 @@ const { canSlice, sliceSettings, highlight } = createStageHandles(session, {
 const { framePitch, fittingTimeline, updateRuler, rulerObserver, previewCell, updatePreviews } = createTimelineRuler(session, {
   $, canvasScene, timelineTracks, layerBounds,
 });
+const mountedTracks = new Set();
 const { stopScrubbing, scrubStart, movePlayhead, refreshPlayhead, markerStart, onionRange, onionDefaults } = createPlayhead(session, {
-  $, note, checkpoint, paint, framePitch, refresh, setPlaybackRange, stop,
+  $, note, checkpoint, paint, framePitch, refresh, setPlaybackRange, stop, mountedTracks,
 });
 const { cuesAt, cueAt, writeCue, detachSoundLayer, soundUses, soundType, showAudio, resetSound } = setupSoundEditor(session, {
   $, clone, note, current, checkpoint, serializeProject, button, refresh, stop,
@@ -545,7 +546,7 @@ const { frameMenu, keyControls } = createTimelineKeys(session, {
   $, clone, note, symbol, current, checkpoint, shiftArmaturePose, onionRange, button, interval, framePitch, timelineTracks, recursive, refresh, markerRange, writeMarkers, retimeMarkers, removeFrame, clearKey, stop, showContext, cueAt, reverseEase, reverseFrames, captureFrames, replaceFrames, frameSounds, captureTrack, clearSounds, placeSounds, blockedSounds, soundConflict, pasteLayer, drawingRange, splitSpin,
 });
 const { timeline } = createTimelineGrid(session, {
-  $, current, splitter, button, frameMenu, keyControls, layerSwitches, fittingTimeline, updateRuler, rulerObserver, updatePreviews, timelineTracks, folderRows, refresh, markCell, setPlaybackRange, stop, showContext, cuesAt, cueAt,
+  $, current, splitter, button, frameMenu, keyControls, layerSwitches, fittingTimeline, updateRuler, rulerObserver, updatePreviews, mountedTracks, timelineTracks, folderRows, refresh, markCell, setPlaybackRange, stop, showContext, cuesAt, cueAt,
 });
 const { motionTransfer, builtInMotion, colorEffectControls, filters } = createMotionPresets(session, {
   clone, note, symbol, checkpoint, download, gradientControls, transformPoint, button, field, options, replaceFrames, refresh, inspect: () => inspect(),

@@ -2,7 +2,7 @@ import { streamVoices, decodeCue, playCue } from "./movie-audio.js";
 
 export function createPlayhead(
   session,
-  { $, note, checkpoint, paint, framePitch, refresh, setPlaybackRange, stop },
+  { $, note, checkpoint, paint, framePitch, refresh, setPlaybackRange, stop, mountedTracks },
 ) {
   let onionAnchor = 1,
     customRange;
@@ -107,7 +107,7 @@ export function createPlayhead(
   // Navigation keeps the cells, frame selection and thumbnail observers intact.
 
   function movePlayhead() {
-    for (const row of $("rows").querySelectorAll(".track")) {
+    for (const row of mountedTracks) {
       row.children[session.displayedFrame]?.classList.remove("active");
       row.children[session.frame]?.classList.add("active");
     }

@@ -56,4 +56,29 @@ export async function checkExposures(page,upload,click,download){
   assert.match(await page.innerText("#alignMessage"),/unkeyed/);
   await page.locator("#alignDialog [data-close]").first().click();
   await click("projects");
+
+  // Virtual rows must pick up the current playhead on mount and keep
+  // following it when the user seeks after scrolling.
+  project.scene.symbols.app = {
+    frames: 410,
+    children: Array.from({ length: 100 }, (_, i) => ({
+      name: "tile" + i, symbol: "tile", x: i, y: 40,
+    })),
+  };
+  await upload(project);
+  const rows = page.locator("#rows");
+  const seek = async (frame) => {
+    await page.fill("#frame", String(frame));
+    await page.press("#frame", "Tab");
+  };
+  await seek(3);
+  await rows.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const last = rows.locator('.track[data-index="99"]');
+  await last.locator(":scope > :nth-child(4).active").waitFor({ state: "attached" });
+  await seek(6);
+  assert.equal(await last.locator(":scope > :nth-child(4).active").count(), 0);
+  assert.equal(await last.locator(":scope > :nth-child(7).active").count(), 1);
+  await rows.evaluate(el => { el.scrollTop = 0; });
+  await rows.locator('.track[data-index="0"] > :nth-child(7).active').waitFor({ state: "attached" });
+  await click("projects");
 }

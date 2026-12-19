@@ -14,6 +14,7 @@ export function createTimelineGrid(
     updateRuler,
     rulerObserver,
     updatePreviews,
+    mountedTracks,
     timelineTracks,
     folderRows,
     refresh,
@@ -49,6 +50,7 @@ export function createTimelineGrid(
       sy = rows.scrollTop;
     if (rows.firstElementChild)
       rulerObserver.unobserve(rows.firstElementChild.firstElementChild);
+    mountedTracks.clear();
     rows.replaceChildren();
     const large = session.items.length * session.root.frames > 40000;
     if (large) {
@@ -59,8 +61,10 @@ export function createTimelineGrid(
             if (!target.isConnected) continue;
             if (isIntersecting && target.children.length === 1)
               target.renderCells();
-            else if (!isIntersecting && target.children.length > 1)
+            else if (!isIntersecting && target.children.length > 1) {
+              mountedTracks.delete(target);
               target.replaceChildren(target.firstElementChild);
+            }
           }
           if ($("framePreview").value) updatePreviews();
         },
@@ -112,6 +116,8 @@ export function createTimelineGrid(
         splitter(handle, head, "clientX", "--names", 140, () => 420);
       }
       function renderCells() {
+        // Only rows with frame cells need playhead updates during playback.
+        mountedTracks.add(row);
         // Cell styling only needs the held key. Full pose evaluation also
         // interpolates shapes, paths and channels for every frame.
         let heldKey;

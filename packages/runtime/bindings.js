@@ -1,3 +1,5 @@
+import { ComboBox, DataProvider } from "./list-controls.js";
+import { Rectangle } from "./rectangle.js";
 import {
   GradientType,
   Matrix,
@@ -40,9 +42,6 @@ import {
   MovieClip,
   SimpleButton,
   Shape,
-  Rectangle,
-  DataProvider,
-  ComboBox,
 } from "./display-list.js";
 
 export function linkDocument(

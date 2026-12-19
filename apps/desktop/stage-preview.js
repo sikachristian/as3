@@ -7,17 +7,19 @@ function independentFrame(p, def, at) {
   const start = p.start ?? 1;
   return def.stateButton ? start : ((start + at - 2) % def.frames) + 1;
 }
-export function seekArtwork(active, at) {
-  active.enter(at);
-  function visit(clip) {
-    for (const child of clip.children) {
-      const p = child.placement;
-      if (!p.sync && child.def.frames > 1)
-        child.enter(independentFrame(p, child.def, at));
-      visit(child);
-    }
+// The editor mounts a script-free tree. Build its independent clocks once
+// per mount in parent-first order, including children of held Graphics.
+function independentClips(active, clips = []) {
+  for (const child of active.children) {
+    if (!child.placement.sync && child.def.frames > 1) clips.push(child);
+    if (child.children.length) independentClips(child, clips);
   }
-  visit(active);
+  return clips;
+}
+export function seekArtwork(active, at, clocks = independentClips(active)) {
+  active.enter(at);
+  for (const child of clocks)
+    child.enter(independentFrame(child.placement, child.def, at));
 }
 function drawOnions(
   player,
@@ -36,6 +38,7 @@ function drawOnions(
     settings.tint &&
     new OffscreenCanvas(source.width, source.height).getContext("2d");
   for (const child of active.children) child.visible = !child.placement.locked;
+  const clocks = independentClips(active);
   for (let n = first; n <= last; n++) {
     const distance = Math.abs(n - frame);
     if (!distance || distance % settings.step) continue;
@@ -51,7 +54,7 @@ function drawOnions(
     const opacity = settings.alpha - (distance - 1) * settings.drop;
     if (opacity <= 0) continue;
     g.globalAlpha = opacity / 100;
-    seekArtwork(active, n);
+    seekArtwork(active, n, clocks);
     player.redraw();
     if (tint) {
       tint.globalCompositeOperation = "copy";
@@ -155,7 +158,7 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
         target.x = x;
         target.y = y;
       }
-      seekArtwork(mounted.active, frame);
+      seekArtwork(mounted.active, frame, mounted.clocks);
       mounted.player.redraw();
     }
     for (const ghost of enabled ? [false, true] : [false]) {
@@ -198,9 +201,10 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
             settings,
           );
         const targets = initialTargets(active);
-        seekArtwork(active, frame);
+        const clocks = independentClips(active);
+        seekArtwork(active, frame, clocks);
         player.redraw();
-        mounted = { player, active, targets, scale: devicePixelRatio };
+        mounted = { player, active, targets, clocks, scale: devicePixelRatio };
       });
     }
   }
