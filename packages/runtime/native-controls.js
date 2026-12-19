@@ -96,11 +96,11 @@ export function createControls({
             ? 0
             : -1;
     if (node.tabIndex !== tabIndex) node.tabIndex = tabIndex;
-    if (excluded) node.setAttribute("aria-hidden", "true");
-    else node.removeAttribute("aria-hidden");
+    accessAttribute(node, "aria-hidden", excluded && "true");
     if (!peer) return;
-    node.hidden = !shown || excluded || !isRunning();
-    node.disabled = !clip.enabled;
+    const hidden = !shown || !!excluded || !isRunning();
+    if (node.hidden !== hidden) node.hidden = hidden;
+    if (node.disabled !== !clip.enabled) node.disabled = !clip.enabled;
     const { a, b, c, d, e, f } = context.getTransform();
     const scale = devicePixelRatio;
     const { w = 1, h = 1, left = 0, top = 0 } = clip.def;

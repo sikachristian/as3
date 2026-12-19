@@ -114,7 +114,9 @@ export async function createPlayer({
 [data-as3-button]::after {content:"";position:absolute;inset:var(--hit)}
 `;
   host.append(canvas, sheet);
-  const ctx = canvas.getContext("2d");
+  // Keep the drawing backend consistent during repeated frame capture.
+  // Chrome can otherwise switch to software rasterization after a few reads.
+  const ctx = canvas.getContext("2d", { willReadFrequently: false });
   const clips = [];
   const controls = new WeakMap();
   const inputState = { keyPress: null };

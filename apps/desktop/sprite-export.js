@@ -6,26 +6,41 @@ function spritePixels(ctx, w, h, trim) {
     top = 0,
     right = w,
     bottom = h;
+  let pixels = ctx.getImageData(0, 0, w, h);
   if (trim) {
     left = w;
     top = h;
     right = bottom = 0;
-    const data = ctx.getImageData(0, 0, w, h).data;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++)
-        if (data[4 * (y * w + x) + 3]) {
-          left = Math.min(left, x);
-          top = Math.min(top, y);
-          right = Math.max(right, x + 1);
-          bottom = Math.max(bottom, y + 1);
-        }
+    const { data } = pixels;
+    // Only the first and last nontransparent pixels in each row affect the bounds.
+    for (let y = 0; y < h; y++) {
+      const alpha = y * w * 4 + 3;
+      let x = 0;
+      while (x < w && !data[alpha + x * 4]) x++;
+      if (x === w) continue;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      bottom = y + 1;
+      x = w - 1;
+      while (x >= right && !data[alpha + x * 4]) x--;
+      right = Math.max(right, x + 1);
+    }
     // Empty frames retain a transparent pixel and their timing.
     if (!right) {
       left = top = 0;
       right = bottom = 1;
     }
+    // Copy only the retained rows from the first read. A subarray alone
+    // would keep the entire frame alive until atlas packing finishes.
+    if (right - left !== w || bottom - top !== h) {
+      pixels = new ImageData(right - left, bottom - top);
+      const stride = pixels.width * 4;
+      for (let y = top; y < bottom; y++) {
+        const start = (y * w + left) * 4;
+        pixels.data.set(data.subarray(start, start + stride), (y - top) * stride);
+      }
+    }
   }
-  const pixels = ctx.getImageData(left, top, right - left, bottom - top);
   return {
     offsetX: left,
     offsetY: top,
@@ -276,6 +291,7 @@ export async function renderSprites({ copy, timelineActions, images, note, downl
   const container = document.createElement("div");
   const player = await createPlayer({
     linearExport: true,
+    staticArtwork: true,
     container,
     images,
     project: { scene: copy, link: ({ flash }) => flash.display.MovieClip },
@@ -290,9 +306,15 @@ export async function renderSprites({ copy, timelineActions, images, note, downl
     const sheet = document.createElement("canvas");
     sheet.width = width;
     sheet.height = height;
-    const tile = document.createElement("canvas");
-    tile.width = w;
-    tile.height = h;
+    // Reuse the rendered frame at native resolution. A separate canvas
+    // is needed only when the backing store must be resampled.
+    const source = container.querySelector("canvas");
+    let tile = source;
+    if (source.width !== w || source.height !== h) {
+      tile = document.createElement("canvas");
+      tile.width = w;
+      tile.height = h;
+    }
     const png = async (canvas) =>
       new Uint8Array(
         await (
@@ -307,8 +329,10 @@ export async function renderSprites({ copy, timelineActions, images, note, downl
       seen = new Map();
     for (let i = 0; i < count; i++) {
       if (i) player.step();
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(container.querySelector("canvas"), 0, 0, w, h);
+      if (tile !== source) {
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(source, 0, 0, w, h);
+      }
       const x = (i % cols) * w,
         y = Math.floor(i / cols) * h;
       const encoded = tile.toDataURL().split(",")[1];

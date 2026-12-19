@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const allFrames = process.argv.includes("--all-frames");
+const direct = process.argv.includes("--direct-readback");
 const fullLoops = process.argv.includes("--full-loops");
 const fullAirTime = process.argv.includes("--full-airtime");
 const port = Number(
@@ -118,7 +119,7 @@ try {
         document.querySelector("#art canvas"),
     );
     const result = await page.evaluate(
-      async ({ scene, allFrames, frameCount }) => {
+      async ({ scene, allFrames, frameCount, direct }) => {
         await document.fonts.ready;
         const { createPlayer } = await import("/player.js");
         for (const def of Object.values(scene.symbols)) delete def.scripts;
@@ -127,25 +128,35 @@ try {
             changes = 0;
           const times = [],
             frames = [],
-            submit = [];
+            submit = [],
+            copies = [],
+            reads = [];
           const source = container.querySelector("canvas");
-          // Keep readbacks off the live canvas. Chrome can switch a frequently
-          // sampled canvas to a software backend, changing edge antialiasing.
-          const read = new OffscreenCanvas(
-            source.width,
-            source.height,
-          ).getContext("2d", { willReadFrequently: true });
-          read.globalCompositeOperation = "copy";
+          // Preserve the historical staging path for cross-version comparisons.
+          // Native-size sprite export can read the player canvas directly.
+          let staging;
+          if (!direct) {
+            staging = new OffscreenCanvas(source.width, source.height)
+              .getContext("2d", { willReadFrequently: true });
+            staging.globalCompositeOperation = "copy";
+          }
           for (let i = 0; i < frameCount; i++) {
             const start = performance.now();
             advance();
             await Promise.resolve();
             const canvas = container.querySelector("canvas");
-            // Force completed raster output before stopping the clock.
-            if (i >= 4) submit.push(performance.now() - start);
-            read.drawImage(canvas, 0, 0);
+            const submitted = performance.now();
+            const read = staging ?? canvas.getContext("2d");
+            if (staging) staging.drawImage(canvas, 0, 0);
+            const copied = performance.now();
             const pixels = read.getImageData(0, 0, canvas.width, canvas.height);
-            if (i >= 4) times.push(performance.now() - start);
+            const finished = performance.now();
+            if (i >= 4) {
+              submit.push(submitted - start);
+              copies.push(staging ? copied - submitted : 0);
+              reads.push(finished - copied);
+              times.push(finished - start);
+            }
             if (previous && previous !== canvas) changes++;
             previous = canvas;
             if (allFrames || [0, 5, 15, 23, 35].includes(i)) {
@@ -164,6 +175,9 @@ try {
           return {
             submit: submit[middle],
             submitP95: submit[tail],
+            readback: direct ? "direct" : "staged",
+            copyP95: copies.sort((a, b) => a - b)[tail],
+            readP95: reads.sort((a, b) => a - b)[tail],
             median: times[middle],
             p95: times[tail],
             changes,
@@ -195,6 +209,7 @@ try {
       },
       {
         scene: project.scene,
+        direct,
         allFrames,
         frameCount: fullLoops || (fullAirTime && name === "airtime")
           ? project.scene.symbols[project.scene.root].frames

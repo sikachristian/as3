@@ -372,3 +372,32 @@ The comparison used the same short windows and alternating Chrome wrapper as abo
 The most consistent editor gains were on tall timelines. Readback-inclusive p95 was higher in only 2 of 24 Crowd comparisons and 1 of 24 Motion comparisons. Paint improved on the aggregate measure but was slower in 13 pairs. Station and Air Time still had higher aggregate editor p95 with readback included, despite lower submission p95. Their readback-inclusive p95 was higher in 14 and 12 pairs respectively. In the second, lighter batch, Station editor p95 went from 2.80 to 3.20 ms and Air Time from 3.50 to 3.55 ms. The timings do not isolate GPU rasterization from the forced copy, readback or browser scheduling.
 
 All 14,688 short-window canvas hashes matched. Full loops matched a further 1,718 canvas frames and 859 editor snapshots comparing frame numbers, joint SVG attributes, selection geometry, labels and native controls. Neither player replaced its canvas. The scrolling tests covered 100 layers at both 96 and 410 frames. The full suite passed with 100% coverage. Local Lighthouse performance remained 100 on both desktop and mobile with 107 KiB transferred.
+
+## Direct canvas capture and sprite export
+
+At native resolution, sprite export now encodes the player canvas directly. A different backing resolution still uses a tile to resample at the authored size. Trimmed atlas frames take one pixel read each. The bounds scan looks for the first and last nontransparent pixels in each row, then copies the retained rectangle from that same buffer. Empty frames still keep one transparent pixel. Script-free sprite playback reuses immutable paths. The runtime also avoids repeating unchanged accessibility and visibility writes on native controls.
+
+The player explicitly sets `willReadFrequently: false` when creating the drawing context to discourage Chrome from changing raster backends during repeated reads. Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-airtime` for the original staged capture. Add `--direct-readback` for native-size capture. Both methods hash the finished RGBA pixels. A browser may defer drawing until the read, so `readP95` includes that wait. The percentiles of separate phases do not add up to the total p95.
+
+The local Chrome comparison alternated tabs and reversed their order every run. The following milliseconds are medians of 24 per-run results for staged capture on `c5dbe82` → direct capture on the update. The first 12 pairs preceded the native control change. This measures frame capture including rendering, excluding PNG encoding and hashing. Ordinary interactive playback does not read every frame.
+
+| Project and player | Median through capture | Pixel read p95 | Total p95 through capture |
+| --- | ---: | ---: | ---: |
+| Station editor | 1.40 → 1.20 | 2.30 → 2.00 | 2.65 → 2.40 |
+| Station runtime | 0.90 → 0.65 | 1.65 → 1.10 | 1.75 → 1.20 |
+| Posing editor | 2.30 → 1.90 | 3.40 → 3.05 | 3.95 → 3.45 |
+| Posing runtime | 1.85 → 1.60 | 2.85 → 2.70 | 3.25 → 2.95 |
+| Air Time editor | 2.20 → 1.60 | 2.90 → 2.75 | 3.35 → 3.05 |
+| Air Time runtime | 1.70 → 1.20 | 2.65 → 2.15 | 2.90 → 2.35 |
+| Crowd editor | 2.45 → 2.15 | 2.75 → 3.15 | 3.50 → 3.90 |
+| Crowd runtime | 1.85 → 1.60 | 2.25 → 2.10 | 2.65 → 2.60 |
+| Exposures editor | 1.50 → 1.20 | 3.10 → 2.75 | 4.20 → 3.85 |
+| Exposures runtime | 2.95 → 2.60 | 2.60 → 2.90 | 3.85 → 3.85 |
+| Paint editor | 4.20 → 3.80 | 5.25 → 5.25 | 5.85 → 5.80 |
+| Paint runtime | 2.90 → 2.60 | 3.80 → 3.80 | 3.95 → 3.95 |
+| Motion editor | 1.95 → 1.60 | 2.80 → 2.75 | 3.45 → 3.40 |
+| Motion runtime | 1.45 → 1.20 | 2.45 → 1.50 | 2.85 → 2.00 |
+
+With the original staged method on both builds in a separate 12-pair comparison, Station editor p95 went from 2.65 to 2.75 ms and Air Time from 3.45 to 3.25 ms. Station's pooled editor p95 stayed at 2.70 ms. The gains above depend on removing the extra canvas copy. Crowd editor p95 was higher with direct capture despite the lower median.
+
+All 22,032 short-window frame hashes matched. Another 1,718 full-loop frames matched in both capture modes against the previous staged build. An eight-frame Air Time atlas took eight pixel reads, down from 16, with identical decoded frames, sheet and metadata at 1×, 1.25× and 2×. Local Lighthouse performance scored 100 on both desktop and mobile at 107 KiB transferred.
