@@ -38,6 +38,30 @@ assert.deepEqual(
   "Public runtime exports and TypeScript declarations must agree",
 );
 const { pose, graphicFrame } = runtime;
+// Editing one handle at the same frame must affect the next sample.
+// The first two curves share an x-axis solution but differ in y.
+const handles = [0.25, 0, 0.75, 1];
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.5) < 1e-8);
+handles[1] = 1;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.875) < 1e-8);
+handles[0] = 0.5;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.788214914) < 1e-8);
+handles[2] = 0.8;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.773358751) < 1e-8);
+
+// A flat key can tween into perspective and back to a flat pose.
+const tilted = {
+  keys: {
+    1: { tween: true, visible: true },
+    5: { tween: true, visible: true, tiltY: 30, depth: 60 },
+    9: { visible: true },
+  },
+};
+assert.equal(pose(tilted, 3).tiltY, 15);
+assert.equal(pose(tilted, 7).depth, 30);
+assert.equal(Object.hasOwn(pose(tilted, 9), "depth"), false);
+assert.equal(pose({ ...tilted, tiltY: 10 }, 7).tiltY, 20);
+
 const trimmedKeys = {
   keys: {
     2: { channels: ["rotation"], rotation: 30, tween: true },

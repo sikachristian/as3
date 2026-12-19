@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const allFrames = process.argv.includes("--all-frames");
+const fullAirTime = process.argv.includes("--full-airtime");
 const port = Number(
   process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? 4174,
 );
@@ -116,7 +117,7 @@ try {
         document.querySelector("#art canvas"),
     );
     const result = await page.evaluate(
-      async ({ scene, allFrames }) => {
+      async ({ scene, allFrames, frameCount }) => {
         await document.fonts.ready;
         const { createPlayer } = await import("/player.js");
         for (const def of Object.values(scene.symbols)) delete def.scripts;
@@ -134,7 +135,7 @@ try {
             source.height,
           ).getContext("2d", { willReadFrequently: true });
           read.globalCompositeOperation = "copy";
-          for (let i = 0; i < 36; i++) {
+          for (let i = 0; i < frameCount; i++) {
             const start = performance.now();
             advance();
             await Promise.resolve();
@@ -156,10 +157,11 @@ try {
             }
           }
           times.sort((a, b) => a - b);
+          const middle = Math.floor(times.length / 2);
           return {
-            submit: submit.sort((a, b) => a - b)[16],
-            median: times[16],
-            p95: times[30],
+            submit: submit.sort((a, b) => a - b)[middle],
+            median: times[middle],
+            p95: times[Math.ceil(times.length * 0.95) - 1],
             changes,
             frames,
           };
@@ -187,7 +189,13 @@ try {
         player.destroy();
         return { editor, runtime };
       },
-      { scene: project.scene, allFrames },
+      {
+        scene: project.scene,
+        allFrames,
+        frameCount: fullAirTime && name === "airtime"
+          ? project.scene.symbols[project.scene.root].frames
+          : 36,
+      },
     );
     for (const mode of ["editor", "runtime"])
       assert.ok(

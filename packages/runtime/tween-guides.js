@@ -1,3 +1,36 @@
+function cubic(a, b, c, d, u) {
+  const v = 1 - u;
+  return (
+    v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d
+  );
+}
+
+// Channels often share the time axis but have different output handles.
+// Retain only the last inversion, keyed by numeric values so editing a
+// curve in place or seeking to another segment cannot reuse stale timing.
+let lastTime;
+function solveTime(t, x0, x1, x2, x3) {
+  if (
+    lastTime &&
+    lastTime.t === t &&
+    lastTime.x0 === x0 &&
+    lastTime.x1 === x1 &&
+    lastTime.x2 === x2 &&
+    lastTime.x3 === x3
+  )
+    return lastTime.u;
+  let lo = 0,
+    hi = 1;
+  for (let j = 0; j < 30; j++) {
+    const u = (lo + hi) / 2;
+    if (cubic(x0, x1, x2, x3, u) < t) lo = u;
+    else hi = u;
+  }
+  const u = (lo + hi) / 2;
+  lastTime = { t, x0, x1, x2, x3, u };
+  return u;
+}
+
 // The time axis of a cubic Bezier is monotone when both control times are in [0,1].
 export function easeAt(mode, t) {
   if (Array.isArray(mode)) {
@@ -8,20 +41,8 @@ export function easeAt(mode, t) {
       y0 = mode[i - 1] ?? 0;
     const x3 = mode[i + 4] ?? 1,
       y3 = mode[i + 5] ?? 1;
-    const cubic = (a, b, c, d, u) => {
-      const v = 1 - u;
-      return (
-        v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d
-      );
-    };
-    let lo = 0,
-      hi = 1;
-    for (let j = 0; j < 30; j++) {
-      const u = (lo + hi) / 2;
-      if (cubic(x0, mode[i], mode[i + 2], x3, u) < t) lo = u;
-      else hi = u;
-    }
-    return cubic(y0, mode[i + 1], mode[i + 3], y3, (lo + hi) / 2);
+    const u = solveTime(t, x0, mode[i], mode[i + 2], x3);
+    return cubic(y0, mode[i + 1], mode[i + 3], y3, u);
   }
   if (mode === "in") return t * t;
   if (mode === "out") return t * (2 - t);

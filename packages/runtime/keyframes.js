@@ -59,7 +59,9 @@ export function pose(p, f) {
     visible: !show || (f >= show[0] && f <= show[1]),
   };
   if (p.colorEffect) value.colorEffect = p.colorEffect;
-  for (const k of extraTransforms) value[k] = p[k] ?? 0;
+  // Most layers are flat. Avoid adding and then deleting five temporary
+  // properties on every frame. A missing transform starts at zero.
+  for (const k of extraTransforms) if (p[k]) value[k] = p[k];
   const translation = p.ik?.translation;
   if (translation) for (const key of slides) value[key] = p[key] ?? 0;
   if (track) value[track[0]] = sampleTrack(track, f);
@@ -99,7 +101,11 @@ export function pose(p, f) {
           if (sparse) {
             left = channelFrame(frames, keys, next - 1, -1, k);
             right = channelFrame(frames, keys, next, 1, k);
-            value[k] = keys[left][k] ?? base[k];
+            value[k] = keys[left][k] ?? base[k] ?? 0;
+          }
+          if (value[k] === undefined) {
+            if (keys[right][k] == null) continue;
+            value[k] = 0;
           }
           const start = keys[left];
           // Share the exact Bezier solution across channels on this span.

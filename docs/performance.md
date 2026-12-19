@@ -243,3 +243,26 @@ Run `node tools/benchmark-playback.js PORT --all-frames --paint --motion` agains
 The earlier slowdowns varied on retest. All three target projects finished faster than both baselines in both players, including at p95. Compared with `858ccef`, editor submission time fell from 2.50 to 2.10 ms for Crowd, 3.00 to 1.10 ms for Exposures and 0.85 to 0.55 ms for Paint. Paint runtime submission fell from 0.30 to 0.10 ms. Air Time runtime submission held at 0.20 ms while its median including readback rose by 0.15 ms.
 
 All 3,024 updated frame hashes matched both baselines. No canvas was replaced. The shared-path browser test also compared both copies to direct drawing before and after in-place edits at 1×, 1.25× and 2×. The chooser transferred 107 KiB and scored 100 desktop and 99 mobile in a local Lighthouse run.
+
+## Air Time playback
+
+Run `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-airtime` for a complete Air Time loop and 36 frames of each other scene. Omit `--full-airtime` for the original 36-frame window. Both modes omit the first four timings and include those frames in the pixel comparison.
+
+Air Time has 51 square-corner background rectangles. Unoutlined square corners now use direct canvas fills. Rounded corners and outlines retain their paths. The runtime also skips unused 3D and shear properties in ordinary poses. Its cubic solver reuses the last time-axis solution when the sample time and all four horizontal coordinates match. Each channel still evaluates its own vertical handles. Editing a time handle invalidates the match.
+
+The local comparison ran each revision in its own Chrome tab, rotating through all six revision orders and alternating tabs after each frame readback to limit the effect of changing host load. This used a temporary synchronization wrapper around the benchmark. The table gives the median of six run medians in ms, including readback. Compare within rows because the earlier tables used separate Chrome processes.
+
+| Scene | Editor 858ccef | Editor fbdd41b | Editor updated | Runtime 858ccef | Runtime fbdd41b | Runtime updated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Air Time, 36 frames | 4.75 | 4.40 | 4.40 | 3.45 | 3.50 | 3.45 |
+| Air Time, 90 frames | 3.55 | 3.60 | 3.35 | 2.20 | 2.20 | 2.15 |
+| Station | 2.10 | 2.00 | 1.95 | 1.30 | 1.30 | 1.25 |
+| Posing | 3.50 | 3.65 | 3.60 | 3.00 | 3.00 | 3.10 |
+| Crowd | 5.05 | 4.90 | 4.70 | 2.60 | 2.50 | 2.50 |
+| Exposures | 7.45 | 4.70 | 4.85 | 3.75 | 3.70 | 3.70 |
+| Paint | 5.05 | 4.65 | 4.55 | 3.90 | 3.55 | 3.55 |
+| Motion | 7.00 | 5.80 | 5.60 | 2.90 | 2.90 | 2.65 |
+
+Compared with `fbdd41b`, full-loop Air Time p95 went from 4.90 to 4.60 ms in the editor and from 3.40 to 3.25 ms in the runtime. In the shorter run, p95 increased from 6.35 to 6.70 ms and 4.80 to 5.15 ms respectively. The runtime median difference of 0.05 ms is small relative to run variability. Posing runtime and Exposures editor medians also rose slightly.
+
+All 4,104 updated frame hashes across both measurements matched both baselines. No canvases were replaced. Local Lighthouse performance scored 100 on desktop and mobile at 107 KiB transferred.

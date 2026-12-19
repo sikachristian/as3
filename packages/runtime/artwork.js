@@ -481,15 +481,26 @@ export function draw(ctx, op, paint, clip) {
 }
 
 function drawOperation(ctx, op, paint, clip, paths) {
+  if (op[0] === "vector") {
+    ctx.fillStyle = paint ?? op[5];
+    return drawVector(ctx, op);
+  }
   // Outlines stroke the context's current path. Only use an independent
   // Path2D when the fill is the last operation on that geometry.
   if (paths && !clip.def.outline && (op[0] === "circle" || op[0] === "rect")) {
+    // Flat backdrops often contain dozens of square-corner bands.
+    // Submit them directly instead of allocating a path for each band.
+    if (op[0] === "rect" && !op[6]) {
+      ctx.fillStyle = paint ?? op[5];
+      ctx.fillRect(op[1], op[2], op[3], op[4]);
+      return;
+    }
     let path = paths.get(op);
     const circle = op[0] === "circle";
     if (!path) {
       path = new Path2D();
       if (circle) path.arc(op[1], op[2], op[3], 0, Math.PI * 2);
-      else path.roundRect(op[1], op[2], op[3], op[4], op[6] ?? 0);
+      else path.roundRect(op[1], op[2], op[3], op[4], op[6]);
       paths.set(op, path);
     }
     ctx.fillStyle = paint ?? op[circle ? 4 : 5];
@@ -518,7 +529,6 @@ function drawOperation(ctx, op, paint, clip, paths) {
     linear,
   ] = op;
   ctx.fillStyle = paint ?? color;
-  if (kind === "vector") return drawVector(ctx, op);
   if (kind === "stroke" && profile)
     return inkStroke(ctx, a, b, profile, samples);
   if (kind === "stroke") {
