@@ -231,10 +231,16 @@ function paint(moving = false) {
     doc: session.doc, path: session.path, frame: session.frame, images: session.images, moving, enabled, first, last,
     settings: session.doc.onion ?? onionDefaults,
   });
-  jointOverlay();
+  // The overlay and selection share one solve. Without a rig only the
+  // selected layer needs an editor pose, even on a dense exposure sheet.
+  const poses = session.items.some((layer) => layer.ik) ? resolvedPoses() : null;
+  jointOverlay(poses);
   drawHints();
   drawPathHandles();
-  highlight(current() && !current().hidden && bounds(current()));
+  const selected = current();
+  highlight(selected && !selected.hidden && bounds(selected,
+    poses ? poses[session.selected] : pose(selected, session.frame),
+  ));
 }
 
 function move(p, x, y) {
@@ -474,7 +480,7 @@ const { resolvedPoses, boneReferences, armatureReferences, releaseBranches, bran
   $, clone, note, checkpoint, choose, button, field, options, folderTree, saveTree, refresh, retimeMarkers,
 });
 const { slideFields, cancelBone, beginBone, finishBone, jointOverlay } = createBoneTool(session, {
-  $, note, symbol, current, snapshot, recordStep, checkpoint, restoreSnapshot, resolvedPoses, usesBone, keyJoint, degrees, offset, paint, button, field, options, refresh, stop, point, stageMenu, showContext, stageIndex,
+  $, note, symbol, current, snapshot, recordStep, checkpoint, restoreSnapshot, usesBone, keyJoint, degrees, offset, paint, button, field, options, refresh, stop, point, stageMenu, showContext, stageIndex,
 });
 const { layout, paintRulers, renderGuides, snappedCoordinate } = createStageGuides(session, {
   $, checkpoint, contextMatrix, offset, refresh, stop, point,

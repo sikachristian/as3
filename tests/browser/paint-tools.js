@@ -4,6 +4,7 @@ import { reveal } from "./inspector.js";
 
 export async function checkPaintTools(page, upload, click, download) {
   await checkPaintPathEdits(page);
+  await checkSharedPaths(page);
   const project = {
     name: "Paint",
     main: "package {import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){}}}",
@@ -404,4 +405,65 @@ async function checkPaintPathEdits(page) {
     return matches;
   });
   assert.deepEqual(results, Array(7).fill(true));
+}
+
+// Compare instanced geometry against the public immediate-mode renderer.
+// A shared definition can be edited in place between redraws.
+async function checkSharedPaths(page) {
+  const matches = await page.evaluate(async () => {
+    const { createPlayer, draw } = await import("/player.js");
+    const dot = ["circle", 6, 6, 4, "#f49142"];
+    const box = ["rect", 12, 3, 10, 8, "#d73d77", 2];
+    const points = [
+      [2, 14],
+      [20, 14],
+      [8, 25],
+    ];
+    const art = [dot, box, ["paint", 0, 0, [points], 0, "#36a792"]];
+    const children = [0, 32].map((x, i) => ({
+      name: "copy" + i,
+      symbol: "badge",
+      x,
+    }));
+    const scene = {
+      version: 1,
+      width: 64,
+      height: 32,
+      fps: 24,
+      root: "app",
+      symbols: { app: { frames: 1, children }, badge: { frames: 1, art } },
+    };
+    const container = document.createElement("div");
+    const player = await createPlayer({
+      container,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    try {
+      const canvas = container.querySelector("canvas");
+      const expected = document.createElement("canvas");
+      expected.width = canvas.width;
+      expected.height = canvas.height;
+      const ctx = expected.getContext("2d");
+      function compare() {
+        ctx.reset();
+        ctx.scale(devicePixelRatio, devicePixelRatio);
+        for (const { x } of children) {
+          ctx.save();
+          ctx.translate(x, 0);
+          for (const op of art) draw(ctx, op);
+          ctx.restore();
+        }
+        return canvas.toDataURL() === expected.toDataURL();
+      }
+      const before = compare();
+      dot[3] = 2;
+      box[6] = 0;
+      points[2][0] = 17;
+      player.redraw();
+      return [before, compare()];
+    } finally {
+      player.destroy();
+    }
+  });
+  assert.deepEqual(matches, [true, true]);
 }

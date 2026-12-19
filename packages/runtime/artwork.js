@@ -207,7 +207,7 @@ export function probeArtwork(ctx, def, placement, part) {
     part,
   );
 }
-function artwork(ctx, clip, part = "normal") {
+function artwork(ctx, clip, part = "normal", paths) {
   const style = clip._shape?.style;
   const d = style
     ? {
@@ -254,7 +254,10 @@ function artwork(ctx, clip, part = "normal") {
     ctx.fill(path);
   } else if (d.openPath) {
     path = vectorPath(d.art[0]);
-  } else for (const shape of d.art ?? []) draw(ctx, shape, paint, clip);
+  } else {
+    for (const shape of d.art ?? [])
+      drawOperation(ctx, shape, paint, clip, paths);
+  }
   if (cuts || outlineOnly) ctx.restore();
   if (fillAlpha !== 1) ctx.globalAlpha = baseOpacity;
   if (d.outline && part !== "fills") {
@@ -474,6 +477,25 @@ function strokeArtwork(ctx, clip, width, path) {
   ctx.restore();
 }
 export function draw(ctx, op, paint, clip) {
+  drawOperation(ctx, op, paint, clip);
+}
+
+function drawOperation(ctx, op, paint, clip, paths) {
+  // Outlines stroke the context's current path. Only use an independent
+  // Path2D when the fill is the last operation on that geometry.
+  if (paths && !clip.def.outline && (op[0] === "circle" || op[0] === "rect")) {
+    let path = paths.get(op);
+    const circle = op[0] === "circle";
+    if (!path) {
+      path = new Path2D();
+      if (circle) path.arc(op[1], op[2], op[3], 0, Math.PI * 2);
+      else path.roundRect(op[1], op[2], op[3], op[4], op[6] ?? 0);
+      paths.set(op, path);
+    }
+    ctx.fillStyle = paint ?? op[circle ? 4 : 5];
+    ctx.fill(path);
+    return;
+  }
   // Circles have a shorter tuple with the color at index 4.
   if (op[0] === "circle") {
     ctx.fillStyle = paint ?? op[4];
@@ -515,7 +537,11 @@ export function draw(ctx, op, paint, clip) {
     ctx.lineTo(...a.at(-1));
     strokeArtwork(ctx, clip, b);
   } else if (kind === "paint") {
-    const path = cachedPaintPath(a);
+    let path = paths?.get(a);
+    if (!path) {
+      path = cachedPaintPath(a);
+      paths?.set(a, path);
+    }
     ctx.fill(path);
     if (radius) {
       ctx.save();

@@ -223,3 +223,23 @@ Use the updated harness on both revisions with `node tools/benchmark-playback.js
 | Motion | 5.00 | 4.40 | 2.00 | 1.60 |
 
 All 5,040 paired frame hashes matched across both players. Motion submission times fell from 3.65 to 3.05 ms in the editor and 0.90 to 0.50 ms in the runtime. Motion p95 fell from 6.90 to 6.15 ms in the editor and from 3.95 to 3.65 ms in the runtime. Gains were specific to the tween-heavy workload. Crowd, Exposures and Paint measured slower in both players. Local Lighthouse performance was 100 on desktop and mobile for the chooser at 107 KiB transferred.
+
+## Shared paths and editor pose evaluation
+
+The editor now solves a rig once for both the joint overlay and selection bounds. Without a rig it samples just the selected layer for those overlays. Each redraw gets a fresh path cache. Instances of a brush stroke share one coordinate check per redraw, and repeated circle and rectangle fills share geometry while keeping individual transforms and colors. Outlined primitives still build the current canvas path for stroking.
+
+Run `node tools/benchmark-playback.js PORT --all-frames --paint --motion` against all three versions with the same harness. This local Chrome comparison used all six possible revision orders. Each number is the median of six run medians in milliseconds including readback. Compare within this table because machine load varies between sessions.
+
+| Scene | Editor c04fe4f | Editor 858ccef | Editor updated | Runtime c04fe4f | Runtime 858ccef | Runtime updated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Station | 1.45 | 1.60 | 1.50 | 0.90 | 0.95 | 0.85 |
+| Posing | 2.05 | 2.15 | 2.00 | 1.80 | 1.85 | 1.70 |
+| Air Time | 1.95 | 2.10 | 1.95 | 1.65 | 1.70 | 1.85 |
+| Crowd | 4.25 | 4.05 | 3.65 | 2.05 | 1.90 | 1.80 |
+| Exposures | 5.45 | 5.65 | 3.05 | 3.05 | 2.90 | 2.80 |
+| Paint | 3.45 | 3.50 | 3.15 | 2.70 | 3.20 | 2.35 |
+| Motion | 5.90 | 5.15 | 4.45 | 2.30 | 1.80 | 1.80 |
+
+The earlier slowdowns varied on retest. All three target projects finished faster than both baselines in both players, including at p95. Compared with `858ccef`, editor submission time fell from 2.50 to 2.10 ms for Crowd, 3.00 to 1.10 ms for Exposures and 0.85 to 0.55 ms for Paint. Paint runtime submission fell from 0.30 to 0.10 ms. Air Time runtime submission held at 0.20 ms while its median including readback rose by 0.15 ms.
+
+All 3,024 updated frame hashes matched both baselines. No canvas was replaced. The shared-path browser test also compared both copies to direct drawing before and after in-place edits at 1×, 1.25× and 2×. The chooser transferred 107 KiB and scored 100 desktop and 99 mobile in a local Lighthouse run.

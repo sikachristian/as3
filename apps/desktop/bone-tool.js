@@ -12,7 +12,6 @@ export function createBoneTool(
     recordStep,
     checkpoint,
     restoreSnapshot,
-    resolvedPoses,
     usesBone,
     keyJoint,
     degrees,
@@ -435,7 +434,7 @@ export function createBoneTool(
       "Drag from the elbow to extend. Shift-drag to branch. Press V to pose.",
     );
   }
-  function jointOverlay() {
+  function jointOverlay(poses) {
     boneTargets.length = 0;
     const svg = $("joints");
     svg.replaceChildren();
@@ -454,7 +453,7 @@ export function createBoneTool(
       svg.append(el);
       return el;
     }
-    for (const u of resolvedPoses()) {
+    for (const u of poses ?? []) {
       const c = u._chain;
       if (
         !c ||

@@ -23,6 +23,7 @@ export function createRenderer({
   // Repeated instances often share the same rotation but have different
   // translations. Keep one exact angle per bucket, never quantize the angle.
   const rotations = new Array(256);
+  let paths;
   let slicing = false,
     canvasOnly = false;
   function render(clip, ancestorShown = true, output = ctx, masks) {
@@ -180,7 +181,7 @@ export function createRenderer({
       ctx.drawImage(clip.bitmap, 0, 0, clip.def.w, clip.def.h);
       ctx.imageSmoothingEnabled = smooth;
     }
-    if (rigid) artwork(ctx, clip);
+    if (rigid) artwork(ctx, clip, undefined, paths);
     // Imported text paints at its actual display-list depth. Native
     // inputs and buttons retain their interactive HTML elements.
     if (rigid && clip.def.canvasText) drawClassicText(ctx, clip);
@@ -196,6 +197,9 @@ export function createRenderer({
   }
   return (root, onlyCanvas) => {
     canvasOnly = onlyCanvas;
+    // A redraw is synchronous. Revalidate shared geometry on the next
+    // pass so edits between frames are always reflected.
+    paths = new WeakMap();
     render(root);
   };
 }
