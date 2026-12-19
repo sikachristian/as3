@@ -73,10 +73,12 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 
 | Directory | Responsibility | Modules |
 | --- | --- | --- |
-| `apps/desktop` | Drawing, tracing and geometry | `bitmap-tools`, `combine-objects`, `paint-tools`, `pen-tool`, `pull-tool`, `warp-tool` |
+| `apps/desktop` | Drawing, tracing and geometry | `bitmap-tools`, `combine-objects`, `paint-tools`, `fill-tools`, `eraser-tool`, `pen-tool`, `pull-tool`, `warp-tool` |
 | `apps/desktop` | Fill, stroke and shape tween handles | `gradient-tool`, `width-tool`, `shape-hints` |
 | `apps/desktop` | Motion and timeline edits | `motion-curves`, `motion-presets`, `motion-path`, `frame-ranges`, `scene-order` |
+| `apps/desktop` | Preset storage, previews and appearance controls | `preset-library`, `motion-templates`, `filter-controls`, `color-effects` |
 | `apps/desktop` | Audio import, cue placement, envelopes, audition and video markers | `sound-editor`, `sound-tracks`, `sound-envelope`, `sound-audition`, `video-editor` |
+| `apps/desktop` | XFL archives, shared XML helpers, nested vectors and export | `xfl-archive`, `xfl-common`, `xfl-vectors`, `xfl-write` |
 | `apps/desktop` | XFL import, vector shapes, layer masks and bounds | `xfl-timeline`, `xfl-shapes`, `xfl-layers` |
 | `apps/desktop` | Binary FLA matching, symbol assembly and media recovery | `binary-companion`, `binary-symbols`, `binary-media` |
 | `packages/runtime` | Player audio, frame events, texture loading and input | `player-audio`, `player-clock`, `player-images`, `player-input` |
@@ -181,3 +183,22 @@ Local Chrome timings below are the median of five run medians per revision in mi
 | Exposures | 6.1 | 6.0 | 3.6 | 3.6 |
 
 Results varied with machine load. Several differences are within one 0.1 ms timer increment. A separate 800 × 600 test rotated 1,200 rectangles together in 15-degree steps at 24 fps. Across five runs of 48 steps per revision, median submission time went from 1.5 to 1.3 ms and median time including readback went from 4.8 to 4.5 ms. The 24 distinct frame hashes matched. Local Lighthouse performance was 100 on both desktop and mobile with 107 KiB transferred on the chooser.
+
+### Brush playback, motion presets and XFL
+
+Compared with `5ede5e1`, `motion-presets.js` went from 772 to 251 lines, `paint-tools.js` from 766 to 349 and `xfl.js` from 720 to 215. XFL export loads the writer directly. ZIP and folder imports skip the binary FLA recovery code. Preset previews reuse sampled transforms and calculate duration from the current document frame rate.
+
+The renderer reuses vector paths for masks and outlines. For paint, a weak map holds an internal path and a snapshot of coordinates and polygon lengths. This trades memory for fewer path construction calls. The snapshot detects edits to existing arrays. Public `paintPath` calls still return fresh paths. The brush tool reuses a 24-point circle and computes the tip rotation once per sample.
+
+Run `node tools/benchmark-playback.js PORT --paint --all-frames` against each revision using the updated benchmark script. The additional project animates 32 instances of a stroke made of 100 polygons with 24 vertices each. The table shows median frame time including readback, in milliseconds. Each figure is the median of five local Chrome run medians, alternating revision order.
+
+| Project | Editor before | Editor after | Runtime before | Runtime after |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 1.5 | 1.3 | 0.9 | 0.9 |
+| Posing | 1.9 | 2.0 | 1.7 | 1.7 |
+| Air Time | 1.8 | 1.8 | 1.6 | 1.5 |
+| Crowd | 3.4 | 3.6 | 1.8 | 1.7 |
+| Exposures | 4.2 | 4.2 | 2.4 | 2.7 |
+| Paint | 6.9 | 2.6 | 6.4 | 2.1 |
+
+All 2,160 paired pixel hashes matched. On Paint, median submission time fell from 4.5 to 0.7 ms in the editor and from 4.0 to 0.2 ms in the runtime. The other projects had mixed results. Timings vary with browser and host load.

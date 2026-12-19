@@ -1,6 +1,6 @@
 import { libraryMedia, imageSize, readSoundData, soundAsset, readSoundCue, videoReader, videoCues } from "./xfl-media.js";
 import { readText } from "./xfl-text.js";
-import { frameMark, readLayer, readMatrix } from "./xfl.js";
+import { frameMark, readLayer, readMatrix } from "./xfl-common.js";
 import { argb } from "./binary-bitmap.js";
 import { readEffects } from "./effects.js";
 import { createShapeReader, rebase } from "./xfl-shapes.js";

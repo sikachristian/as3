@@ -253,7 +253,7 @@ function artwork(ctx, clip, part = "normal") {
     path = shapePath(clip);
     ctx.fill(path);
   } else if (d.openPath) {
-    path = new Path2D(d.art[0][6]);
+    path = vectorPath(d.art[0]);
   } else for (const shape of d.art ?? []) draw(ctx, shape, paint, clip);
   if (cuts || outlineOnly) ctx.restore();
   if (fillAlpha !== 1) ctx.globalAlpha = baseOpacity;
@@ -264,7 +264,7 @@ function artwork(ctx, clip, part = "normal") {
       cutArtwork(ctx, cuts, "lines", d);
     }
     ctx.strokeStyle = d.lineColor ?? "#000000";
-    if (!path && d.art?.[0]?.[0] === "vector") path = new Path2D(d.art[0][6]);
+    if (!path && d.art?.[0]?.[0] === "vector") path = vectorPath(d.art[0]);
     strokeArtwork(ctx, clip, d.outline, path);
     if (cuts) ctx.restore();
     if (lineAlpha !== 1) ctx.globalAlpha = baseOpacity;
@@ -277,14 +277,15 @@ function maskPath(mask, wire = false) {
   if (mask._shown === false) return path;
   if (mask._shape) path.addPath(shapePath(mask));
   else
-    for (const [kind, x, y, a, b, , radius = 0, , pen] of mask.def.art ?? []) {
+    for (const op of mask.def.art ?? []) {
+      const [kind, x, y, a, b, , radius = 0, , pen] = op;
       if (wire && kind === "stroke") {
         path.moveTo(...a[0]);
         for (const pt of a) path.lineTo(...pt);
       }
       if (kind === "vector" && ((!pen && !mask.def.openPath) || wire))
-        path.addPath(new Path2D(radius));
-      if (kind === "paint") path.addPath(paintPath(a));
+        path.addPath(vectorPath(op));
+      if (kind === "paint") path.addPath(cachedPaintPath(a));
       if (kind === "rect") path.roundRect(x, y, a, b, radius);
       if (kind === "circle") {
         path.moveTo(x + a, y);
@@ -333,6 +334,8 @@ function inkStroke(ctx, points, width, profile, samples) {
       [u, v] = points[i];
     const length = lengths[i] - lengths[i - 1];
     const count = Math.min(512, Math.max(1, Math.ceil(length / 3)));
+    const angle = Math.atan2(v - y, u - x);
+    const sin = Math.sin(angle), cos = Math.cos(angle);
     for (let j = 0; j <= count; j++) {
       const f = j / count,
         t = (lengths[i - 1] + length * f) / (distance || 1);
@@ -344,9 +347,8 @@ function inkStroke(ctx, points, width, profile, samples) {
       if (j) {
         const a0 = a - (u - x) / count,
           b0 = b - (v - y) / count;
-        const angle = Math.atan2(v - y, u - x);
-        const dx = Math.sin(angle) * size,
-          dy = -Math.cos(angle) * size;
+        const dx = sin * size,
+          dy = -cos * size;
         ctx.moveTo(a0 + dx, b0 + dy);
         ctx.lineTo(a + dx, b + dy);
         ctx.lineTo(a - dx, b - dy);
@@ -366,17 +368,53 @@ export function paintPath(polys) {
   }
   return path;
 }
-// SWF gradients span ±16384 twips. Draw in gradient space so affine
-// transformations preserve the focal point, elliptical axes and skew.
+// Brush strokes can have thousands of vertices. Keep the public paintPath
+// result mutable and private to its caller. Only cache internal draw paths.
+// Compare coordinates and polygon boundaries because edits can happen in place.
+const paintPaths = new WeakMap();
+function unchanged(polys, snapshot) {
+  let i = 0;
+  for (const poly of polys) {
+    if (snapshot[i++] !== poly.length) return false;
+    for (const point of poly)
+      if (snapshot[i++] !== point[0] || snapshot[i++] !== point[1]) return false;
+  }
+  return i === snapshot.length;
+}
+function cachedPaintPath(polys) {
+  const cached = paintPaths.get(polys);
+  if (cached && unchanged(polys, cached.snapshot)) return cached.path;
+  let size = polys.length;
+  for (const poly of polys) size += 2 * poly.length;
+  const snapshot = new Float64Array(size);
+  let i = 0;
+  for (const poly of polys) {
+    snapshot[i++] = poly.length;
+    for (const point of poly) {
+      snapshot[i++] = point[0];
+      snapshot[i++] = point[1];
+    }
+  }
+  const path = paintPath(polys);
+  paintPaths.set(polys, { snapshot, path });
+  return path;
+}
+
 const vectorPaths = new WeakMap();
-function drawVector(ctx, op) {
-  const [, , , , , , svg, gradient, pen] = op;
+function vectorPath(op) {
+  const svg = op[6];
   let cached = vectorPaths.get(op);
   if (!cached || cached.svg !== svg) {
     cached = { svg, path: new Path2D(svg) };
     vectorPaths.set(op, cached);
   }
-  const { path } = cached;
+  return cached.path;
+}
+// SWF gradients span ±16384 twips. Draw in gradient space so affine
+// transformations preserve the focal point, elliptical axes and skew.
+function drawVector(ctx, op) {
+  const path = vectorPath(op);
+  const gradient = op[7], pen = op[8];
   if (pen) {
     ctx.save();
     ctx.lineWidth = pen.weight;
@@ -477,7 +515,7 @@ export function draw(ctx, op, paint, clip) {
     ctx.lineTo(...a.at(-1));
     strokeArtwork(ctx, clip, b);
   } else if (kind === "paint") {
-    const path = paintPath(a);
+    const path = cachedPaintPath(a);
     ctx.fill(path);
     if (radius) {
       ctx.save();

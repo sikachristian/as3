@@ -9,7 +9,7 @@ export function createPublishing(
 ) {
   async function saveLegacy(extension) {
     try {
-      const { writeXfl } = await import("./xfl.js");
+      const { writeXfl } = await import("./xfl-write.js");
       download(
         bundle(
           writeXfl(

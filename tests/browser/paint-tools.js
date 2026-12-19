@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { reveal } from "./inspector.js";
 
 export async function checkPaintTools(page, upload, click, download) {
+  await checkPaintPathEdits(page);
   const project = {
     name: "Paint",
     main: "package {import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){}}}",
@@ -347,4 +348,60 @@ export async function checkPaintTools(page, upload, click, download) {
     .locator("#paint")
     .evaluate((el, c) => (el.value = c), originalPaint);
   await click("projects");
+}
+
+// Edits can keep the same nested arrays. Compare every redraw with a freshly
+// constructed path, including a second polygon added and removed in place.
+async function checkPaintPathEdits(page) {
+  const results = await page.evaluate(async () => {
+    const { draw, paintPath } = await import("/player.js");
+    const context = () =>
+      new OffscreenCanvas(40, 40).getContext("2d", {
+        willReadFrequently: true,
+      });
+    const actual = context(),
+      reference = context();
+    const polys = [
+      [
+        [2, 2],
+        [18, 2],
+        [18, 18],
+        [2, 18],
+      ],
+    ];
+    const op = ["paint", 0, 0, polys, 0, "#1e73ab"];
+    const matches = [];
+    function compare() {
+      actual.reset();
+      reference.reset();
+      draw(actual, op);
+      reference.fillStyle = op[5];
+      reference.fill(paintPath(polys));
+      const expected = reference.getImageData(0, 0, 40, 40).data;
+      matches.push(
+        actual
+          .getImageData(0, 0, 40, 40)
+          .data.every((value, i) => value === expected[i]),
+      );
+    }
+    compare();
+    paintPath(polys).rect(20, 20, 10, 10);
+    compare();
+    polys[0][1][0] = 32;
+    compare();
+    polys[0][2][1] = 30;
+    compare();
+    polys[0].pop();
+    compare();
+    polys.push([
+      [2, 22],
+      [8, 22],
+      [8, 32],
+    ]);
+    compare();
+    polys.pop();
+    compare();
+    return matches;
+  });
+  assert.deepEqual(results, Array(7).fill(true));
 }

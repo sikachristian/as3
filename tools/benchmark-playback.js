@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 
 const allFrames = process.argv.includes("--all-frames");
 const port = Number(
-  process.argv.slice(2).find((arg) => arg !== "--all-frames") ?? 4174,
+  process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? 4174,
 );
 const browser = await chromium.launch(
   process.env.CHROME_BIN
@@ -17,7 +17,9 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("http://127.0.0.1:" + port, { waitUntil: "networkidle" });
-  for (const name of ["station", "posing", "airtime", "crowd", "exposures"]) {
+  const projects = ["station", "posing", "airtime", "crowd", "exposures"];
+  if (process.argv.includes("--paint")) projects.push("paint");
+  for (const name of projects) {
     const project = await page.evaluate(async (name) => {
       if (name === "airtime" || name === "posing")
         return (await fetch("/" + name)).json();
@@ -31,6 +33,39 @@ try {
           x: 10 + (i % 60) * 13,
           y: 10 + Math.floor(i / 60) * 17,
           show: [(i % 12) + 1, 36 + (i % 12)],
+        }));
+      }
+      if (name === "paint") {
+        // A single editable brush stroke repeated across moving instances.
+        const root = doc.scene.symbols[doc.scene.root];
+        const polys = Array.from({ length: 100 }, (_, i) =>
+          Array.from({ length: 24 }, (_, j) => {
+            const angle = (Math.PI * j) / 12;
+            return [
+              5 + i * 0.7 + 4 * Math.cos(angle),
+              16 + 10 * Math.sin(i / 12) + 4 * Math.sin(angle),
+            ];
+          }),
+        );
+        doc.scene.symbols.ribbon = {
+          frames: 1,
+          w: 80,
+          h: 32,
+          art: [["paint", 0, 0, polys, 0, "#ffb947"]],
+        };
+        root.frames = 48;
+        root.children = Array.from({ length: 32 }, (_, i) => ({
+          name: "stroke" + i,
+          symbol: "ribbon",
+          x: 10 + (i % 8) * 94,
+          track: [
+            "y",
+            1,
+            48,
+            20 + Math.floor(i / 8) * 80,
+            60 + Math.floor(i / 8) * 80,
+            "linear",
+          ],
         }));
       }
       if (name === "crowd") {
