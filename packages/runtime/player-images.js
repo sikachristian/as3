@@ -7,6 +7,9 @@ export function decodeBitmap(encoded) {
 }
 
 export async function loadImages(scene, clips, images) {
+  // A vector skin source is fixed for the lifetime of this player. Rasterize
+  // it once, even when several limbs reference the same library symbol.
+  const textures = new Map();
   for (const clip of clips) {
     const source = scene.symbols[clip.placement.ik?.skin?.source];
     if (source) {
@@ -15,14 +18,17 @@ export async function loadImages(scene, clips, images) {
           images.set(source.bitmap, await decodeBitmap(source.bitmap));
         clip._texture = images.get(source.bitmap);
       } else {
-        const texture = new OffscreenCanvas(
-          Math.ceil(source.w),
-          Math.ceil(source.h),
-        );
-        const g = texture.getContext("2d");
-        g.translate(-(source.left ?? 0), -(source.top ?? 0));
-        artwork(g, { def: source });
-        clip._texture = texture;
+        if (!textures.has(source)) {
+          const texture = new OffscreenCanvas(
+            Math.ceil(source.w),
+            Math.ceil(source.h),
+          );
+          const g = texture.getContext("2d");
+          g.translate(-(source.left ?? 0), -(source.top ?? 0));
+          artwork(g, { def: source });
+          textures.set(source, texture.transferToImageBitmap());
+        }
+        clip._texture = textures.get(source);
       }
     }
     if (clip.def.video) {

@@ -120,6 +120,48 @@ function initialTargets(active, targets = []) {
   return targets;
 }
 
+// The editor owns a script-free copy until the next edit. For a flat
+// exposure sheet the only visual changes are the show/hide boundaries.
+// Keep seeking the player even on held frames so its clock stays current.
+function staticExposures(active) {
+  const ranges = [];
+  for (const child of active.children) {
+    const p = child.placement;
+    if (
+      p.keys ||
+      p.track ||
+      p.ik ||
+      p.sync ||
+      child.children.length ||
+      child.def.frames !== 1 ||
+      child.def.video ||
+      child.def.stateButton ||
+      child.def.canvasText ||
+      child.button
+    )
+      return null;
+    if (p.show) ranges.push(p.show);
+  }
+  return ranges.length &&
+    !active.def.video &&
+    !active.def.stateButton &&
+    !active.def.canvasText &&
+    !active.button
+    ? ranges
+    : null;
+}
+
+function visibilityChanged(ranges, previous, frame) {
+  for (const [start, end] of ranges) {
+    if (
+      (previous >= start && previous <= end) !==
+      (frame >= start && frame <= end)
+    )
+      return true;
+  }
+  return false;
+}
+
 export function createStagePreview({ $, canvasScene, contextStack, offset }) {
   let mounted;
   let generation = 0;
@@ -159,7 +201,12 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
         target.y = y;
       }
       seekArtwork(mounted.active, frame, mounted.clocks);
-      mounted.player.redraw();
+      if (
+        !mounted.ranges ||
+        visibilityChanged(mounted.ranges, mounted.frame, frame)
+      )
+        mounted.player.redraw();
+      mounted.frame = frame;
     }
     for (const ghost of enabled ? [false, true] : [false]) {
       if (reuse && !ghost) continue;
@@ -204,7 +251,20 @@ export function createStagePreview({ $, canvasScene, contextStack, offset }) {
         const clocks = independentClips(active);
         seekArtwork(active, frame, clocks);
         player.redraw();
-        mounted = { player, active, targets, clocks, scale: devicePixelRatio };
+        const ranges = staticExposures(active);
+        if (ranges)
+          container
+            .querySelector("canvas")
+            .addEventListener("contextrestored", player.resize);
+        mounted = {
+          player,
+          active,
+          targets,
+          clocks,
+          ranges,
+          frame,
+          scale: devicePixelRatio,
+        };
       });
     }
   }

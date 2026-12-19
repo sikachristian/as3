@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const allFrames = process.argv.includes("--all-frames");
+const fullLoops = process.argv.includes("--full-loops");
 const fullAirTime = process.argv.includes("--full-airtime");
 const port = Number(
   process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? 4174,
@@ -192,7 +193,7 @@ try {
       {
         scene: project.scene,
         allFrames,
-        frameCount: fullAirTime && name === "airtime"
+        frameCount: fullLoops || (fullAirTime && name === "airtime")
           ? project.scene.symbols[project.scene.root].frames
           : 36,
       },

@@ -266,3 +266,27 @@ The local comparison ran each revision in its own Chrome tab, rotating through a
 Compared with `fbdd41b`, full-loop Air Time p95 went from 4.90 to 4.60 ms in the editor and from 3.40 to 3.25 ms in the runtime. In the shorter run, p95 increased from 6.35 to 6.70 ms and 4.80 to 5.15 ms respectively. The runtime median difference of 0.05 ms is small relative to run variability. Posing runtime and Exposures editor medians also rose slightly.
 
 All 4,104 updated frame hashes across both measurements matched both baselines. No canvases were replaced. Local Lighthouse performance scored 100 on desktop and mobile at 107 KiB transferred.
+
+## Posing and held exposures
+
+The skin solver now computes the direction of each bone once per mesh. Each player shares a single bitmap for limbs using the same vector texture. Vertex positions, manual bindings and the 49 cross sections remain independent for each limb. All 18,816 vertex positions matched the previous build across the 48 frames of Posing.
+
+The editor keeps the canvas when a flat, script-free exposure sheet has the same visible drawings after a seek. The playhead, overlay and player clock still advance. Keyed layers, motion tracks, rigs, nested timelines, video and interactive controls retain normal rendering. Editing remounts the preview. The standalone player continues to redraw every frame.
+
+Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-loops` to measure an entire root timeline per project, including the wrap. For the earlier timing window replace `--full-loops` with `--full-airtime`. The comparison used the same three-tab synchronization method as Air Time, alternating frame readbacks in all six revision orders. Each value is the median of six local Chrome run medians in milliseconds including readback.
+
+| Project | Editor fbdd41b | Editor 1b30111 | Editor updated | Runtime fbdd41b | Runtime 1b30111 | Runtime updated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Posing, 48 frames | 2.50 | 2.45 | 2.40 | 1.90 | 1.90 | 1.80 |
+| Exposures, 48 frames | 3.25 | 3.15 | 1.70 | 2.70 | 2.70 | 2.70 |
+| Posing, 36 frames | 2.20 | 2.20 | 2.20 | 1.60 | 1.60 | 1.50 |
+| Exposures, 36 frames | 3.10 | 3.35 | 1.50 | 2.35 | 2.30 | 2.25 |
+| Air Time, 90 frames | 2.10 | 2.10 | 2.10 | 1.65 | 1.65 | 1.65 |
+| Station, 36 frames | 1.50 | 1.50 | 1.60 | 0.80 | 0.85 | 0.80 |
+| Crowd, 36 frames | 2.70 | 2.60 | 2.60 | 1.70 | 1.60 | 1.60 |
+| Paint, 36 frames | 3.95 | 4.00 | 3.95 | 2.35 | 2.30 | 2.30 |
+| Motion, 36 frames | 2.75 | 2.70 | 2.75 | 1.80 | 1.70 | 1.75 |
+
+Compared with `1b30111`, full-loop Posing p95 fell from 3.85 to 3.55 ms in the editor and from 2.60 to 2.50 ms in the runtime. Exposures p95 fell from 4.15 to 3.80 ms and from 4.40 to 3.70 ms respectively. Posing's earlier slowdown did not reproduce consistently between the two baselines. Small variations such as the 0.10 ms Station editor increase and 0.05 ms Motion increases are sensitive to host load.
+
+All 4,824 frame hashes from the paired comparisons matched both baselines. A separate full-loop check against `1b30111` matched all 1,718 frames across the seven projects and two players. No canvas was replaced. Local Lighthouse performance scored 100 on desktop and mobile with 107 KiB transferred.

@@ -44,6 +44,7 @@ export async function checkExposures(page,upload,click,download){
   await click("projects");
   await upload(saved);
   const reopened=(await save()).scene.symbols.app;
+  await checkHeldFrames(page);
   for(let i=2;i<=7;i++){
     const visible=reopened.children.filter(p=>!p.locked && pose(p,i).visible);
     assert.deepEqual(visible.map(p=>p.name),["tile"+Math.floor((i-2)/2)]);
@@ -81,4 +82,56 @@ export async function checkExposures(page,upload,click,download){
   await rows.evaluate(el => { el.scrollTop = 0; });
   await rows.locator('.track[data-index="0"] > :nth-child(7).active').waitFor({ state: "attached" });
   await click("projects");
+}
+
+// Advance the real editor timer through held drawings, switches and a wrap.
+// The playhead must keep moving even when the canvas needs no new paint.
+async function checkHeldFrames(page) {
+  await page.fill("#frame", "1");
+  await page.press("#frame", "Tab");
+  await page.waitForSelector("#art canvas");
+  const frames = await page.evaluate(() => {
+    const canvas = document.querySelector("#art canvas");
+    const ctx = canvas.getContext("2d");
+    const play = document.getElementById("play");
+    const original = window.setInterval;
+    const clear = ctx.clearRect;
+    let tick, paints = 0;
+    const samples = [];
+    ctx.clearRect = function (...args) {
+      paints++;
+      clear.apply(this, args);
+    };
+    window.setInterval = (fn) => {
+      tick = fn;
+      return -1;
+    };
+    try {
+      play.click();
+      for (let i = 0; i < 7; i++) {
+        tick();
+        const visible = [40, 100, 160].map((x) => {
+          const [r, g, b, a] = ctx.getImageData(
+            x * devicePixelRatio, 60 * devicePixelRatio, 1, 1,
+          ).data;
+          return r === 255 && g === 0 && b === 0 && a === 255;
+        });
+        samples.push([Number(document.getElementById("frame").value), paints, ...visible]);
+      }
+    } finally {
+      window.setInterval = original;
+      ctx.clearRect = clear;
+      play.click();
+    }
+    return samples;
+  });
+  assert.deepEqual(frames, [
+    [2, 1, true, false, false],
+    [3, 1, true, false, false],
+    [4, 2, false, true, false],
+    [5, 2, false, true, false],
+    [6, 3, false, false, true],
+    [7, 3, false, false, true],
+    [1, 4, false, false, false],
+  ]);
 }
