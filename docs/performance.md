@@ -312,3 +312,34 @@ Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-
 Station's earlier median slowdown did not repeat between the baselines. Compared with `15cb00e`, full-loop editor p95 fell from 2.05 to 2.00 ms on Station and 4.40 to 3.90 ms on Motion. Runtime p95 held at 1.15 ms on Station and rose from 2.60 to 2.65 ms on Motion. In the shorter window Motion runtime p95 rose from 3.40 to 4.45 ms. Other scenes showed mixed timing changes of up to 0.20 ms in their medians. Host load and readback timing vary between runs.
 
 All 7,716 candidate frame hashes matched both baselines, with no canvas replacements. A separate 288-frame comparison checked the two HTML buttons for visibility, keyboard order, disabled state and visible styles. All matched. Local Lighthouse performance scored 100 on desktop and mobile at 107 KiB transferred.
+
+## Short-run playback and frame submission
+
+Playback now reads ordinary transform keys without copying editor metadata, converts frame numbers only as needed during lookup and reuses the frame-event list between ticks. Nested ticks still take independent snapshots. The renderer reuses unchanged circle and rounded rectangle paths and checks for rigs while scanning masks. Changed coordinates and corner radii take effect on redraw.
+
+Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-airtime`. The first four frames warm up each player. The short window has 32 timed frames, so its p95 is the second slowest frame. Air Time has 86 timed frames. `submitP95` stops before the forced canvas copy and pixel readback. The existing `p95` includes both. Pixel hashing is outside both timers.
+
+The local Chrome comparison used a temporary wrapper to alternate the tabs one frame at a time. Twelve runs covered all six orders of `15cb00e`, `cc7e537` and the updated build twice. Twelve more runs alternated just `cc7e537` and the update. The table compares `cc7e537` → updated in milliseconds over all 24 runs. Each column uses the median of the per-run results except the last column, which takes p95 over all timed frames together.
+
+| Project and player | Median including readback | Submission p95 | P95 including readback | Pooled p95 including readback |
+| --- | ---: | ---: | ---: | ---: |
+| Station editor | 1.40 → 1.40 | 0.50 → 0.50 | 2.10 → 2.15 | 2.30 → 2.40 |
+| Station runtime | 0.80 → 0.80 | 0.20 → 0.10 | 1.40 → 1.25 | 1.40 → 1.30 |
+| Posing editor | 2.10 → 2.10 | 0.50 → 0.50 | 3.45 → 3.45 | 3.60 → 3.50 |
+| Posing runtime | 1.70 → 1.60 | 0.30 → 0.30 | 2.20 → 2.05 | 2.40 → 2.40 |
+| Air Time editor | 2.10 → 2.10 | 0.50 → 0.50 | 2.95 → 3.15 | 3.20 → 3.40 |
+| Air Time runtime | 1.60 → 1.60 | 0.20 → 0.20 | 2.65 → 2.40 | 2.80 → 2.70 |
+| Crowd editor | 2.55 → 2.60 | 1.75 → 1.75 | 4.05 → 4.30 | 4.70 → 4.60 |
+| Crowd runtime | 1.80 → 1.75 | 0.60 → 0.60 | 2.50 → 2.40 | 2.60 → 2.70 |
+| Exposures editor | 1.50 → 1.50 | 1.40 → 1.40 | 4.20 → 4.00 | 4.30 → 4.20 |
+| Exposures runtime | 2.40 → 2.40 | 0.95 → 0.90 | 3.20 → 3.05 | 3.80 → 4.40 |
+| Paint editor | 4.00 → 3.95 | 0.70 → 0.70 | 5.55 → 5.60 | 5.80 → 5.70 |
+| Paint runtime | 2.55 → 2.55 | 0.20 → 0.20 | 3.60 → 3.60 | 4.50 → 4.50 |
+| Motion editor | 2.50 → 2.40 | 2.75 → 2.60 | 4.20 → 4.00 | 4.40 → 4.50 |
+| Motion runtime | 1.60 → 1.40 | 0.60 → 0.40 | 2.45 → 2.10 | 2.50 → 2.20 |
+
+Motion runtime p95 varied with the setup. In the three-tab runs it moved from 1.90 to 2.10 ms, compared with 2.20 ms on `15cb00e`. In the two-tab runs it fell from 2.60 to 2.05 ms. Submission p95 improved in both comparisons. The earlier 4.45 ms result did not repeat as a typical short-run p95.
+
+With readback included, editor p95 rose for Station, Air Time, Crowd and Paint. They were slower in 11, 10, 13 and 12 of 24 paired runs respectively. No editor submission p95 increased across the combined runs. The pooled results also show occasional slower frames, most notably in Exposures runtime. These measurements do not establish a consistent improvement in every scene.
+
+All 14,688 short-window hashes matched the previous build. A separate full-loop comparison matched another 1,718 frames. Neither player replaced its canvas. The shared artwork checks matched immediate drawing at 1×, 1.25× and 2× after geometry and color edits. Local Lighthouse performance scored 100 on desktop and mobile with 107 KiB transferred.

@@ -403,6 +403,29 @@ function cachedPaintPath(polys) {
   return path;
 }
 
+// Reuse local geometry across redraws, independently of color, opacity
+// and the current instance transform. Compare scalar coordinates because
+// editing tools can mutate the operation in place.
+const primitivePaths = new WeakMap();
+function primitivePath(op, circle) {
+  const kind = op[0], x = op[1], y = op[2], size = op[3];
+  const height = circle ? 0 : op[4];
+  const radius = circle ? 0 : op[6];
+  const cached = primitivePaths.get(op);
+  if (
+    cached && cached.kind === kind && cached.x === x && cached.y === y &&
+    cached.size === size && cached.height === height &&
+    cached.radius === radius
+  ) return cached.path;
+  const path = new Path2D();
+  if (circle) path.arc(x, y, size, 0, Math.PI * 2);
+  else path.roundRect(x, y, size, height, radius);
+  // Canvas also accepts mutable per-corner arrays and point objects.
+  if (typeof radius === "number")
+    primitivePaths.set(op, { kind, x, y, size, height, radius, path });
+  return path;
+}
+
 const vectorPaths = new WeakMap();
 function vectorPath(op) {
   const svg = op[6];
@@ -498,9 +521,7 @@ function drawOperation(ctx, op, paint, clip, paths) {
     let path = paths.get(op);
     const circle = op[0] === "circle";
     if (!path) {
-      path = new Path2D();
-      if (circle) path.arc(op[1], op[2], op[3], 0, Math.PI * 2);
-      else path.roundRect(op[1], op[2], op[3], op[4], op[6]);
+      path = primitivePath(op, circle);
       paths.set(op, path);
     }
     ctx.fillStyle = paint ?? op[circle ? 4 : 5];

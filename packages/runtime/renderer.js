@@ -187,12 +187,15 @@ export function createRenderer({
     if (rigid && clip.def.canvasText) drawClassicText(ctx, clip);
     if (shown && !clip._wire) clip.graphics._paint(ctx);
     if (!clip.children.length) return;
-    solveBones(clip.children, clip._frame, clip._fps);
-    // Mask assignments can change between frames. Index siblings once per
-    // pass instead of scanning every sibling again for every placement.
-    let masks;
-    for (const child of clip.children)
+    // Scripts can change masks, rigs and parents after the timeline ran.
+    // Check both in one pass. A former chain or covered limb still needs
+    // the solver to clear its state, even when the rig has been removed.
+    let masks, needsSolve = false;
+    for (const child of clip.children) {
       if (child.mask) (masks ??= new Set()).add(child.mask);
+      if (child.placement.ik || child._chain || child._covered) needsSolve = true;
+    }
+    if (needsSolve) solveBones(clip.children, clip._frame, clip._fps);
     for (const child of clip.children) render(child, shown, ctx, masks);
   }
   return (root, onlyCanvas) => {

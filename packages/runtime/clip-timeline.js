@@ -1,10 +1,5 @@
-import {
-  pose,
-  graphicFrame,
-  solveBones,
-  transforms,
-  sampleTrack,
-} from "./motion.js";
+import { playbackPose } from "./keyframes.js";
+import { graphicFrame, solveBones, sampleTrack } from "./motion.js";
 
 export function frameLabels(def) {
   const labels = { ...def.labels };
@@ -60,7 +55,7 @@ export function applyFrame(clip, linearExport = false) {
       if (p.track) child[p.track[0]] = sampleTrack(p.track, clip._frame);
       continue;
     }
-    const v = pose(p, clip._frame);
+    const v = playbackPose(p, clip._frame);
     child._shown = v.visible;
     if (p.ik) {
       child.fk = v.fk;
@@ -80,7 +75,19 @@ export function applyFrame(clip, linearExport = false) {
     // timeline. Seek it from the parent clock as soon as it reappears.
     if (p.sync && (!linearExport || v.visible))
       child.enter(graphicFrame(p, clip._frame, child.totalFrames));
-    if (p.keys) for (const k of transforms) child[k] = v[k];
+    if (p.keys) {
+      child.x = v.x;
+      child.y = v.y;
+      child.scaleX = v.scaleX;
+      child.scaleY = v.scaleY;
+      child.rotation = v.rotation;
+      child.alpha = v.alpha;
+      child.shearX = v.shearX;
+      child.shearY = v.shearY;
+      child.tiltX = v.tiltX;
+      child.tiltY = v.tiltY;
+      child.depth = v.depth;
+    }
     if (p.track) child[p.track[0]] = v[p.track[0]];
   }
   solveBones(clip.children, clip._frame, clip._fps);

@@ -460,10 +460,25 @@ async function checkSharedPaths(page) {
       box[6] = 0;
       points[2][0] = 17;
       player.redraw();
-      return [before, compare()];
+      const checks = [before, compare()];
+      box[6] = [1, 2, 3, 4];
+      player.redraw();
+      checks.push(compare());
+      box[6][0] = 4;
+      dot[1] = 7;
+      dot[4] = "#ffaa00";
+      player.redraw();
+      checks.push(compare());
+      box[6] = 3;
+      box[4] = 10;
+      player.redraw();
+      checks.push(compare());
+      player.redraw();
+      checks.push(compare());
+      return checks;
     } finally {
       player.destroy();
     }
   });
-  assert.deepEqual(matches, [true, true]);
+  assert.deepEqual(matches, Array(6).fill(true));
 }

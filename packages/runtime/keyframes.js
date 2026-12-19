@@ -14,6 +14,7 @@ export const transforms = [
 const properties = [...transforms, "shoulder", "flex", "wrist"];
 const slides = ["elbowX", "elbowY", "wristX", "wristY"];
 const jointProperties = [...properties, ...slides];
+const noChannels = [];
 const extendedJoints = [...extraTransforms, ...slides];
 
 function mix(start, end, u) {
@@ -33,6 +34,16 @@ function blendPose(value, from, to, u) {
   value.shoulder = mix(value.shoulder, to.shoulder, u);
   value.flex = mix(value.flex, to.flex, u);
   value.wrist = mix(value.wrist, to.wrist, u);
+}
+
+function hasExtraTransforms(key) {
+  return (
+    key.shearX != null ||
+    key.shearY != null ||
+    key.tiltX != null ||
+    key.tiltY != null ||
+    key.depth != null
+  );
 }
 
 export function limitSlide(limits, value) {
@@ -59,12 +70,22 @@ export function sampleTrack(track, frame) {
 function channelFrame(frames, keys, index, step, name) {
   for (let i = index; i >= 0 && i < frames.length; i += step) {
     const channels = keys[frames[i]].channels;
-    if (!channels || channels.includes(name)) return frames[i];
+    if (!channels || channels.includes(name)) return +frames[i];
   }
-  return frames[index];
+  return +frames[index];
 }
 
 export function pose(p, f) {
+  return samplePose(p, f, false);
+}
+
+// The player reads channel values, while the editor also needs the key's
+// metadata. Keep the same span selection and interpolation for both.
+export function playbackPose(p, f) {
+  return samplePose(p, f, true);
+}
+
+function samplePose(p, f, playback) {
   const { track, show, keys } = p;
   const value = {
     rotation: p.rotation ?? 0,
@@ -82,32 +103,53 @@ export function pose(p, f) {
   if (p.colorEffect) value.colorEffect = p.colorEffect;
   // Most layers are flat. Avoid adding and then deleting five temporary
   // properties on every frame. A missing transform starts at zero.
-  for (const k of extraTransforms) if (p[k]) value[k] = p[k];
+  if (hasExtraTransforms(p))
+    for (const k of extraTransforms) if (p[k]) value[k] = p[k];
   const translation = p.ik?.translation;
   if (translation) for (const key of slides) value[key] = p[key] ?? 0;
   if (track) value[track[0]] = sampleTrack(track, f);
   if (keys) {
-    const frames = Object.keys(keys).map(Number);
+    // Convert just the probed frame numbers. A second array for the entire
+    // timeline on every layer and tick creates avoidable garbage.
+    const frames = Object.keys(keys);
     let next = 0,
       end = frames.length;
     while (next < end) {
       const mid = (next + end) >>> 1;
-      if (frames[mid] <= f) next = mid + 1;
+      if (+frames[mid] <= f) next = mid + 1;
       else end = mid;
     }
-    const a = frames[next - 1],
-      b = frames[next];
+    const a = next && +frames[next - 1],
+      b = next < frames.length && +frames[next];
     if (a) {
       const from = keys[a];
       // A property key divides only the named channels. Interpolate the
       // others between their own surrounding keys, including independent bends.
       const sparse = from.channels || (b && keys[b].channels);
       const base = sparse && { ...value };
-      Object.assign(value, from);
-      if (f !== a) {
-        delete value.channels;
-        delete value.split;
-        delete value.spin;
+      // The player only reads transform and visibility fields for ordinary
+      // placements. Leave authoring metadata on the source key.
+      if (
+        playback &&
+        !p.ik &&
+        !from.shape &&
+        !("colorEffect" in from) &&
+        !hasExtraTransforms(from)
+      ) {
+        value.x = from.x ?? value.x;
+        value.y = from.y ?? value.y;
+        value.scaleX = from.scaleX ?? value.scaleX;
+        value.scaleY = from.scaleY ?? value.scaleY;
+        value.rotation = from.rotation ?? value.rotation;
+        value.alpha = from.alpha ?? value.alpha;
+        value.visible = from.visible ?? value.visible;
+      } else {
+        Object.assign(value, from);
+        if (f !== a) {
+          delete value.channels;
+          delete value.split;
+          delete value.spin;
+        }
       }
       if (from.shape) {
         value.shape = { ...from.shape };
@@ -121,7 +163,11 @@ export function pose(p, f) {
           blendPose(value, from, keys[b], u);
           // Shear, perspective and sliding joints return to their rest
           // values when omitted, unlike ordinary channels which hold.
-          channels = translation ? extendedJoints : extraTransforms;
+          channels = translation
+            ? extendedJoints
+            : hasExtraTransforms(value) || hasExtraTransforms(keys[b])
+              ? extraTransforms
+              : noChannels;
         }
         for (const k of channels) {
           let left = a,
@@ -204,7 +250,8 @@ export function pose(p, f) {
     for (const key of ["x", "y", ...slides])
       value[key] = limitSlide(translation[key], value[key]);
   }
-  for (const k of extraTransforms) if (!value[k] && !p[k]) delete value[k];
+  if (hasExtraTransforms(value))
+    for (const k of extraTransforms) if (!value[k] && !p[k]) delete value[k];
   return value;
 }
 // Preserve the local Graphic clock when a scene is moved or duplicated.

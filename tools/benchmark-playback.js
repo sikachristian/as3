@@ -158,11 +158,14 @@ try {
             }
           }
           times.sort((a, b) => a - b);
+          submit.sort((a, b) => a - b);
           const middle = Math.floor(times.length / 2);
+          const tail = Math.ceil(times.length * 0.95) - 1;
           return {
-            submit: submit.sort((a, b) => a - b)[middle],
+            submit: submit[middle],
+            submitP95: submit[tail],
             median: times[middle],
-            p95: times[Math.ceil(times.length * 0.95) - 1],
+            p95: times[tail],
             changes,
             frames,
           };

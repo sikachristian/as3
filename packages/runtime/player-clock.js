@@ -20,13 +20,17 @@ export function createTick(root, clips, linearExport, autoplay) {
     active.push(c);
     for (const child of c.children) visit(child, active);
   }
+  // Hand off the buffer during dispatch. A nested tick must take a fresh
+  // snapshot, and the idle player must not retain detached children.
+  let spare;
   function tick() {
     if (clocks) {
       for (const clip of clocks)
         clip.enter((clip._frame % clip.totalFrames) + 1);
       return;
     }
-    const active = [];
+    const active = spare ?? [];
+    spare = undefined;
     visit(root, active);
     for (const c of active) frameEvent(c, Event.ENTER_FRAME);
     for (const c of active)
@@ -42,6 +46,8 @@ export function createTick(root, clips, linearExport, autoplay) {
         } else c.enter((c._frame % c.totalFrames) + 1);
       }
     for (const c of active) frameEvent(c, Event.EXIT_FRAME);
+    active.length = 0;
+    spare = active;
   }
   return tick;
 }
