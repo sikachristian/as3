@@ -74,6 +74,8 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 | Directory | Responsibility | Modules |
 | --- | --- | --- |
 | `apps/desktop` | Drawing, tracing and geometry | `bitmap-tools`, `combine-objects`, `paint-tools`, `fill-tools`, `eraser-tool`, `pen-tool`, `pull-tool`, `warp-tool` |
+| `apps/desktop` | Text and stroke conversion, shared outline geometry | `text-outlines`, `stroke-tools`, `outline-geometry` |
+| `apps/desktop` | Symbol placement, components, folders and transfer | `library`, `library-components`, `library-organizer`, `library-transfer` |
 | `apps/desktop` | Fill, stroke and shape tween handles | `gradient-tool`, `width-tool`, `shape-hints` |
 | `apps/desktop` | Motion and timeline edits | `motion-curves`, `motion-presets`, `motion-path`, `frame-ranges`, `scene-order` |
 | `apps/desktop` | Preset storage, previews and appearance controls | `preset-library`, `motion-templates`, `filter-controls`, `color-effects` |
@@ -81,6 +83,7 @@ The next refactor started at `379c6a9`. The editor entry point went from 13,593 
 | `apps/desktop` | XFL archives, shared XML helpers, nested vectors and export | `xfl-archive`, `xfl-common`, `xfl-vectors`, `xfl-write` |
 | `apps/desktop` | XFL import, vector shapes, layer masks and bounds | `xfl-timeline`, `xfl-shapes`, `xfl-layers` |
 | `apps/desktop` | Binary FLA matching, symbol assembly and media recovery | `binary-companion`, `binary-symbols`, `binary-media` |
+| `packages/runtime` | Bone solving, key sampling, motion paths, shape blending and skinning | `motion`, `keyframes`, `tween-guides`, `shape-tween`, `skin-mesh` |
 | `packages/runtime` | Player audio, frame events, texture loading and input | `player-audio`, `player-clock`, `player-images`, `player-input` |
 | `packages/runtime` | Scene navigation and frame updates, list controls and rectangle geometry | `clip-timeline`, `list-controls`, `rectangle` |
 | `packages/runtime` | Display hierarchy, hit testing, vector artwork and text | `display-list`, `artwork`, `text` |
@@ -202,3 +205,21 @@ Run `node tools/benchmark-playback.js PORT --paint --all-frames` against each re
 | Paint | 6.9 | 2.6 | 6.4 | 2.1 |
 
 All 2,160 paired pixel hashes matched. On Paint, median submission time fell from 4.5 to 0.7 ms in the editor and from 4.0 to 0.2 ms in the runtime. The other projects had mixed results. Timings vary with browser and host load.
+
+## Motion playback, library and bitmap tools
+
+Compared with `c04fe4f`, `motion.js` went from 671 to 297 lines, `library.js` from 652 to 260 and `bitmap-tools.js` from 648 to 275. The library checks each shared symbol subtree once per listing. The runtime finds the current key span by binary search and shares the easing result across properties with the same curve and span. Independent channels still use their own keys. The shape interpolator walks sorted hints once, and each bone solve indexes siblings by name.
+
+Use the updated harness on both revisions with `node tools/benchmark-playback.js PORT --all-frames --paint --motion`. Motion animates 240 instances with cubic easing on position and scale. Each cell gives the median of ten local Chrome run medians in milliseconds, including canvas readback. The revision order alternated between runs.
+
+| Project | Editor before | Editor after | Runtime before | Runtime after |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 1.25 | 1.35 | 0.90 | 0.90 |
+| Posing | 1.90 | 2.10 | 1.75 | 1.70 |
+| Air Time | 1.80 | 1.90 | 1.60 | 1.70 |
+| Crowd | 3.50 | 3.85 | 1.60 | 1.80 |
+| Exposures | 4.10 | 4.55 | 2.40 | 2.45 |
+| Paint | 3.10 | 3.40 | 2.15 | 2.60 |
+| Motion | 5.00 | 4.40 | 2.00 | 1.60 |
+
+All 5,040 paired frame hashes matched across both players. Motion submission times fell from 3.65 to 3.05 ms in the editor and 0.90 to 0.50 ms in the runtime. Motion p95 fell from 6.90 to 6.15 ms in the editor and from 3.95 to 3.65 ms in the runtime. Gains were specific to the tween-heavy workload. Crowd, Exposures and Paint measured slower in both players. Local Lighthouse performance was 100 on desktop and mobile for the chooser at 107 KiB transferred.

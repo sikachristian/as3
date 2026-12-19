@@ -46,6 +46,26 @@ const trimmedKeys = {
 };
 assert.equal(pose(trimmedKeys, 4).x, 0);
 assert.equal(pose(trimmedKeys, 4).rotation, 60);
+// A rotation-only key must not restart the position curves. Re-evaluate
+// after an edit and a backward seek to catch stale frame or channel indexes.
+const sparseMotion = {
+  keys: {
+    1: { x: 0, y: 0, rotation: 0, visible: true, tween: true, ease: "in", curves: { y: "out" } },
+    5: { rotation: 30, channels: ["rotation"], visible: true, tween: true },
+    9: { x: 64, y: 64, rotation: 90, visible: true },
+  },
+};
+const sampleMotion = (frame) => {
+  const { x, y, rotation } = pose(sparseMotion, frame);
+  return [x, y, rotation];
+};
+assert.deepEqual(sampleMotion(7), [36, 60, 60]);
+assert.deepEqual(sampleMotion(3), [4, 28, 7.5]);
+sparseMotion.keys[5].channels.push("x");
+sparseMotion.keys[5].x = 40;
+assert.deepEqual(sampleMotion(7), [52, 60, 60]);
+delete sparseMotion.keys[5];
+assert.deepEqual(sampleMotion(3), [4, 28, 5.625]);
 assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
 assert.equal(
   pose(

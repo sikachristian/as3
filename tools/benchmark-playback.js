@@ -19,6 +19,7 @@ try {
   await page.goto("http://127.0.0.1:" + port, { waitUntil: "networkidle" });
   const projects = ["station", "posing", "airtime", "crowd", "exposures"];
   if (process.argv.includes("--paint")) projects.push("paint");
+  if (process.argv.includes("--motion")) projects.push("motion");
   for (const name of projects) {
     const project = await page.evaluate(async (name) => {
       if (name === "airtime" || name === "posing")
@@ -34,6 +35,28 @@ try {
           y: 10 + Math.floor(i / 60) * 17,
           show: [(i % 12) + 1, 36 + (i % 12)],
         }));
+      }
+      if (name === "motion") {
+        const root = doc.scene.symbols[doc.scene.root];
+        root.frames = 49;
+        root.children = Array.from({ length: 240 }, (_, i) => {
+          const x = 14 + (i % 20) * 38;
+          const y = 14 + Math.floor(i / 20) * 28;
+          const keys = {};
+          for (const frame of [1, 17, 33, 49]) {
+            const offset = frame === 17 ? 10 : frame === 33 ? -8 : 0;
+            keys[frame] = {
+              x: x + offset,
+              y: y - offset,
+              scaleX: 1 + offset / 30,
+              scaleY: 1 - offset / 30,
+              visible: true,
+              tween: frame !== 49,
+              ease: [0.22, 0.1, 0.35, 1],
+            };
+          }
+          return { name: "spark" + i, symbol: "light", keys };
+        });
       }
       if (name === "paint") {
         // A single editable brush stroke repeated across moving instances.
