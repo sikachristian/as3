@@ -14,6 +14,27 @@ export const transforms = [
 const properties = [...transforms, "shoulder", "flex", "wrist"];
 const slides = ["elbowX", "elbowY", "wristX", "wristY"];
 const jointProperties = [...properties, ...slides];
+const extendedJoints = [...extraTransforms, ...slides];
+
+function mix(start, end, u) {
+  return start + ((end ?? start) - start) * u;
+}
+
+// Ordinary keys share a single easing result. Direct property access avoids
+// looking up the same two keys and resolving a curve for each channel.
+function blendPose(value, from, to, u) {
+  const bend = 4 * u * (1 - u);
+  value.x = mix(value.x, to.x, u) + bend * (from.bendX ?? 0);
+  value.y = mix(value.y, to.y, u) + bend * (from.bendY ?? 0);
+  value.scaleX = mix(value.scaleX, to.scaleX, u);
+  value.scaleY = mix(value.scaleY, to.scaleY, u);
+  value.rotation = mix(value.rotation, to.rotation, u);
+  value.alpha = mix(value.alpha, to.alpha, u);
+  value.shoulder = mix(value.shoulder, to.shoulder, u);
+  value.flex = mix(value.flex, to.flex, u);
+  value.wrist = mix(value.wrist, to.wrist, u);
+}
+
 export function limitSlide(limits, value) {
   if (!limits?.length) return value;
   return Math.max(limits[0], Math.min(limits[1], value));
@@ -95,7 +116,14 @@ export function pose(p, f) {
       if (from.tween && b && keys[b].visible) {
         const t = (f - a) / (b - a);
         const u = easeAt(from.ease, t);
-        for (const k of translation ? jointProperties : properties) {
+        let channels = translation ? jointProperties : properties;
+        if (!sparse && !from.curves && !from.spin) {
+          blendPose(value, from, keys[b], u);
+          // Shear, perspective and sliding joints return to their rest
+          // values when omitted, unlike ordinary channels which hold.
+          channels = translation ? extendedJoints : extraTransforms;
+        }
+        for (const k of channels) {
           let left = a,
             right = b;
           if (sparse) {

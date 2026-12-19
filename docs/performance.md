@@ -290,3 +290,25 @@ Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-
 Compared with `1b30111`, full-loop Posing p95 fell from 3.85 to 3.55 ms in the editor and from 2.60 to 2.50 ms in the runtime. Exposures p95 fell from 4.15 to 3.80 ms and from 4.40 to 3.70 ms respectively. Posing's earlier slowdown did not reproduce consistently between the two baselines. Small variations such as the 0.10 ms Station editor increase and 0.05 ms Motion increases are sensitive to host load.
 
 All 4,824 frame hashes from the paired comparisons matched both baselines. A separate full-loop check against `1b30111` matched all 1,718 frames across the seven projects and two players. No canvas was replaced. Local Lighthouse performance scored 100 on desktop and mobile with 107 KiB transferred.
+
+## Station controls and Motion playback
+
+The editor indexes each mounted row's cells once for editing and playhead updates. Unmounting a virtual row releases its index. The runtime interpolates ordinary channels directly when they share an easing curve. Independent curves, split channels and directed rotation still resolve each channel separately. Hidden timeline buttons keep updating keyboard, accessibility and disabled state while deferring layout until they reappear.
+
+Use `node tools/benchmark-playback.js PORT --all-frames --paint --motion --full-airtime` for the original window or replace `--full-airtime` with `--full-loops` for whole timelines. The local comparison alternated frame readbacks in three Chrome tabs with the same temporary synchronization wrapper used for Air Time. Each number is the median of six run medians in milliseconds including readback, covering all six revision orders.
+
+| Project | Editor 1b30111 | Editor 15cb00e | Editor updated | Runtime 1b30111 | Runtime 15cb00e | Runtime updated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Station, 288 frames | 1.65 | 1.65 | 1.50 | 0.90 | 0.90 | 0.90 |
+| Motion, 49 frames | 3.85 | 3.80 | 3.55 | 2.20 | 2.20 | 2.00 |
+| Station, 36 frames | 1.85 | 1.75 | 1.70 | 1.10 | 1.05 | 1.05 |
+| Motion, 36 frames | 3.55 | 3.65 | 3.25 | 2.10 | 2.10 | 2.05 |
+| Posing, 36 frames | 2.90 | 2.80 | 2.75 | 2.10 | 2.05 | 2.15 |
+| Air Time, 90 frames | 2.75 | 2.60 | 2.50 | 2.00 | 2.00 | 2.10 |
+| Crowd, 36 frames | 3.50 | 3.40 | 3.50 | 2.40 | 2.30 | 2.25 |
+| Exposures, 36 frames | 3.90 | 2.10 | 1.95 | 3.45 | 3.40 | 3.25 |
+| Paint, 36 frames | 4.45 | 4.10 | 4.30 | 3.50 | 3.50 | 3.70 |
+
+Station's earlier median slowdown did not repeat between the baselines. Compared with `15cb00e`, full-loop editor p95 fell from 2.05 to 2.00 ms on Station and 4.40 to 3.90 ms on Motion. Runtime p95 held at 1.15 ms on Station and rose from 2.60 to 2.65 ms on Motion. In the shorter window Motion runtime p95 rose from 3.40 to 4.45 ms. Other scenes showed mixed timing changes of up to 0.20 ms in their medians. Host load and readback timing vary between runs.
+
+All 7,716 candidate frame hashes matched both baselines, with no canvas replacements. A separate 288-frame comparison checked the two HTML buttons for visibility, keyboard order, disabled state and visible styles. All matched. Local Lighthouse performance scored 100 on desktop and mobile at 107 KiB transferred.

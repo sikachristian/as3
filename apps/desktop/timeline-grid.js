@@ -116,8 +116,10 @@ export function createTimelineGrid(
         splitter(handle, head, "clientX", "--names", 140, () => 420);
       }
       function renderCells() {
-        // Only rows with frame cells need playhead updates during playback.
-        mountedTracks.add(row);
+        // Use the same frame index for playback and editing. Virtual rows
+        // release these references when their cells leave the viewport.
+        const cells = [head];
+        mountedTracks.set(row, cells);
         // Cell styling only needs the held key. Full pose evaluation also
         // interpolates shapes, paths and channels for every frame.
         let heldKey;
@@ -145,6 +147,7 @@ export function createTimelineGrid(
             },
             session.frame === f,
           );
+          cells.push(cell);
           if (p && (p.keys?.[f] || f === (p.show?.[0] ?? 1)))
             cell.classList.add("exposureKey");
           if (i < 0)
@@ -193,7 +196,7 @@ export function createTimelineGrid(
           const marker = p ? p.frameMarkers?.[f] : frameFlags.get(f);
           if (marker) markCell(cell, marker);
         }
-        if (p && !p.locked) keyControls(row, p, i);
+        if (p && !p.locked) keyControls(cells, p, i);
       }
       if (large && p) {
         row.renderCells = renderCells;

@@ -159,6 +159,61 @@ export function attachInput({
   ];
   for (const node of surfacesForInput)
     for (const name of pointerEvents) node[name] = pointer;
+  function updateButton(clip, shown, ctx) {
+    const button = clip.button;
+    const style = button.style;
+    const hidden = !shown || !!clip._wire;
+    const disabled = !isRunning() || !clip.enabled;
+    if (button.disabled !== disabled) button.disabled = disabled;
+    // Hidden timeline buttons can stay off stage for hundreds of frames.
+    // Accessibility and enabled state still update above the layout work.
+    if (clip.def.button && hidden && button.hidden && style.display === "none")
+      return;
+    if (button.hidden !== hidden) button.hidden = hidden;
+    style.display = hidden ? "none" : "flex";
+    if (clip.def.extending && clip._measuredText !== clip.text) {
+      clip._measuredText = clip.text;
+      clip._fieldWidth = extendingWidth(clip.def, clip.text);
+    }
+    style.width =
+      (100 * (clip._fieldWidth ?? clip.def.w ?? scene.width * 0.22)) /
+        scene.width +
+      "%";
+    style.height =
+      (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
+    style.font =
+      (clip.def.weight ?? "600") +
+      " " +
+      (100 * (clip.def.size ?? 18)) / scene.width +
+      "cqw " +
+      (clip.def.font ?? "system-ui");
+    if (clip.def.field) {
+      style.textAlign = clip.def.align ?? "start";
+      style.fontKerning = clip.def.kerning === false ? "none" : "auto";
+      style.justifyContent = style.textAlign;
+      style.letterSpacing =
+        (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
+    }
+    style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
+    if (clip.def.button) {
+      style.justifyContent = "center";
+      style.cursor =
+        clip.useHandCursor && clip.enabled ? "pointer" : "default";
+    }
+    style.alignItems = "center";
+    const { a, b, c, d, e, f } = ctx.getTransform(),
+      s = devicePixelRatio;
+    style.left = (100 * e) / s / scene.width + "%";
+    style.top = (100 * f) / s / scene.height + "%";
+    style.transformOrigin = "0 0";
+    style.transform =
+      "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
+    style.opacity = ctx.globalAlpha;
+    const fx = clip.placement.effect;
+    style.filter = fx
+      ? filterChain(fx, container.clientWidth / scene.width)
+      : "none";
+  }
   function updateControls(clip, shown, ctx, render) {
     if (clip instanceof ComboBox && !lists.has(clip)) {
       lists.add(clip);
@@ -168,54 +223,7 @@ export function attachInput({
     }
     updateAccess(clip, shown, ctx);
     videoBars.get(clip)?.(ctx, shown);
-    if (clip.button) {
-      const style = clip.button.style;
-      if (clip.def.extending && clip._measuredText !== clip.text) {
-        clip._measuredText = clip.text;
-        clip._fieldWidth = extendingWidth(clip.def, clip.text);
-      }
-      style.width =
-        (100 * (clip._fieldWidth ?? clip.def.w ?? scene.width * 0.22)) /
-          scene.width +
-        "%";
-      style.height =
-        (100 * (clip.def.h ?? scene.height * 0.15)) / scene.height + "%";
-      style.font =
-        (clip.def.weight ?? "600") +
-        " " +
-        (100 * (clip.def.size ?? 18)) / scene.width +
-        "cqw " +
-        (clip.def.font ?? "system-ui");
-      if (clip.def.field) {
-        style.textAlign = clip.def.align ?? "start";
-        style.fontKerning = clip.def.kerning === false ? "none" : "auto";
-        style.justifyContent = style.textAlign;
-        style.letterSpacing =
-          (100 * (clip.def.spacing ?? 0)) / scene.width + "cqw";
-      }
-      style.borderRadius = (100 * (clip.def.radius ?? 4)) / scene.width + "cqw";
-      style.display = shown && !clip._wire ? "flex" : "none";
-      if (clip.def.button) {
-        style.justifyContent = "center";
-        style.cursor =
-          clip.useHandCursor && clip.enabled ? "pointer" : "default";
-      }
-      style.alignItems = "center";
-      clip.button.hidden = !shown || !!clip._wire;
-      clip.button.disabled = !isRunning() || !clip.enabled;
-      const { a, b, c, d, e, f } = ctx.getTransform(),
-        s = devicePixelRatio;
-      style.left = (100 * e) / s / scene.width + "%";
-      style.top = (100 * f) / s / scene.height + "%";
-      style.transformOrigin = "0 0";
-      style.transform =
-        "matrix(" + [a / s, b / s, c / s, d / s, 0, 0].join(",") + ")";
-      style.opacity = ctx.globalAlpha;
-      const fx = clip.placement.effect;
-      style.filter = fx
-        ? filterChain(fx, container.clientWidth / scene.width)
-        : "none";
-    }
+    if (clip.button) updateButton(clip, shown, ctx);
     if (shown && clip instanceof SimpleButton) {
       let visual = clip.upState;
       if (hover === clip && clip.enabled)

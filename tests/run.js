@@ -62,6 +62,31 @@ assert.equal(pose(tilted, 7).depth, 30);
 assert.equal(Object.hasOwn(pose(tilted, 9), "depth"), false);
 assert.equal(pose({ ...tilted, tiltY: 10 }, 7).tiltY, 20);
 
+// A shared ease and identical per-channel curves must give identical
+// results, including fractional seeks, bends and joint rest offsets.
+const sharedEase = [0.22, 0.1, 0.35, 1];
+const sharedSpan = {
+  ik: { translation: {} },
+  elbowY: 4,
+  keys: {
+    1: {
+      visible: true, tween: true, ease: sharedEase, bendX: 8, bendY: -3,
+      rotation: -12, alpha: 0.6, shoulder: 10, elbowY: 14, shearX: 0.5,
+    },
+    9: {
+      visible: true, x: 14, y: -12, scaleX: 0.8, scaleY: 2,
+      rotation: 300, alpha: 1, shoulder: 15, flex: 40, wrist: -15,
+    },
+  },
+};
+const separateSpan = structuredClone(sharedSpan);
+separateSpan.keys[1].curves = { x: sharedEase, shoulder: sharedEase };
+for (const frame of [1, 4.125, 8, 2.25, 9]) {
+  const expected = pose(separateSpan, frame);
+  delete expected.curves;
+  assert.deepEqual(pose(sharedSpan, frame), expected);
+}
+
 const trimmedKeys = {
   keys: {
     2: { channels: ["rotation"], rotation: 30, tween: true },

@@ -351,9 +351,7 @@ export function createTimelineKeys(
       });
     showContext($("frameMenu"), event);
   }
-  function keyControls(row, p, i) {
-    const cells = [...row.children];
-
+  function keyControls(cells, p, i) {
     for (let f = 1; f < cells.length; f++) {
       const cell = cells[f];
 

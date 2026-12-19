@@ -107,9 +107,9 @@ export function createPlayhead(
   // Navigation keeps the cells, frame selection and thumbnail observers intact.
 
   function movePlayhead() {
-    for (const row of mountedTracks) {
-      row.children[session.displayedFrame]?.classList.remove("active");
-      row.children[session.frame]?.classList.add("active");
+    for (const cells of mountedTracks.values()) {
+      cells[session.displayedFrame]?.classList.remove("active");
+      cells[session.frame]?.classList.add("active");
     }
     session.displayedFrame = session.frame;
   }

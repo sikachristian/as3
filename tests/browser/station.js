@@ -803,6 +803,24 @@ export async function exercise(coverage) {
           sample.resize();
           if (removed.button.style.display === "none")
             throw Error("reattached");
+          // Timeline buttons can move or change keyboard order off stage.
+          // Restore the latest geometry on the first visible frame.
+          sample.root.gotoAndStop(2);
+          sample.redraw();
+          removed.x = 80;
+          removed.tabIndex = 7;
+          removed.useHandCursor = false;
+          sample.redraw();
+          if (!removed.button.hidden || removed.button.tabIndex !== 7)
+            throw Error("hidden button keyboard state");
+          sample.root.gotoAndStop(1);
+          sample.redraw();
+          if (
+            removed.button.hidden ||
+            removed.button.style.left !== "10%" ||
+            removed.button.style.cursor !== "default"
+          )
+            throw Error("stale button after backward seek");
           sample.destroy();
           const scene = structuredClone(project.scene);
           scene.symbols.station.art.push(["invalid"]);

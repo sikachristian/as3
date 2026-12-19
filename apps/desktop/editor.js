@@ -491,7 +491,7 @@ const { canSlice, sliceSettings, highlight } = createStageHandles(session, {
 const { framePitch, fittingTimeline, updateRuler, rulerObserver, previewCell, updatePreviews } = createTimelineRuler(session, {
   $, canvasScene, timelineTracks, layerBounds,
 });
-const mountedTracks = new Set();
+const mountedTracks = new Map();
 const { stopScrubbing, scrubStart, movePlayhead, refreshPlayhead, markerStart, onionRange, onionDefaults } = createPlayhead(session, {
   $, note, checkpoint, paint, framePitch, refresh, setPlaybackRange, stop, mountedTracks,
 });
