@@ -6,6 +6,24 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { instrument, runtimeFiles } from "../collect.js";
 import { pathToFileURL } from "node:url";
+const deferredModules = [
+  "binary-container.js",
+  "binary-records.js",
+  "context-menus.js",
+  "editor-commands.js",
+  "inspector-appearance.js",
+  "inspector-document.js",
+  "inspector-instance.js",
+  "inspector-rig.js",
+  "merge-drawing.js",
+  "motion-guides.js",
+  "primitive-editor.js",
+  "property-fields.js",
+  "stage-handles.js",
+  "swatches.js",
+  "symbol-conversion.js",
+];
+
 export async function editor(origin, map) {
   const browser = await chromium.launch(
     process.env.CHROME_BIN
@@ -153,6 +171,7 @@ export async function editor(origin, map) {
       "transport.js",
       "video-import.js",
       "project-chooser.js",
+      ...deferredModules,
       "actions.js",
       "media-import.js",
       "xfl-media.js",
@@ -185,7 +204,7 @@ export async function editor(origin, map) {
     );
     assert.ok(startup.includes("/starter-projects"));
     assert.ok(!startup.includes("/examples") && !startup.includes("/ink"));
-    for (const file of ["/editor.js", "/player.js", "/inspector.js", "/publishing.js"])
+    for (const file of ["/editor.js", "/player.js", "/inspector.js", "/publishing.js", ...deferredModules.map(name => "/" + name)])
       assert.ok(!startup.includes(file), file + " loaded before a project opened");
     await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [

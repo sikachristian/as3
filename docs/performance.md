@@ -127,3 +127,17 @@ Starting from `ade43ba`, the editor entry point went from 4,096 to 1,864 lines. 
 Lighthouse measured 358,684 and 110,077 transferred bytes in local Chrome 159 with an empty archive. The 69% reduction applies to the chooser. The first project open now pays for deferred editor modules. The timing is the median of five browser contexts per revision, alternating the order of revisions at 1366 × 860, measured from clicking Station until the stage canvas appeared on an animation frame. It excludes display presentation. Median navigation to page load fell from 71 to 60 ms in the same runs. Lighthouse desktop largest contentful paint stayed at 0.3 s. The mobile estimate went from 0.8 to 1.2 s in the two audits. These single-run estimates vary with machine load. Repeat `node tools/benchmark.js 4174` for this timing. Its browser transfer count can differ slightly from Lighthouse.
 
 The chooser screenshots matched byte for byte at that viewport. All 360 RGBA frame hashes matched the baseline across five projects in the editor and standalone player. These checks cover the sampled projects and local Chrome configuration.
+
+### Editor, inspector and binary FLA module boundaries
+
+Compared with `14564c1`, `editor.js` went from 1,864 to 621 lines, `inspector.js` from 1,360 to 114 and `binary-fla.js` from 1,214 to 821. The entry points still connect the shared session, dispatch inspector updates and coordinate recovery respectively.
+
+| Responsibility | Modules under `apps/desktop` |
+| --- | --- |
+| Keyboard, frame and stage commands, context menus and symbol conversion | `editor-commands`, `context-menus`, `symbol-conversion` |
+| Stage overlays, motion guides and drawing | `stage-handles`, `motion-guides`, `primitive-editor`, `merge-drawing` |
+| Shared fields, frame picker and swatch editing | `property-fields`, `swatches` |
+| Document and layer, rig, appearance and instance controls | `inspector-document`, `inspector-rig`, `inspector-appearance`, `inspector-instance` |
+| Compound file streams, metadata and timeline records | `binary-container`, `binary-records` |
+
+The browser suite checks that all 15 modules stay off the initial chooser request list. Local Lighthouse reported 110,077 bytes across 11 requests and a performance score of 100 on desktop and mobile. In five alternating runs per revision, median Station click to canvas was 53 ms before and 54 ms after. The chooser screenshot and all 360 playback pixel hashes matched the previous revision.

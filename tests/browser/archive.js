@@ -43,7 +43,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 860 },
   });
-  const modules = ["editor", "project-chooser", "project-open", "project-save", "project-state", "project-history", "library", "gallery", "help", "workspace"];
+  const modules = ["editor", "editor-commands", "project-chooser", "project-open", "project-save", "project-state", "project-history", "library", "gallery", "help", "workspace"];
   async function mergeBrowserCoverage() {
     if (globalThis.__coverage__) {
       const { default: coverage } = await import("istanbul-lib-coverage");
