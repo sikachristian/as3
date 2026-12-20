@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src data:; font-src data:; style-src 'unsafe-inline'; img-src data:">
+  <title>Clockbloom · flashERAS</title>
+  <link rel="icon" href="data:image/svg+xml;base64,{{icon}}">
+  <style>
+    :root { color-scheme: dark; font: 14px system-ui, sans-serif; color: #eff0f3; background: #101114; }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; }
+    .proof { width: min(1152px, 100vw - 40px, (100dvh - 156px)*1.6); padding: 16px 0; }
+    header, footer, #inspector form, #files { display: flex; align-items: center; gap: 12px; }
+    header { margin-bottom: 16px; }
+    header img { width: 123px; display: block; }
+    header span { color: #adb0bb; border-left: 1px solid #41434b; padding-left: 16px; margin-left: 4px; }
+    header :is(button,a), dialog button {
+      display: inline-flex; gap: 8px; align-items: center; justify-content: center; font: 600 13px system-ui;
+      color: inherit; background: #292b31; padding: 0 14px; min-height: 38px;
+      border-radius: 8px; text-decoration: none; border: 0; cursor: pointer;
+    }
+    header button, form button { margin-left: auto; }
+    header a { color: #17181b; background: #fafafa; }
+    header svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+    header a:hover { background: #c8f5eb; }
+    header button:hover, dialog button:hover { background: #393b42; }
+    main { aspect-ratio: 8 / 5; border-radius: 12px; overflow: hidden; background: #0d1d34; box-shadow: 0 0 0 1px #ffffff1a; }
+    footer { padding: 16px 0 0; gap: 22px; }
+    footer strong { font-size: 12px; font-weight: 550; }
+    #frames { display: grid; grid-template-columns: repeat(6,1fr); margin: 0; padding: 0; gap: 4px; flex: 1; }
+    #frames li { display: flex; align-items: center; gap: 10px; min-width: 0; height: 34px; padding-left: 12px;
+      background: #202128; color: #a9adba; font-size: 12px; border-radius: 4px; }
+    #frames span { font: 11px ui-monospace, monospace; opacity: .8; }
+    #frames [aria-current] { color: #102623; background: #76dfc9; font-weight: 650; }
+    dialog { width: min(920px, 94vw); padding: 0; border: 1px solid #444650; border-radius: 14px; color: inherit; background: #191a20; }
+    dialog::backdrop { background: #060710ca; }
+    dialog form { margin: 14px 18px 10px; }
+    dialog h1 { font-size: 18px; margin: 0; }
+    dialog p { margin: 0 18px 16px; font-size: 13px; color: #cbced7; line-height: 1.5; }
+    #files { gap: 4px; margin: 0 18px; flex-wrap: wrap; }
+    #files button { padding: 0 10px; font-size: 12px; border-radius: 6px 6px 0 0; }
+    #files [aria-pressed=true] { background: #101115; color: #76dfc9; }
+    pre { margin: 0; padding: 18px; height: min(57dvh, 590px); background: #101115; overflow: auto; font: 13px/1.65 ui-monospace, monospace; }
+    @media (max-width: 790px), (max-height: 620px) {
+      header span, footer strong { display: none; }
+      #frames li { gap: 4px; padding: 0; justify-content: center; }
+    }
+    @media (max-width: 590px) {
+      .proof { width: calc(100vw - 16px); }
+      header { flex-wrap: wrap; gap: 6px; }
+      header img { width: 98px; }
+      header :is(button,a) { padding: 0 9px; font-size: 12px; gap: 4px; }
+      header svg { display: none; }
+      #frames { grid-template-columns: repeat(3,1fr); }
+      #files { margin: 0 6px; }
+      #files button { font-size: 11px; padding: 0 6px; }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      .proof { width: min(100vw, 160dvh); padding: 0; display: flex; flex-direction: column; }
+      main { order: -1; border-radius: 0; }
+      header { margin: 12px 4px 0; }
+      footer { padding-bottom: 12px; }
+    }
+  </style>
+  {{fonts}}
+</head>
+<body>
+  <div class="proof">
+    <header>
+      <img src="data:image/svg+xml;base64,{{logo}}" alt="flashERAS">
+      <span>Proof of concept</span>
+      <button id="inspect" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 5-5 5 5 5m8-10 5 5-5 5M12 2 8 18"/></svg>
+        View AS3
+      </button>
+      <a id="project" download="Clockbloom.as3studio" href="data:application/octet-stream;base64,{{project}}">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+        Get project
+      </a>
+    </header>
+    <p id="error" role="alert" hidden>Playback failed. Download the project and choose Test Movie in flashERAS.</p>
+    <main aria-label="Clockbloom"></main>
+    <footer>
+      <strong>Live timeline</strong>
+      <ol id="frames" aria-label="Root timeline"></ol>
+    </footer>
+  </div>
+  <dialog id="inspector" aria-labelledby="heading">
+    <form method="dialog"><h1 id="heading">Clockbloom · ActionScript 3</h1><button autofocus>Back to game</button></form>
+    <p>Choose Get project, then open the file in flashERAS. Edit the game in frame 1 under Actions and run it with Test Movie.</p>
+    <div id="files" role="group" aria-label="Source files"></div>
+    <pre tabindex="0" id="code"></pre>
+  </dialog>
+  <script id="runtime" type="application/octet-stream">{{bundle}}</script>
+  <script type="module" src="data:text/javascript;base64,{{viewer}}"></script>
+</body>
+</html>

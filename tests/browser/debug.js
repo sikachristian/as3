@@ -103,7 +103,7 @@ trace("debugged", total);`;
   for (const source of ["mainSource", "frameSource"]) {
     if (source === "frameSource") {
       await page.keyboard.press("Control+F8");
-      await click("makeClip");
+      await click("createSymbol");
     }
     await click("actions");
     await click(source);

@@ -26,6 +26,7 @@ const deferredModules = [
   "xfl-vectors.js",
   "xfl-write.js",
   "library-transfer.js",
+  "library-folders.js",
   "library-organizer.js",
   "library-components.js",
   "outline-geometry.js",
@@ -267,6 +268,7 @@ export async function editor(origin, map, capability) {
       (await import("./text-outlines.js")).checkTextOutlines,
       (await import("./video-trim.js")).checkVideoTrim,
       (await import("./video-relink.js")).checkVideoRelink,
+      (await import("./library-folders.js")).checkLibraryFolders,
       (await import("./library-organizer.js")).checkLibraryOrganizer,
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,
@@ -442,6 +444,7 @@ export async function editor(origin, map, capability) {
       ["peek", "Peek"],
       ["relay", "Relay"],
       ["switchboard", "Switchboard"],
+      ["clockbloom", "Clockbloom"],
     ]) {
       if (id === "pip") await page.selectOption("#collection", "motion");
       await click(id);
@@ -489,9 +492,9 @@ export async function editor(origin, map, capability) {
     await page.keyboard.press("F8");
     assert.equal(await page.locator("#symbolDialog").isVisible(), false);
     await page.keyboard.press("Control+F8");
-    await page.fill("#clipName", "Free symbol");
-    await page.selectOption("#clipType", "loop");
-    await click("makeClip");
+    await page.fill("#newSymbolName", "Free symbol");
+    await page.check('#newSymbolForm [value="loop"]');
+    await click("createSymbol");
     await draw("rect", 368, 200, 64, 40);
     await page.locator("#crumbs button").first().click();
     await libraryTab();
@@ -514,8 +517,8 @@ export async function editor(origin, map, capability) {
       "loop",
     );
     await click("newSymbol");
-    await page.selectOption("#clipType", "button");
-    await click("makeClip");
+    await page.check('#newSymbolForm [value="button"]');
+    await click("createSymbol");
     assert.equal(
       await page.getByTitle("Scene · 4", { exact: true }).innerText(),
       "Hit",
@@ -932,8 +935,8 @@ export async function editor(origin, map, capability) {
     assert.equal(await xval(), "120");
     await click("undo");
     await click("newSymbol");
-    await page.selectOption("#clipType", "button");
-    await click("makeClip");
+    await page.check('#newSymbolForm [value="button"]');
+    await click("createSymbol");
     await frame(4);
     await op("paste");
     assert.match(await page.innerText("#note"), /enough frames/);

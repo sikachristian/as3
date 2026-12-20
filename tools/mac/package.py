@@ -26,11 +26,9 @@ for dep in ['playwright-core','esbuild/lib','esbuild/LICENSE.md','esbuild/packag
     copy('node_modules/'+dep,d/'node_modules'/dep)
 copy('tools/mac/start-mac.mjs',d/'tools/start-mac.mjs')
 copy('assets/flash-eras/flashERAS.icns',r/'flashERAS.icns')
-logo=P('assets/flash-eras/Logo-Dark.svg').read_text()
-import base64
-uri='data:image/svg+xml;base64,'+base64.b64encode(logo.encode()).decode()
-edit('apps/desktop/index.html','<svg><use href="#mark" /></svg> AS3 Studio 1.0 RC',f'<img width="246" alt="flashERAS" src="{uri}">')
-edit('apps/desktop/index.html','AS3 Studio 1.0 RC','flashERAS 1.0 RC')
+for logo in ['Logo-Dark.svg', 'Icon.svg']:
+    path=P('assets/flash-eras')/logo
+    copy(path,d/path)
 for file in ['apps/desktop/index.html','apps/desktop/actions.js']:
     edit(file,'Chrome DevTools','Web Inspector')
 edit('apps/desktop/actions.js','open.textContent = "Open in browser";','open.textContent = "Test Movie"; open.onclick = e => { e.preventDefault(); compile(false); };')
@@ -57,7 +55,7 @@ sign(r/'esbuild')
 exe=app/'Contents/MacOS/flashERAS'
 exe.parent.mkdir()
 run('swiftc','-swift-version','6','-O','-target','arm64-apple-macosx14.0','tools/mac/main.swift','-o',exe)
-(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1010',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
+(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1011',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
 sign(app)
 run('codesign','--verify','--deep','--strict','--verbose=2',app)
 (tmp/'stage/Applications').symlink_to('/Applications')

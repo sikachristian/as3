@@ -107,38 +107,64 @@ export function createSymbolConversion(
     });
     finishConversion();
   }
-  function openSymbolDialog(empty) {
-    $("symbolHeading").textContent = empty ? "New symbol" : "Convert to symbol";
-    $("registrationLabel").hidden = $("registration").hidden = empty;
-    $("clipType").value = "";
-    $("groupBox").hidden = empty || session.items.length === 1;
+  function openSymbolDialog() {
     $("symbolDialog").showModal();
     $("clipName").select();
   }
-  $("newSymbol").onclick = () => {
+
+  // A new definition has no stage selection to protect. Keep the Library
+  // interactive, even if the user switches tools while choosing a name.
+  const form = $("newSymbolForm");
+  const trigger = $("newSymbol");
+  const name = $("newSymbolName");
+  function closeForm() {
+    form.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.focus({ preventScroll: true });
+  }
+  trigger.onclick = () => {
+    if (!form.hidden && !$("assets").hidden) return closeForm();
     stop();
-    $("clipName").value = "Symbol " + Object.keys(session.scene.symbols).length;
-    openSymbolDialog(true);
+    $("libraryTab").click();
+    form.reset();
+    name.value = "Symbol " + Object.keys(session.scene.symbols).length;
+    form.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    $("assets").scrollTop = 0;
+    name.focus({ preventScroll: true });
+    name.select();
+  };
+  $("cancelSymbol").onclick = closeForm;
+  form.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeForm();
+    }
+    e.stopPropagation();
+  };
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const title = name.value.trim();
+    if (!title) return name.select();
+    const kind = form.elements.kind.value;
+    const stateButton = kind === "button";
+    stop();
+    closeForm();
+    checkpoint("Create symbol");
+    const id = "symbol" + crypto.randomUUID().slice(0, 8);
+    session.scene.symbols[id] = {
+      title,
+      autoBounds: true,
+      frames: stateButton ? 4 : 1,
+      stateButton,
+      labels: stateButton ? { Up: 1, Over: 2, Down: 3, Hit: 4 } : {},
+      registration: { sync: kind === "loop" ? "loop" : "" },
+      children: [],
+    };
+    navigate([...session.path, id]);
   };
   $("symbolForm").onsubmit = (event) => {
     event.preventDefault();
-    if ($("registration").hidden) {
-      $("symbolDialog").close();
-      checkpoint("Create symbol");
-      const id = "symbol" + crypto.randomUUID().slice(0, 8);
-      const stateButton = $("clipType").value === "button";
-      session.scene.symbols[id] = {
-        title: $("clipName").value,
-        autoBounds: true,
-        frames: stateButton ? 4 : 1,
-        stateButton,
-        labels: stateButton ? { Up: 1, Over: 2, Down: 3, Hit: 4 } : {},
-        registration: { sync: symbolMode() },
-        children: [],
-      };
-      navigate([...session.path, id]);
-      return;
-    }
     const layers = session.items.filter(
       (item, i) => $("members").children[i].firstChild.checked,
     );

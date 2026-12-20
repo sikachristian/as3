@@ -1,3 +1,4 @@
+import { symbolKind, typedPath } from "./library-folders.js";
 import { $, clone } from "./project-chooser.js";
 
 export function setupLibraryTransfer(
@@ -80,7 +81,7 @@ export function setupLibraryTransfer(
     for (const id of Object.keys(session.scene.symbols))
       names.add(assetPath(id) + "/" + assetLabel(id));
     for (const asset of Object.values(session.scene.sounds ?? {}))
-      names.add("/" + asset.name);
+      names.add((asset.libraryPath ?? "") + "/" + asset.name);
     return names;
   }
   $("assetPaste").onclick = () => {
@@ -111,9 +112,13 @@ export function setupLibraryTransfer(
       $("transferNames").append(label);
       rows.push({ source, key, prefix, input, sound });
     }
+    const destination = (asset, kind) => session.doc.libraryByType
+      ? typedPath(kind, asset.libraryPath)
+      : (asset.libraryPath ?? "");
     for (const [key, d] of symbols)
-      row(key, d.libraryPath ?? "", d.title ?? key, false);
-    for (const [key, asset] of sounds) row(key, "", asset.name, true);
+      row(key, destination(d, symbolKind(d)), d.title ?? key, false);
+    for (const [key, asset] of sounds)
+      row(key, destination(asset, "Sound"), asset.name, true);
     $("acceptTransfer").onclick = () => {
       const used = takenNames(),
         additions = {},

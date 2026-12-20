@@ -642,6 +642,7 @@ dialog#findDialog {
 #collection {position:absolute;right:0;top:50%;transform:translateY(-50%);width:auto;height:26px;font-size:13px}
 #examplesPane button[hidden] {display:none!important}
 #examplesPane button[data-interactive] svg {width:32%;right:6%;max-height:85%}
+#examplesPane button[data-interactive]:not(#art *) {height:78px}
 
 #gradientTool[aria-pressed="true"] {
   background: var(--selected);
@@ -741,3 +742,64 @@ nav .toolPalette[hidden] { display: none; }
 }
 .toolPalette button::after { content: attr(data-caption); }
 .toolPalette #paint { width: 100%; height: 32px; }
+
+/* Keep creation in the dock so neither the stage nor the Library is inert. */
+#newSymbolForm {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  padding: 12px;
+  margin: 4px 8px 10px;
+  background: var(--raised);
+  border-radius: 14px;
+}
+#newSymbolForm > label { font-weight: 600; color: var(--fg); }
+#newSymbolForm > input { width: 100%; }
+#newSymbolForm > div { display: flex; justify-content: flex-end; gap: 6px; }
+#newSymbolForm [role="radiogroup"] { gap: 2px; }
+#newSymbolForm [role="radiogroup"] label {
+  position: relative;
+  flex: 1;
+  justify-content: center;
+  padding: 8px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+#newSymbolForm input[type="radio"] {
+  position: absolute;
+  margin: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#newSymbolForm label:has(:checked) { background: var(--selected); color: var(--fg); }
+#newSymbolForm label:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--cyan); }
+#assets .typeSort, #organizer .typeSort {
+  flex: none;
+  justify-content: flex-start;
+  gap: 7px;
+  cursor: pointer;
+}
+#assets .typeSort { padding: 2px 12px 8px; }
+#organizer .typeSort input { flex: none; }
+#library details { min-width: 0; }
+#library summary {
+  display: flex;
+  align-items: center;
+  padding: 9px 7px;
+  border-radius: 10px;
+  gap: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+#library summary::-webkit-details-marker { display: none; }
+#library summary .uiIcon:first-child { width: 13px; }
+#library details:not([open]) > summary .uiIcon:first-child { transform: rotate(-90deg); }
+#library summary .uiIcon:nth-child(2) { color: var(--cyan); }
+#library small { margin-left: auto; color: var(--dim); }
+#library details > :is(button, details) { margin-left: 12px; width: calc(100% - 12px); }
+#library details > button[data-kind] { min-height: 36px; height: auto; white-space: normal; overflow-wrap: anywhere; }

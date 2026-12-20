@@ -22,6 +22,10 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 ## Try the demos
 
+**[Play Clockbloom offline](demos/Clockbloom.html?raw=1)** · [Editable project](examples/Clockbloom.as3studio) · [How to play](#clockbloom) · [Demo files](demos)
+
+Download the HTML and open it in a browser. Draw a mark to stop a clockwork insect, choose upgrades and defend the last flower from the Brass Queen. The file includes the source viewer and an editable copy of the game.
+
 | [Orbit Mixer](examples/Orbit%20Mixer.as3studio) | [Pulse Grid](examples/Pulse%20Grid.as3studio) |
 | --- | --- |
 | ![Orbit Mixer’s Bloom preset with a rotating pink and gold contour and speed, width and height sliders](docs/images/orbit-mixer.png) | ![Pulse Grid playing a five-track, sixteen-step beat at 150 BPM](docs/images/pulse-grid.png) |
@@ -37,6 +41,16 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 [Air Time](examples/Air%20Time.as3studio) uses the Pose Lab rig for a three-second jump loop. Scrub from the crouch on frame 17 through takeoff on 24, the apex on 34 and touchdown on 44. Frame 51 shows how the knees absorb the landing. Change the foot targets to edit the leg poses or adjust the upper arms to change the swing.
 
+### Clockbloom
+
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. In the current source build or Mac build 1011, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+
+![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
+
+Protect the flower through four waves. Draw a dash, slash, V or loop with a mouse or finger, tap a mark, or press **1–4**. One stroke clears every matching insect. Choose a workshop upgrade with **1–3** between waves and clear the guards when the Brass Queen raises her shield. **Enter** starts a run, **Space** spends a charged time stop, **P** pauses and **M** toggles sound.
+
+After [local setup](#run-locally), run `npm run proof:clockbloom` and open `build/clockbloom/flashERAS - Clockbloom.html` offline. The timeline follows the running game. **View AS3** pauses playback to show the source and **Get project** downloads the editable file. Run `npm run test:clockbloom` to exercise the game, project round trip and offline demo in Chrome.
+
 ### Interactive examples
 
 Switch **Examples → Studio** to **Interactive** and choose **Test Movie**. Pose **Pip**, try **Peek**’s simulated login, scrub **Relay**’s three original tracks or explore six animated controls in **Switchboard**. [Read the ActionScript, try the projects and see the Rive references](examples/interactive).
@@ -48,6 +62,14 @@ Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach]
 Open **Select**, **Draw**, **Shapes**, **Color** or **Insert** in the left sidebar. Drag a palette by its title to keep it open beside the stage. You can keep several palettes open, close one with **×** or dismiss them all with **Escape**. The grid button switches between grouped palettes and the full tool list.
 
 Open **Air Time** and click **Play** beside **Timeline** for continuous playback. Press **Enter** to play once. Use the buttons on either side of Play to step through poses or jump to either end. Select a range and click **Loop frames** to repeat it. The **…** menu includes sound and timing options. The playback controls stay visible when you collapse the timeline.
+
+### Create and file Library items
+
+In **Library**, click **+** or press **⌘F8** (**Ctrl+F8** on Windows). Enter a name, pick MovieClip, Graphic or Button, then press **Enter** or **Create**. The form stays in the panel so you can keep using the stage. **Escape**, **Cancel** or a second click on **+** closes it. Use **F8** to convert selected artwork.
+
+Enable **Auto-sort into type folders** in **Library** or **Organize…**. Existing and future items move into MovieClips, Symbols (graphics), Buttons, Images, Videos, Sounds, Text, Inputs or Components. Existing subfolders stay under the matching type. Expand a folder or search by name or path. Turning sorting off keeps the current folders. Choose **Undo** immediately after enabling it to restore the previous layout. [More on symbols and folders](apps/desktop/README.md#work-with-symbols).
+
+On Mac build 1011, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
 
 ### Draw and edit gradients
 

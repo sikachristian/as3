@@ -42,6 +42,7 @@ export function setupCommands(
       $("clipName").value = current().name + " clip";
       $("clipType").value = "";
       $("registration").firstElementChild.click();
+      $("groupBox").hidden = session.items.length === 1;
       $("groupBox").open = false;
 
       $("groupError").textContent = "";
@@ -57,7 +58,7 @@ export function setupCommands(
         label.append(check, layer.name);
         $("members").append(label);
       }
-      openSymbolDialog(false);
+      openSymbolDialog();
       return;
     }
     checkpoint(

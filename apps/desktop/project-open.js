@@ -74,6 +74,8 @@ export function setupProjects(
     session.layerClipboard = null;
     $("linkedKit").checked = false;
     $("search").value = "";
+    $("newSymbolForm").hidden = true;
+    $("newSymbol").setAttribute("aria-expanded", "false");
     session.projectSession++;
     session.archiveEntry = entry;
     session.doc = clone(data);
