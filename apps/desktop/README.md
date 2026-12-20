@@ -6,6 +6,10 @@
 
 Choose **Orbit Mixer** or **Pulse Grid** and click **Test Movie** to try the interactive controls. Use **Publish → Installable PWA · ZIP** to package an offline-capable app, or **File → Export Video** on Mac for timeline rendering. See the [export guide](../../README.md#publish-an-app-or-render-a-movie) for hosting and optional headless Chrome instructions.
 
+## Cutroom video editor
+
+In the current source build or Mac build 1013, choose **Examples → Interactive → Cutroom → Test Movie**. Import media into the movie, drag video to V1 or V2 and music to A1 or A2. Save the edit with **Save project** or render with **MP4** or **WebM**. Click **Save Sequence…** above the Stage for each result. Publish HTML to use the editor offline. See the [narrated tutorial, AS3 source and exercise files](../../examples/cutroom/README.md).
+
 ## Editor help
 
 Press **?** outside a text field or click the keyboard icon in the editor header. Search by action or shortcut, such as “keyframe” or “Shift F6”. Hover over a stage tool or focus it with Tab for a description.
@@ -48,6 +52,12 @@ Only run projects and scripts you trust. Test Movie uses a sandboxed iframe with
 
 ## Work with symbols
 
+Click **Library → +**, right-click the stage and choose **New symbol**, or press **⌘F8** on Mac or **Ctrl+F8** on Windows. Name the symbol in the Library, choose MovieClip, Graphic or Button and press **Enter**. The symbol opens for editing. Use the scene breadcrumb to return. The stage remains available while you edit the name. Click **Cancel**, press **Escape** in the form or click **+** again to dismiss it.
+
+**Library → Auto-sort into type folders** files existing and incoming items in MovieClips, Symbols (graphics), Buttons, Text, Inputs, Images, Videos, Sounds or Components. The setting travels with the project. The document timeline and inline drawings stay out of the Library. Expand a folder to see its contents. Searching a name or path temporarily expands matching folders.
+
+In **Organize…**, select a symbol, enter a folder such as `Clock/Hands` and click **Apply name and folder**. With sorting enabled, a MovieClip goes to `MovieClips/Clock/Hands`. Existing paths are preserved beneath the type and ActionScript identifiers stay unchanged. Turn off the switch to keep the current paths and file new items manually. Undo immediately after sorting to recover the old paths.
+
 1. Select a placement and press F8. Choose MovieClip and Create to wrap the placement with a child named `content`. The wrapper retains its instance name. Double-click the instance on stage or choose **Edit in place** to work against the dimmed parent scene. Choose **Edit symbol** for an isolated view. The crosshair marks its local origin. The breadcrumb returns to the parent. Edit its frame count, add children and write Actions on its own frames. A script on a nested timeline resolves instance names inside that timeline.
 2. Drag a library entry onto the stage to position another linked instance, or click the entry for default placement. **Duplicate** copies the placement, including keys, at its existing position. Move it with X and Y. **Make unique** copies its definition and keeps nested references linked. Search and **Library name** affect display names. **Instance** changes the identifier used by AS3. **Swap symbol** preserves that identifier and the placement animation. Ancestors are excluded to prevent recursive symbol trees.
 3. Use **Playback** to choose independent MovieClip playback or Graphic loop, play once or single frame. **First frame** sets the starting offset. Graphic playback follows the parent. Use MovieClip mode for frame scripts.
@@ -56,6 +66,8 @@ Only run projects and scripts you trust. Test Movie uses a sandboxed iframe with
 6. Button Fill is the resting color. Over and Down set hover and pressed colors. Hit padding grows the invisible target in stage units. Use Test Movie to interact. The inspector edits button colors on the linked definition.
 
 ## Run the examples
+
+Choose **Examples → Interactive → Clockbloom** and run **Test Movie**. Draw or tap the matching mark, pick an upgrade after each wave and stop the Brass Queen. Open **Actions** on frame 1 for game logic. The [Clockbloom guide](../../examples/interactive#clockbloom) covers shortcuts, gesture recognition and the standalone proof of concept.
 
 Open **Ink** and choose **Test Movie**. Pick one of eight colors and a 2, 6, 12 or 24 px stroke. Brush draws freehand and Eraser covers just the area you drag across with the dark canvas color. Picker samples a palette color from the canvas and returns to Brush.
 

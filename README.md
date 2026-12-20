@@ -22,6 +22,24 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 ## Try the demos
 
+### Cutroom
+
+**[Download the offline editor](demos/Cutroom.html?raw=1)** · [Six-minute video tutorial](demos/cutroom/Tutorial.mp4?raw=1) · [Build it in AS3](examples/cutroom/README.md) · [Sample edit](demos/cutroom/Studio.cutroom?raw=1)
+
+Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloaded HTML in a desktop browser and choose **Open / Import → Studio.cutroom**. Press **Space** to watch Clockbloom dissolve into Orbit Mixer at four seconds.
+
+[![Cutroom showing Source, Program, a four-channel mixer and an eight-second edit](docs/images/cutroom.png)](examples/cutroom/README.md)
+
+To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
+
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The earlier public RC predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+
+### More interactive demos
+
+**[Play Clockbloom offline](demos/Clockbloom.html?raw=1)** · [Editable project](examples/Clockbloom.as3studio) · [How to play](#clockbloom) · [Demo files](demos)
+
+Download the HTML and open it in a browser. Draw a mark to stop a clockwork insect, choose upgrades and defend the last flower from the Brass Queen. The file includes the source viewer and an editable copy of the game.
+
 | [Orbit Mixer](examples/Orbit%20Mixer.as3studio) | [Pulse Grid](examples/Pulse%20Grid.as3studio) |
 | --- | --- |
 | ![Orbit Mixer’s Bloom preset with a rotating pink and gold contour and speed, width and height sliders](docs/images/orbit-mixer.png) | ![Pulse Grid playing a five-track, sixteen-step beat at 150 BPM](docs/images/pulse-grid.png) |
@@ -37,6 +55,16 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 [Air Time](examples/Air%20Time.as3studio) uses the Pose Lab rig for a three-second jump loop. Scrub from the crouch on frame 17 through takeoff on 24, the apex on 34 and touchdown on 44. Frame 51 shows how the knees absorb the landing. Change the foot targets to edit the leg poses or adjust the upper arms to change the swing.
 
+### Clockbloom
+
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. In the current source build or Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+
+![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
+
+Protect the flower through four waves. Draw a dash, slash, V or loop with a mouse or finger, tap a mark, or press **1–4**. One stroke clears every matching insect. Choose a workshop upgrade with **1–3** between waves and clear the guards when the Brass Queen raises her shield. **Enter** starts a run, **Space** spends a charged time stop, **P** pauses and **M** toggles sound.
+
+After [local setup](#run-locally), run `npm run proof:clockbloom` and open `build/clockbloom/flashERAS - Clockbloom.html` offline. The timeline follows the running game. **View AS3** pauses playback to show the source and **Get project** downloads the editable file. Run `npm run test:clockbloom` to exercise the game, project round trip and offline demo in Chrome.
+
 ### Interactive examples
 
 Switch **Examples → Studio** to **Interactive** and choose **Test Movie**. Pose **Pip**, try **Peek**’s simulated login, scrub **Relay**’s three original tracks or explore six animated controls in **Switchboard**. [Read the ActionScript, try the projects and see the Rive references](examples/interactive).
@@ -48,6 +76,14 @@ Explore [Pose Lab](examples/Pose%20Lab.as3studio) for joint constraints, [Reach]
 Open **Select**, **Draw**, **Shapes**, **Color** or **Insert** in the left sidebar. Drag a palette by its title to keep it open beside the stage. You can keep several palettes open, close one with **×** or dismiss them all with **Escape**. The grid button switches between grouped palettes and the full tool list.
 
 Open **Air Time** and click **Play** beside **Timeline** for continuous playback. Press **Enter** to play once. Use the buttons on either side of Play to step through poses or jump to either end. Select a range and click **Loop frames** to repeat it. The **…** menu includes sound and timing options. The playback controls stay visible when you collapse the timeline.
+
+### Create and file Library items
+
+In **Library**, click **+** or press **⌘F8** (**Ctrl+F8** on Windows). Enter a name, pick MovieClip, Graphic or Button, then press **Enter** or **Create**. The form stays in the panel so you can keep using the stage. **Escape**, **Cancel** or a second click on **+** closes it. Use **F8** to convert selected artwork.
+
+Enable **Auto-sort into type folders** in **Library** or **Organize…**. Existing and future items move into MovieClips, Symbols (graphics), Buttons, Images, Videos, Sounds, Text, Inputs or Components. Existing subfolders stay under the matching type. Expand a folder or search by name or path. Turning sorting off keeps the current folders. Choose **Undo** immediately after enabling it to restore the previous layout. [More on symbols and folders](apps/desktop/README.md#work-with-symbols).
+
+On Mac build 1011 and later, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
 
 ### Draw and edit gradients
 
@@ -224,9 +260,22 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
-Run `node tests/browser/mac-exports.js` with Chrome, unzip, FFmpeg and ffprobe installed to check both demos, PWA installation requirements, offline controls, and headless H.264 and VP8 rendering.
+### Run the tests
 
-Install FFmpeg with libx264, AAC and FFprobe on your PATH for video export tests. Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
+After [local setup](#run-locally), install Chrome, unzip, FFmpeg with libx264 and AAC, and ffprobe. Set `CHROME_BIN` for a custom Chromium executable. Run `npm test` before opening a pull request. It includes the Orbit Mixer and Pulse Grid offline export tests. Run those alone with `node tests/browser/mac-exports.js`.
+
+For a full local pass, run the main suite and the three additional browser workflows from the repository root.
+
+```sh
+npm test
+node tests/browser/interactive.js
+npm run test:clockbloom
+npm run test:cutroom
+```
+
+Cutroom checks both media thumbnails and both monitors against decoded sample frames, then verifies the MP4 and WebM exports. To repeat it in WebKit, set `WEBKIT_BIN` to a Playwright WebKit executable and run `npm run test:cutroom` again. The [optional FLA import tests](docs/opening-fla.md) require local copies of the original files.
+
+The [Woodpecker workflow](.woodpecker.yml) runs `npm test` on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Flash compatibility requires separate behavior checks.
 
 [Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Studio authoring reviews](docs/flash-authoring.md) · [1.0 RC test results](docs/verification.txt)
 

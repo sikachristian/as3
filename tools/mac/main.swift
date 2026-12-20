@@ -6,7 +6,8 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
     let server = Process()
     let input = Pipe()
     let output = Pipe()
-    var editor: URL?
+    private var editor: URL?
+    private var openPanel: NSOpenPanel?
     var quitting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -32,11 +33,16 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
             let data = stream.fileHandleForReading.availableData
             guard let line = String(data: data, encoding: .utf8),
                   let launch = URL(string: line.trimmingCharacters(in: .whitespacesAndNewlines)),
-                  var root = URLComponents(url: launch, resolvingAgainstBaseURL: false)
-            else { return }
-            root.fragment = nil
+                  launch.scheme == "http", launch.host == "127.0.0.1",
+                  launch.port != nil, launch.path == "/", launch.fragment?.isEmpty == false
+            else {
+                DispatchQueue.main.async {
+                    if !self.quitting { self.fail("The local editor did not return a valid launch address.") }
+                }
+                return
+            }
             DispatchQueue.main.async {
-                self.editor = root.url
+                self.editor = launch
                 self.web.load(URLRequest(url: launch))
             }
         }
@@ -44,8 +50,26 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1420, height: 900),
                           styleMask: [.titled, .resizable, .closable, .miniaturizable],
                           backing: .buffered, defer: false)
-    let web = WKWebView()
+    private var web = WKWebView()
     var saves: [ObjectIdentifier: (URL, URL)] = [:]
+
+    private func attachEditor() {
+        web.isInspectable = true
+        web.uiDelegate = self
+        web.navigationDelegate = self
+        window.contentView = web
+        window.makeFirstResponder(web)
+    }
+
+    private func restartEditor(_ launch: URL) {
+        // Loading a URL that differs only by its fragment can leave a hung
+        // document in place. A fresh view also starts with clean modal state.
+        web.navigationDelegate = nil
+        web.uiDelegate = nil
+        web = WKWebView(frame: web.bounds)
+        attachEditor()
+        web.load(URLRequest(url: launch))
+    }
 
     func setupWindow() {
         window.title = "flashERAS"
@@ -55,10 +79,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         window.contentMinSize = NSSize(width: 960, height: 620)
         window.center()
         window.setFrameAutosaveName("flashERAS Main")
-        web.isInspectable = true
-        web.uiDelegate = self
-        web.navigationDelegate = self
-        window.contentView = web
+        attachEditor()
         let bar = NSMenu()
         func menu(_ name: String) -> NSMenu {
             let m = NSMenu(title: name)
@@ -94,11 +115,33 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         let windows = menu("Window")
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windows.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windows.addItem(.separator())
+        windows.addItem(withTitle: "Reload Editor…", action: #selector(reloadEditor), keyEquivalent: "").target = self
         NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
         window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(web)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // This native action stays available even if the web content can't handle
+    // a command. Keep the original launch URL private to the launcher.
+    @objc func reloadEditor() {
+        guard let launch = editor, !quitting, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Reload the editor?"
+        alert.informativeText = "This returns to Projects. Unsaved edits and unfinished exports may be lost."
+        alert.addButton(withTitle: "Keep Editing")
+        alert.addButton(withTitle: "Reload")
+        alert.beginSheetModal(for: window) { result in
+            if result == .alertSecondButtonReturn {
+                self.restartEditor(launch)
+            }
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard webView === web, let launch = editor, !quitting else { return }
+        restartEditor(launch)
     }
 
     @objc func command(_ item: NSMenuItem) {
@@ -140,11 +183,21 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+        // WebKit waits for a reply to every request, even a second click
+        // while a sheet is already being presented.
+        guard openPanel == nil, window.attachedSheet == nil else {
+            completionHandler(nil)
+            return
+        }
         let panel = NSOpenPanel()
+        openPanel = panel
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.canChooseFiles = !parameters.allowsDirectories
-        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+        panel.beginSheetModal(for: window) { result in
+            self.openPanel = nil
+            completionHandler(result == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

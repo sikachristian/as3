@@ -2,6 +2,7 @@ import { icon } from "./workspace.js";
 import { $, clone, note } from "./project-chooser.js";
 import { instanceName } from "./import-names.js";
 import { setupLibraryTransfer } from "./library-transfer.js";
+import { libraryFolders, symbolKind, sortLibrary } from "./library-folders.js";
 import { setupLibraryOrganizer } from "./library-organizer.js";
 import { createComponentPlacement } from "./library-components.js";
 
@@ -81,6 +82,7 @@ export function createLibrary(
   // results local to one listing so edits and navigation are immediately visible.
   function recursive(id, seen = new Map()) {
     if (seen.has(id)) return seen.get(id);
+    seen.set(id, true);
     const blocked =
       session.path.includes(id) ||
       (session.scene.symbols[id].children ?? []).some((child) =>
@@ -165,46 +167,32 @@ export function createLibrary(
     $("libraryMenu").close();
     copyAsset(librarySource, note);
   };
-  function filterLibrary() {
-    const q = $("search").value.trim().toLowerCase();
-    for (const item of $("library").children)
-      item.hidden = !item.textContent.toLowerCase().includes(q);
-    const count = $("library").querySelectorAll("button:not([hidden])").length;
-    $("libraryCount").textContent =
-      "Library　 /　 " + String(count).padStart(2, "0");
-    $("emptyLibrary").hidden = !!count;
-    $("emptyLibrary").textContent = q
-      ? "No results. Try another name."
-      : "Import an image or create your first symbol.";
+  const folders = libraryFolders(session);
+  const switches = [$("libraryByType"), $("organizeByType")];
+  for (const toggle of switches) {
+    toggle.onchange = () => {
+      stop();
+      checkpoint("Auto-sort Library by type");
+      session.doc.libraryByType = toggle.checked;
+      refresh();
+      if ($("organizer").open) {
+        assetScope.selectedIndex = 0;
+        organizeAssets(assetList.value);
+      }
+    };
   }
-  $("search").oninput = filterLibrary;
   function renderLibrary() {
-    $("library").replaceChildren();
+    sortLibrary(session.doc);
+    for (const toggle of switches) toggle.checked = !!session.doc.libraryByType;
+    folders.reset();
     for (const id of libraryAssets()) {
-      const item = button(
-        $("library"),
-        session.scene.symbols[id].title ?? id,
-        () => place(id),
-      );
       const def = session.scene.symbols[id];
-      item.dataset.kind = def.button
-        ? "Button"
-        : def.field
-          ? "Input"
-          : def.video
-            ? def.videoSource
-              ? def.video.length
-                ? "Linked"
-                : "Missing"
-              : "Video"
-            : def.bitmap
-              ? "Image"
-              : def.kind
-                ? "Graphic"
-                : "MovieClip";
-      item.prepend(icon(def.button ? "rectangle-horizontal" : "box"));
+      const item = button(folders.parent(assetPath(id)), assetLabel(id), () => place(id));
+      item.dataset.kind = def.videoSource
+        ? def.video.length ? "Linked" : "Missing"
+        : symbolKind(def);
+      item.prepend(icon(item.dataset.kind === "Button" ? "rectangle-horizontal" : "box"));
       item.title = "Place a linked instance";
-      if (def.libraryPath) item.prepend(String(def.libraryPath) + "/");
       item.oncontextmenu = (event) => {
         event.preventDefault();
         stop();
@@ -231,7 +219,7 @@ export function createLibrary(
       };
     }
     for (const [id, sound] of Object.entries(session.scene.sounds ?? {})) {
-      const entry = button($("library"), sound.name, () => {
+      const entry = button(folders.parent(sound.libraryPath), sound.name, () => {
         $("audio").click();
         $("sounds").value = id;
         showAudio(id);
@@ -244,10 +232,10 @@ export function createLibrary(
     }
     $("figmaMode").hidden = !session.doc.kit?.length;
     for (const component of session.doc.kit ?? [])
-      button($("library"), component.title, () =>
+      button(folders.parent(component.libraryPath), component.title, () =>
         placeComponent(component),
       ).dataset.kit = "true";
-    filterLibrary();
+    folders.filter();
   }
   return {
     place,

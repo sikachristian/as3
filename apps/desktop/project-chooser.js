@@ -40,6 +40,8 @@ $("collection").onchange = () => {
 };
 for (const id of [
   "ink",
+  "cutroom",
+  "clockbloom",
   "pip",
   "peek",
   "relay",

@@ -21,6 +21,7 @@ export function serve() {
         "graphics.js",
         "canvas-filters.js",
         "native-controls.js",
+        "media-deck.js",
         "clip-timeline.js",
         "list-controls.js",
         "rectangle.js",
@@ -47,7 +48,7 @@ export function serve() {
     res.writeHead(200, {
       "Content-Type": name.endsWith(".js") ? "text/javascript" : "text/html",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'",
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; media-src blob:",
     });
     res.end(readFileSync("dist/" + name));
   });

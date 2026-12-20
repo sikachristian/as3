@@ -159,6 +159,40 @@ export function attachInput({
   ];
   for (const node of surfacesForInput)
     for (const name of pointerEvents) node[name] = pointer;
+  // Drawing projects need the full primary touch stroke. A browser's
+  // compatibility mouse events otherwise arrive only after a short tap.
+  // Leave scrolling, native controls and ordinary mouse input alone elsewhere.
+  const touchListeners = new AbortController();
+  if (scene.touchDrawing) {
+    canvas.style.touchAction = "none";
+    const touchMouse = {
+      pointerdown: "mousedown",
+      pointermove: "mousemove",
+      pointerup: "mouseup",
+      pointercancel: "mouseup",
+    };
+    const stroke = (event) => {
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      if (event.type === "pointerdown") {
+        event.preventDefault();
+        canvas.focus({ preventScroll: true });
+      }
+      // Touch has implicit pointer capture. End off-canvas strokes through
+      // RELEASE_OUTSIDE so a cancelled gesture never becomes a cast.
+      const rect = canvas.getBoundingClientRect();
+      const { clientX, clientY, buttons } = event;
+      const outside =
+        event.type === "pointercancel" ||
+        clientX < rect.left || clientX > rect.right ||
+        clientY < rect.top || clientY > rect.bottom;
+      pointer(
+        { type: touchMouse[event.type], target: canvas, clientX, clientY, buttons },
+        outside,
+      );
+    };
+    for (const type in touchMouse)
+      canvas.addEventListener(type, stroke, { signal: touchListeners.signal });
+  }
   function updateButton(clip, shown, ctx) {
     const button = clip.button;
     const style = button.style;
@@ -254,6 +288,7 @@ export function attachInput({
     }
   }
   function destroy() {
+    touchListeners.abort();
     document.removeEventListener("mousemove", pointerOffStage, true);
     document.removeEventListener("mouseup", pointerOffStage, true);
     for (const node of surfacesForInput)

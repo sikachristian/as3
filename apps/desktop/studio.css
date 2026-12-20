@@ -114,12 +114,6 @@ article {
 svg {
   display: block;
 }
-.brand svg,
-#projects svg {
-  width: 36px;
-  height: 36px;
-  color: var(--cyan);
-}
 .overline,
 small {
   font:

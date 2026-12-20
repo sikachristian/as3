@@ -154,8 +154,16 @@ export function thumbnail(canvas) {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(canvas, 0, 0, image.width, image.height);
     drawControls(ctx, canvas, image.width, image.height);
-    const url = image.toDataURL("image/webp", 0.84);
-    // WebKit falls back to PNG when WebP encoding is unavailable.
+    let url = image.toDataURL("image/webp", 0.84);
+    // WebKit can return a lossless PNG instead. A half-size preview fits
+    // the archive limit even with four uncompressed channels per pixel.
+    if (url.length > 240000) {
+      const small = document.createElement("canvas");
+      small.width = Math.ceil(image.width / 2);
+      small.height = Math.ceil(image.height / 2);
+      small.getContext("2d").drawImage(image, 0, 0, small.width, small.height);
+      url = small.toDataURL("image/png");
+    }
     return /^data:image\/(?:webp;base64,|png;base64,iVBORw0KGgo)/.test(url) && url.length <= 240000
       ? url
       : null;

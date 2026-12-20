@@ -476,12 +476,23 @@ async function checkGallery(page) {
         return encode.call(this, "image/png");
       };
       const png = thumbnail(canvas);
+      HTMLCanvasElement.prototype.toDataURL = function (format) {
+        return format === "image/webp"
+          ? "data:image/png;base64,iVBORw0KGgo" + "A".repeat(240000)
+          : encode.call(this, format);
+      };
+      const reduced = thumbnail(canvas);
+      const decoded = new Image();
+      decoded.src = reduced;
+      await decoded.decode();
       HTMLCanvasElement.prototype.toDataURL = () =>
         "data:image/png;base64,AA==";
       return [
         before?.startsWith("data:image/webp"),
         before === after,
         png?.startsWith("data:image/png;base64,iVBORw0KGgo"),
+        reduced.length <= 240000,
+        [decoded.naturalWidth, decoded.naturalHeight],
         thumbnail(canvas),
       ];
     } finally {
@@ -489,5 +500,5 @@ async function checkGallery(page) {
       host.remove();
     }
   });
-  assert.deepEqual(thumb, [true, true, true, null]);
+  assert.deepEqual(thumb, [true, true, true, true, [150, 75], null]);
 }

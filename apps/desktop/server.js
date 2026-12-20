@@ -25,7 +25,8 @@ function example(name) {
   return { name, scene, actions, main: read("src/Main.as") };
 }
 
-async function compile({ scene, main, actions, sources = {}, debug, audioProfiles }) {
+// Standalone exports and the interactive proof of concept use the same player.
+export async function compilePlayer({ scene, main, actions, sources = {}, debug, audioProfiles }) {
   const folder = fs.mkdtempSync(".tools/job-");
   try {
     const root = scene.symbols[scene.root];
@@ -72,19 +73,27 @@ async function compile({ scene, main, actions, sources = {}, debug, audioProfile
     const bundle = fonts
       ? Buffer.from("await Promise.all([...document.fonts].map(face=>face.load()));\n" + player).toString("base64")
       : player.toString("base64");
-    return (
-      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; font-src data:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title>' + fonts + '<body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
-      (100 * scene.width) / scene.height +
-      'vh)"></main><script type="module" src="data:text/javascript;base64,' +
-      bundle +
-      '"></script></body></html>'
-    );
+    return { fonts, bundle };
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
 }
+
+export async function compile(project) {
+  const { scene } = project;
+  const { fonts, bundle } = await compilePlayer(project);
+  return (
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; font-src data:; media-src blob:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title>' + fonts + '<body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
+    (100 * scene.width) / scene.height +
+    'vh)"></main><script type="module" src="data:text/javascript;base64,' +
+    bundle +
+    '"></script></body></html>'
+  );
+}
 const files = {
   ...fontFiles,
+  "/flashERAS.svg": "assets/flash-eras/Logo-Dark.svg",
+  "/icon.svg": "assets/flash-eras/Icon.svg",
   "/orbit": "examples/Orbit Mixer.as3studio",
   "/pulse": "examples/Pulse Grid.as3studio",
   "/pwa.js": "apps/desktop/pwa.js",
@@ -95,6 +104,9 @@ const files = {
   "/peek": "examples/Peek.as3studio",
   "/relay": "examples/Relay.as3studio",
   "/switchboard": "examples/Switchboard.as3studio",
+  "/cutroom": "examples/Cutroom.as3studio",
+  "/cutroom-sample": "demos/cutroom/Studio.cutroom",
+  "/clockbloom": "examples/Clockbloom.as3studio",
   "/airtime": "examples/Air Time.as3studio",
   "/posing": "examples/Pose Lab.as3studio",
   "/reach": "examples/Reach.as3studio",
@@ -111,6 +123,7 @@ const files = {
   "/shape-tween.js": "packages/runtime/shape-tween.js",
   "/skin-mesh.js": "packages/runtime/skin-mesh.js",
   "/library-transfer.js": "apps/desktop/library-transfer.js",
+  "/library-folders.js": "apps/desktop/library-folders.js",
   "/library-organizer.js": "apps/desktop/library-organizer.js",
   "/library-components.js": "apps/desktop/library-components.js",
   "/outline-geometry.js": "apps/desktop/outline-geometry.js",
@@ -154,6 +167,7 @@ const files = {
   "/devices.js": "packages/runtime/devices.js",
   "/artwork.js": "packages/runtime/artwork.js",
   "/text.js": "packages/runtime/text.js",
+  "/media-deck.js": "packages/runtime/media-deck.js",
   "/bindings.js": "packages/runtime/bindings.js",
   "/sound-editor.js": "apps/desktop/sound-editor.js",
   "/motion-curves.js": "apps/desktop/motion-curves.js",
@@ -407,6 +421,7 @@ export function studio(config = {}) {
       const type = {
         svg: "image/svg+xml",
         as3studio: "application/json",
+        cutroom: "application/octet-stream",
         txt: "text/plain",
         woff2: "font/woff2",
         js: "text/javascript",

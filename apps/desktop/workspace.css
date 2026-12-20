@@ -181,10 +181,6 @@ article button:has(> .uiIcon) {
 article .overline {
   margin: 8px 0 4px;
 }
-.brand svg,
-#projects svg {
-  color: #72e8e1;
-}
 .templates {
   padding: 32px;
   gap: 16px;
@@ -245,9 +241,9 @@ header {
 #aiCancel span {
   display: none;
 }
-#projects svg {
-  width: 32px;
-  height: 32px;
+#projects img {
+  display: block;
+  flex: none;
 }
 #projects,
 #undo,
@@ -1096,9 +1092,9 @@ dialog::backdrop {
 .brand {
   margin: 0 0 12px;
 }
-.brand svg {
-  width: 32px;
-  height: 28px;
+.brand img {
+  max-width: 100%;
+  object-fit: contain;
 }
 .chooser .overline {
   margin-top: 12px !important;

@@ -1,3 +1,20 @@
+flashERAS 1.0 RC · Source verification · 20 December 2026
+macOS 27.3 arm64 · Node.js 24.22.1 · Chrome 159.0.8154.108 · WebKit 27.2 · FFmpeg 9.0.2
+
+npm test passed (exit 0). All 157 measured files reached 100% coverage.
+18443 lines · 20638 statements · 3086 functions · 12687 branches
+Export SHA256 ea3208af0e51cf46cdbd954a06f5ca2bfd8358eecc2dd33d71ddf7bca55d77d0
+
+Additional local checks passed
+- Interactive examples in Chrome. Pip, Peek, Relay and Switchboard all ran offline after export.
+- Clockbloom in Chrome. Project round trip, touch, upgrades, boss, win, loss and restart.
+- Cutroom in Chrome and WebKit. Repeated imports, project recovery, cancellation,
+  two thumbnails, Source and Program checked against decoded video frames,
+  and MP4 and WebM exports checked for picture duration and audible sound.
+- Local FLA imports. CandyBar Adventure, Chase with its companion, Ending P1 and Pico Christmas.
+
+Cutroom HTML SHA256 96be907c1c044aa27ebf75ff67b5c379af6cb503bf2b44d3617fbce9fc1ba2f1
+
 flashERAS 1.0 RC · Build 1009 · 16 December 2026
 macOS 27.2.1 arm64 · Node.js 24.22.1 · npm test passed (exit 0)
 The archive failure test deliberately exercises a database error.

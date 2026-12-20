@@ -1,3 +1,4 @@
+import { symbolKind, typedPath } from "./library-folders.js";
 import { readImage } from "./media-import.js";
 import { $ } from "./project-chooser.js";
 
@@ -113,9 +114,16 @@ export function setupLibraryOrganizer(
     swap.replaceChildren();
     // Replacing every occurrence with a definition containing the old one
     // would create a cycle, even if it is nested several levels deep.
-    const contains = (key) =>
-      key === id ||
-      session.scene.symbols[key].children?.some((p) => contains(p.symbol));
+    // Shared subtrees can represent exponentially many paths to the same
+    // symbol. Inspect each definition at most once for this substitution.
+    const blocked = new Map([[id, true]]);
+    function contains(key) {
+      if (!blocked.has(key)) {
+        blocked.set(key, true);
+        blocked.set(key, session.scene.symbols[key].children?.some((p) => contains(p.symbol)));
+      }
+      return blocked.get(key);
+    }
     for (const key of libraryAssets()) {
       const target = session.scene.symbols[key];
       if (
@@ -152,11 +160,13 @@ export function setupLibraryOrganizer(
   $("assetSave").onclick = () => {
     const id = assetList.value;
     const title = $("assetName").value.trim();
-    const folder = $("assetFolder")
+    let folder = $("assetFolder")
       .value.split("/")
       .map((s) => s.trim())
       .filter(Boolean)
       .join("/");
+    if (session.doc.libraryByType)
+      folder = typedPath(symbolKind(session.scene.symbols[id]), folder);
     if (
       !title ||
       title.includes("/") ||

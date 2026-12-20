@@ -1,0 +1,294 @@
+1
+00:00:00,330 --> 00:00:05,066
+Watch the cut at four seconds. A clockwork
+garden dissolves into a moving ribbon.
+
+2
+00:00:05,466 --> 00:00:10,991
+The tool making that cut is itself a flashERAS
+movie. Let's build it in ActionScript 3.
+
+3
+00:00:11,391 --> 00:00:17,493
+Start a new flashERAS project. We'll make one
+reusable part, then build the full Stage from source.
+
+4
+00:00:17,893 --> 00:00:22,330
+Open Library and press the plus button.
+Name the new symbol Monitor surface.
+
+5
+00:00:22,730 --> 00:00:27,103
+Choose MovieClip. It gives us a display
+object that can hold a changing picture.
+
+6
+00:00:27,503 --> 00:00:33,050
+A symbol is the definition. Two instances can
+share its size and still show different frames.
+
+7
+00:00:33,450 --> 00:00:39,487
+In the repository, open examples, then cutroom.
+The build script lays out the editable Stage.
+
+8
+00:00:39,887 --> 00:00:46,245
+Set the Stage to 1440 by 900 at 30 frames
+per second. The root stays on frame one.
+
+9
+00:00:46,645 --> 00:00:52,021
+Define one poster symbol. The loop places
+five copies and gives each row its own name.
+
+10
+00:00:52,421 --> 00:00:59,525
+Make the monitor 416 by 234. That keeps a
+sixteen by nine picture in both displays.
+
+11
+00:00:59,925 --> 00:01:06,815
+Use the prefixes src and pgm. Those names let the
+frame script address each monitor separately.
+
+12
+00:01:07,215 --> 00:01:12,890
+Use output text fields for timecodes. Their text
+changes every frame without rebuilding the panel.
+
+13
+00:01:13,290 --> 00:01:18,709
+Stack the workspace behind the tracks. Put the
+playhead above the labels so it crosses every clip.
+
+14
+00:01:19,109 --> 00:01:24,762
+Attach Cutroom to frame one. Add Sequence as a
+project class and write the editable document.
+
+15
+00:01:25,162 --> 00:01:32,287
+After setup, run the demo command shown here. It
+rebuilds the project and publishes a single HTML file.
+
+16
+00:01:32,687 --> 00:01:39,173
+Back in flashERAS, choose Interactive and open
+Cutroom. This example includes the assembled symbols.
+
+17
+00:01:39,573 --> 00:01:44,394
+Search the Library for monitor. One
+definition supplies both Source and Program.
+
+18
+00:01:44,794 --> 00:01:50,938
+Open Actions on the first frame. The initialized
+flag keeps us from installing duplicate listeners.
+
+19
+00:01:51,338 --> 00:01:56,757
+Set mouseChildren to false on the root. Now a
+drag can cross thumbnail and track boundaries.
+
+20
+00:01:57,157 --> 00:02:02,661
+Create a Sequence for the edit decisions, and
+a MediaDeck for local files, sound and video.
+
+21
+00:02:03,061 --> 00:02:10,165
+MediaDeck is a flashERAS runtime extension. The host
+provides codecs. ActionScript decides what plays.
+
+22
+00:02:10,565 --> 00:02:15,023
+At the end of the script, connect mouse,
+keyboard and frame events to the controller.
+
+23
+00:02:15,423 --> 00:02:20,927
+Open Classes and interfaces, then Sequence.
+Each region is an array of eight values.
+
+24
+00:02:21,327 --> 00:02:27,045
+The first five are the asset, track, timeline start,
+source start and length, all times in frames.
+
+25
+00:02:27,445 --> 00:02:31,967
+The last three store the transition,
+its duration and an audio fade switch.
+
+26
+00:02:32,367 --> 00:02:37,317
+Before placing a region, check the track lock,
+source range and collisions with other clips.
+
+27
+00:02:37,717 --> 00:02:43,797
+To split at frame sixty, copy the region. Advance
+both start positions on the new half by sixty.
+
+28
+00:02:44,197 --> 00:02:49,701
+Shorten the first half. Both clips still point
+to one original file, so the cut is reversible.
+
+29
+00:02:50,101 --> 00:02:56,117
+Before an edit, copy the region arrays. Undo can
+now restore the old values without copying video.
+
+30
+00:02:56,517 --> 00:03:01,765
+The picture method looks up the active
+clips. Draw V1 first, then put V2 on top.
+
+31
+00:03:02,165 --> 00:03:08,565
+For a dissolve, increase the new shot's opacity over
+several frames. A wipe changes the visible width.
+
+32
+00:03:08,965 --> 00:03:15,194
+Soundtrack converts frame counts to seconds. It
+sends gain, pan and fade times to the audio mixer.
+
+33
+00:03:15,594 --> 00:03:21,589
+Back on frame one, the tick function updates both
+monitors. Source and Program have separate clocks.
+
+34
+00:03:21,989 --> 00:03:27,322
+Pass the same picture function to render. That
+keeps preview and export on the same edit list.
+
+35
+00:03:27,722 --> 00:03:33,567
+Click Test Movie to compile the ActionScript.
+This runs the editor right inside flashERAS.
+
+36
+00:03:35,567 --> 00:03:40,858
+Publish HTML to take it offline. The
+finished player is also in the demos folder.
+
+37
+00:03:41,258 --> 00:03:47,359
+Open the published file. Import Clockbloom, Orbit
+and the Springs music track from the sample folder.
+
+38
+00:03:47,759 --> 00:03:53,839
+Filter the bin by video or audio. Select All
+again, then click the first video to load Source.
+
+39
+00:03:54,239 --> 00:03:58,954
+Scrub Source and press I for in, then O
+for out. Only this range will be added.
+
+40
+00:03:59,354 --> 00:04:03,685
+Reset restores the whole shot. Drag
+the first clip to the start of V1.
+
+41
+00:04:04,085 --> 00:04:09,013
+Drop Orbit on the same track at four
+seconds. Snap joins the edges without a gap.
+
+42
+00:04:09,413 --> 00:04:14,447
+Drag Springs to A1. The waveform makes the
+music easy to line up with the pictures.
+
+43
+00:04:14,847 --> 00:04:20,074
+Click the ruler at four seconds and press M.
+That orange marker stays put when clips move.
+
+44
+00:04:20,474 --> 00:04:25,466
+Drag the right edge of Orbit to shorten it.
+Press Z to undo and restore the full shot.
+
+45
+00:04:25,866 --> 00:04:31,711
+Choose Blade and click inside the first shot. Ripple
+removes the selected half and closes the gap.
+
+46
+00:04:32,111 --> 00:04:36,975
+Undo twice and switch back to Select. The
+music and the marker stayed where we put them.
+
+47
+00:04:37,375 --> 00:04:42,901
+Try a shorter range of Orbit on V2. Program shows
+the upper shot while the base keeps its place.
+
+48
+00:04:43,301 --> 00:04:48,783
+Undo that overlay and reset Source. Select
+the second clip on V1 for a transition.
+
+49
+00:04:49,183 --> 00:04:54,367
+Click Cut once for Dissolve. Twelve frames is
+four tenths of a second at this frame rate.
+
+50
+00:04:54,767 --> 00:04:59,951
+Start just before the marker and press Space.
+Watch Program blend from the garden to the ribbon.
+
+51
+00:05:00,351 --> 00:05:05,599
+Select the music and turn on Audio fade.
+Pull the A1 fader down to seventy percent.
+
+52
+00:05:05,999 --> 00:05:10,991
+Drag the pan control, then return it to
+center. M mutes a track. S isolates it.
+
+53
+00:05:11,391 --> 00:05:17,685
+Save project creates a portable Cutroom file. It
+includes your original media and the edit decisions.
+
+54
+00:05:18,085 --> 00:05:23,567
+Open that file in a fresh player. Check the
+marker, track level and dissolve before delivery.
+
+55
+00:05:23,967 --> 00:05:30,367
+Choose a resolution. We'll use 720p. Click MP4
+and keep the window active during the render.
+
+56
+00:05:31,367 --> 00:05:37,575
+Export runs in real time, so this eight second
+sequence takes about eight seconds. Escape cancels it.
+
+57
+00:05:37,975 --> 00:05:44,183
+Choose WebM for a second copy. Your browser
+supplies the encoders, so format support can vary.
+
+58
+00:05:45,183 --> 00:05:50,666
+Check both exports for picture and sound. Keep
+the project file if you want to revise the cut.
+
+59
+00:05:51,066 --> 00:05:57,978
+Try changing the transition length in ActionScript, rebuild,
+and watch how that one change affects Program and export.

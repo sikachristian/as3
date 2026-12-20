@@ -771,6 +771,34 @@ export async function exercise(coverage) {
           )
             throw Error("backward sync");
           linked.destroy();
+          // Touch drawing is opt-in and must preserve ordinary mouse input.
+          const touchPlayer = await make({
+            scene: { ...project.scene, touchDrawing: true },
+          });
+          const surface = container.lastElementChild.querySelector("canvas");
+          if (surface.style.touchAction !== "none") throw Error("touch scrolling");
+          const events = [];
+          for (const type of ["mouseDown", "mouseMove", "mouseUp", "releaseOutside"])
+            touchPlayer.root.addEventListener(type, (e) => events.push(e.type));
+          touchPlayer.play();
+          const { left, top } = surface.getBoundingClientRect();
+          const touch = (type, pointerType = "touch", isPrimary = true) =>
+            surface.dispatchEvent(new PointerEvent(type, {
+              pointerType, isPrimary, cancelable: true,
+              clientX: left + 12, clientY: top + 12,
+              buttons: ["pointerdown", "pointermove"].includes(type) ? 1 : 0,
+            }));
+          touch("pointerdown", "mouse");
+          touch("pointerdown", "touch", false);
+          if (touch("pointerdown")) throw Error("duplicate compatibility press");
+          touch("pointermove");
+          touch("pointerup");
+          touch("pointerdown");
+          touch("pointercancel");
+          if (events.join() !== "mouseDown,mouseMove,mouseUp,mouseDown,releaseOutside")
+            throw Error("touch sequence " + events);
+          touchPlayer.destroy();
+          if (!touch("pointerdown")) throw Error("retained touch handler");
           const custom = structuredClone(project.scene);
           custom.symbols.clock.labels = { late: 23, noon: 12 };
           const sample = await make({ scene: custom });

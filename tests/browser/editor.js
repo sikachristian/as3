@@ -26,6 +26,7 @@ const deferredModules = [
   "xfl-vectors.js",
   "xfl-write.js",
   "library-transfer.js",
+  "library-folders.js",
   "library-organizer.js",
   "library-components.js",
   "outline-geometry.js",
@@ -267,6 +268,7 @@ export async function editor(origin, map, capability) {
       (await import("./text-outlines.js")).checkTextOutlines,
       (await import("./video-trim.js")).checkVideoTrim,
       (await import("./video-relink.js")).checkVideoRelink,
+      (await import("./library-folders.js")).checkLibraryFolders,
       (await import("./library-organizer.js")).checkLibraryOrganizer,
       (await import("./button-sounds.js")).checkButtonSounds,
       (await import("./trace-bitmap.js")).checkTraceBitmap,
@@ -442,11 +444,25 @@ export async function editor(origin, map, capability) {
       ["peek", "Peek"],
       ["relay", "Relay"],
       ["switchboard", "Switchboard"],
+      ["clockbloom", "Clockbloom"],
+      ["cutroom", "Cutroom"],
     ]) {
       if (id === "pip") await page.selectOption("#collection", "motion");
       await click(id);
       await page.waitForSelector("#work:visible");
       assert.equal(await page.inputValue("#name"), title);
+      if (id === "cutroom") {
+        await click("test");
+        await page.route("**/cutroom-sample", route => route.fulfill({ status: 404 }), { times: 1 });
+        await page.click("#openSample", { timeout: 50000 });
+        await page.locator("#error").filter({ hasText: "Could not load Studio.cutroom" }).waitFor();
+        await click("openSample");
+        const movie = page.frameLocator("#movie iframe");
+        await movie.getByLabel("statusLine").filter({ hasText: "Project opened" }).waitFor({ state: "attached" });
+        assert.equal(await movie.getByLabel("pgmLength").textContent(), "00:00:08:00");
+        await page.waitForSelector("#openSample", { state: "hidden" });
+        await page.click("#movie [data-close]");
+      }
       await click("projects");
     }
     await page.selectOption("#collection", "studio");
@@ -489,9 +505,9 @@ export async function editor(origin, map, capability) {
     await page.keyboard.press("F8");
     assert.equal(await page.locator("#symbolDialog").isVisible(), false);
     await page.keyboard.press("Control+F8");
-    await page.fill("#clipName", "Free symbol");
-    await page.selectOption("#clipType", "loop");
-    await click("makeClip");
+    await page.fill("#newSymbolName", "Free symbol");
+    await page.check('#newSymbolForm [value="loop"]');
+    await click("createSymbol");
     await draw("rect", 368, 200, 64, 40);
     await page.locator("#crumbs button").first().click();
     await libraryTab();
@@ -514,8 +530,8 @@ export async function editor(origin, map, capability) {
       "loop",
     );
     await click("newSymbol");
-    await page.selectOption("#clipType", "button");
-    await click("makeClip");
+    await page.check('#newSymbolForm [value="button"]');
+    await click("createSymbol");
     assert.equal(
       await page.getByTitle("Scene · 4", { exact: true }).innerText(),
       "Hit",
@@ -932,8 +948,8 @@ export async function editor(origin, map, capability) {
     assert.equal(await xval(), "120");
     await click("undo");
     await click("newSymbol");
-    await page.selectOption("#clipType", "button");
-    await click("makeClip");
+    await page.check('#newSymbolForm [value="button"]');
+    await click("createSymbol");
     await frame(4);
     await op("paste");
     assert.match(await page.innerText("#note"), /enough frames/);
@@ -2267,6 +2283,11 @@ export async function editor(origin, map, capability) {
     await entry.pressSequentially("123");
     assert.equal(await entry.inputValue(), "S\nky1");
     await page.getByText("Library 12 1", { exact: true }).waitFor();
+    await preview.locator("body").evaluate(() => {
+      parent.postMessage({ as3Export: new Blob(["movie"]), name: "Sequence.mp4" }, "*");
+    });
+    assert.equal((await download("saveResult")).suggestedFilename(), "Sequence.mp4");
+    assert.equal(await page.isVisible("#saveResult"), false);
     await preview.getByText("Start").click({ timeout: 15000 });
     await page.locator("#outputLog").filter({ hasText: "Jump to 2" }).waitFor({ timeout: 15000 });
     await page.click("#movie [data-close]");

@@ -19,7 +19,11 @@
     "build": "node packages/compiler/build.js",
     "test": "node tests/run.js",
     "preview": "node tools/server.js",
-    "start": "node tools/studio.js"
+    "start": "node tools/studio.js",
+    "proof:clockbloom": "node tools/clockbloom/build.js",
+    "demo:cutroom": "node tools/cutroom.js",
+    "test:cutroom": "node tests/browser/cutroom.js",
+    "test:clockbloom": "node tests/browser/clockbloom.js"
   },
   "dependencies": {
     "ag-psd": "34.2.6"
