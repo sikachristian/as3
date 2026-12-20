@@ -19,15 +19,15 @@ Lighthouse 13.9.0 ran against two local Studio servers with empty archives in Ch
 
 The original mobile run also reached 99 in isolation. The most consistent improvement was the 76% reduction in bytes. The chooser now paints immediately without its opening fade. The server assembles the ordered stylesheets into the document and compresses eligible assets with gzip. Opening a format for the first time can add a local module request. The archive and compilation endpoints remain separate from static asset compression.
 
-To repeat the audit, start Studio with an empty local archive, then run the two Lighthouse commands from another terminal. Repeat each command with a new output path to retain multiple reports.
+To repeat the audit, start Studio with an empty local archive. In another terminal set `STUDIO_URL` to its private launch link. Keep the reports private and stop that instance when finished. Both benchmark scripts now create their own server by default. Where historical commands specify `PORT` or `4174`, omit the port for an isolated run. For a running instance, pass its port and set `AS3_STUDIO_CAPABILITY` to its private launch fragment.
 
 ```sh
 AS3_ARCHIVE_DIR="$(mktemp -d)" npm start
 ```
 
 ```sh
-npx --yes lighthouse@13.9.0 http://127.0.0.1:4174/ --chrome-flags=--headless --output-path=/tmp/studio-mobile.html
-npx --yes lighthouse@13.9.0 http://127.0.0.1:4174/ --chrome-flags=--headless --preset=desktop --output-path=/tmp/studio-desktop.html
+npx --yes lighthouse@13.9.0 "$STUDIO_URL" --chrome-flags=--headless --output-path=/tmp/studio-mobile.html
+npx --yes lighthouse@13.9.0 "$STUDIO_URL" --chrome-flags=--headless --preset=desktop --output-path=/tmp/studio-desktop.html
 node tools/benchmark.js
 ```
 

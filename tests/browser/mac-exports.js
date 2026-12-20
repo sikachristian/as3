@@ -61,7 +61,8 @@ try {
     }
   }
   page.setDefaultTimeout(10000);
-  await page.goto(origin);
+  await page.goto(origin + "/#" + editor.capability);
+  await page.waitForFunction(() => !document.body.inert);
 
   for (const [id, format, codec] of [
     ["orbit", "mp4", "h264"],
@@ -105,10 +106,17 @@ try {
     await page.fill("#movieCount", "6");
     await page.check("#chromeRender");
     await page.selectOption("#movieFormat", format);
-    // The isolated browser launch alone allows 20 seconds, before encoding.
-    const download = page.waitForEvent("download", { timeout: 50000 });
-    await page.click("#movieRender");
-    const movie = await (await download).path();
+    // Allow the renderer its own three-minute deadline. Surface server errors
+    // immediately instead of waiting for a download that will never start.
+    const timeout = 190000;
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout }),
+      page.waitForResponse(origin + "/chrome-render", { timeout }).then(async (res) => {
+        if (!res.ok()) assert.fail(await res.text());
+      }),
+      page.click("#movieRender"),
+    ]);
+    const movie = await download.path();
     const info = JSON.parse(
       execFileSync("ffprobe", [
         "-v",
@@ -137,8 +145,11 @@ try {
   const binary = process.env.CHROME_BIN;
   try {
     process.env.CHROME_BIN = join(temp, "missing-browser");
-    const pending = renderInChrome(origin, job);
-    await assert.rejects(renderInChrome(origin, job), /in progress/);
+    const pending = renderInChrome(origin, job, editor.capability);
+    await assert.rejects(
+      renderInChrome(origin, job, editor.capability),
+      /in progress/,
+    );
     await assert.rejects(pending, /Chrome could not start/);
   } finally {
     if (binary) process.env.CHROME_BIN = binary;
@@ -205,7 +216,11 @@ try {
   );
   const gif = await fetch(origin + "/chrome-render", {
     method: "POST",
-    headers: { Origin: origin, "Content-Type": "application/json" },
+    headers: {
+      Origin: origin,
+      "Content-Type": "application/json",
+      "X-AS3-Studio-Capability": editor.capability,
+    },
     body: JSON.stringify({ ...job, format: "gif", count: 2, ms: 70 }),
   });
   assert.equal(gif.status, 200);

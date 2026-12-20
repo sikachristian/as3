@@ -35,6 +35,20 @@ const call = (body, key = archive.key) =>
 let browser;
 try {
   assert.equal((await call({ action: "list" }, "bad")).status, 401);
+  const forged = (capability) =>
+    fetch(origin + "/archive", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        ...(capability && {
+          "X-AS3-Studio-Capability": capability,
+        }),
+      },
+      body: JSON.stringify({ action: "list", offset: 0 }),
+    });
+  assert.equal((await forged()).status, 400);
+  assert.equal((await forged("A".repeat(43))).status, 400);
   browser = await chromium.launch(
     process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
@@ -94,7 +108,30 @@ try {
     });
     sessionStorage.setItem("platformCheck", "1");
   });
-  await page.goto(origin);
+  const locked = await browser.newPage();
+  await locked.goto(origin);
+  await locked.getByText(/Relaunch Studio/).waitFor();
+  await locked.close();
+  await page.goto(origin + "/#" + desktop.capability);
+  await page.waitForFunction(() => !document.body.inert);
+  assert.equal(page.url(), origin + "/");
+  // Neither reads nor POSTs to a different local service may carry the key.
+  const probe = archive.url + "/probe";
+  await page.route(probe, (route) =>
+    route.fulfill({ headers: { "Access-Control-Allow-Origin": origin }, body: "ok" }),
+  );
+  const [read, foreign] = await Promise.all([
+    page.waitForRequest(origin + "/examples"),
+    page.waitForRequest(probe),
+    page.evaluate(async (url) => {
+      await fetch("/examples");
+      await fetch(new Request(url, { method: "POST", body: "probe" }));
+    }, probe),
+  ]);
+  for (const request of [read, foreign])
+    assert.equal(await request.headerValue("x-as3-studio-capability"), null);
+  await page.unroute(probe);
+
   await page.locator("#shortcutGroups section").first().waitFor({ state: "attached" });
   assert.match(await page.locator("#shortcutGroups").textContent(), /Ctrl/);
   assert.equal(
@@ -202,6 +239,8 @@ try {
   archive.url = await listen(backend);
   await mergeBrowserCoverage();
   await page.reload();
+  await page.waitForFunction(() => !document.body.inert);
+  assert.equal(page.url(), origin + "/");
   await page.locator("#shortcutGroups section").first().waitFor({ state: "attached" });
   assert.match(await page.locator("#shortcutGroups").textContent(), /⌘/);
   await page.getByText("Night train", { exact: true }).click();

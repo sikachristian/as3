@@ -37,6 +37,7 @@ assert.deepEqual(
   Object.keys(runtime).sort(),
   "Public runtime exports and TypeScript declarations must agree",
 );
+await import("./bitmap-limits.js");
 const { pose, graphicFrame } = runtime;
 // Editing one handle at the same frame must affect the next sample.
 // The first two curves share an x-axis solution but differ in y.

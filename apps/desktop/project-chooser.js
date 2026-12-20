@@ -88,9 +88,17 @@ $("newForm").onsubmit = async () => {
   });
 };
 async function importMovie(file) {
-  const { decodeBitmap } = await import("./player.js");
+  const { bitmapSize, decodeBitmap } = await import("./player.js");
   const { swfImages } = await import("./swf.js");
   const { fps, images, width, height } = await swfImages(file);
+  // swfImages has already capped the record count and compressed bytes.
+  // This path decodes each record, even when two frames share the same data.
+  let pixels = 0;
+  for (const bitmap of images) {
+    const [w, h] = bitmapSize(bitmap);
+    pixels += w * h;
+    if (pixels > 32000000) throw Error("SWF images exceed the stage limit.");
+  }
   const root = {
     frames: images.length,
     labels: {},
@@ -233,6 +241,8 @@ $("file").onchange = async (e) => {
         ),
       );
     }
+    if (file.size > 64 * 1024 * 1024)
+      throw Error("Choose a Studio project under 64 MiB.");
     const data = JSON.parse(await file.text());
     const r = data.scene.symbols[data.scene.root];
     if (

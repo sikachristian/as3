@@ -1,13 +1,19 @@
-import { decodeBitmap } from "./player.js";
+import { bitmapSize, decodeBitmap } from "./player.js";
 import { instanceName } from "./import-names.js";
 
-export async function readImage(file) {
-  const bytes = await file.arrayBuffer();
+export async function readImage(file, decode = true) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const [width, height] = bitmapSize(bytes);
   let raw = "";
-  for (let i = 0; i < bytes.byteLength; i += 32768)
-    raw += String.fromCharCode(...new Uint8Array(bytes.slice(i, i + 32768)));
+  for (let i = 0; i < bytes.length; i += 32768)
+    raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
   const bitmap = btoa(raw);
-  return { bitmap, image: await decodeBitmap(bitmap) };
+  return {
+    bitmap,
+    width,
+    height,
+    image: decode ? await decodeBitmap(bitmap) : null,
+  };
 }
 
 export function setupMediaImports(session, { $, note, checkpoint, place, refresh }) {
@@ -61,11 +67,7 @@ export function setupMediaImports(session, { $, note, checkpoint, place, refresh
       start = session.frame,
       fps = session.scene.fps;
     const data = await file.arrayBuffer();
-    const bytes = new DataView(data);
-    const w = bytes.getUint16(6, true),
-      h = bytes.getUint16(8, true);
-    if (!w || !h || Math.max(w, h) > 8192 || w * h > 32000000)
-      throw Error("Choose a GIF under 8,192 px per side and 32 megapixels.");
+    const [w, h] = bitmapSize(data);
     const decoder = new ImageDecoder({
       data,
       type: "image/gif",
@@ -179,15 +181,23 @@ export function setupMediaImports(session, { $, note, checkpoint, place, refresh
       $("sequenceApply").disabled = true;
       try {
         if (frames > 1200) throw Error("Select Skip gaps for a sequence over 1,200 frames.");
-        let pixels = 0, width = 0, height = 0;
+        let pixels = 0;
         for (const {file,number} of list) {
-          const {bitmap,image} = await readImage(file);
-          pending.push({bitmap,image,file,number});
+          const {bitmap,width,height} = await readImage(file, false);
+          pending.push({bitmap,width,height,image:null,file,number});
           if (!dialog.open) return;
-          pixels += image.width * image.height;
+          pixels += width * height;
           if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
-          width = Math.max(width,image.width);
-          height = Math.max(height,image.height);
+        }
+        pixels = 0;
+        let width = 0, height = 0;
+        for (const item of pending) {
+          item.image = await decodeBitmap(item.bitmap);
+          if (!dialog.open) return;
+          pixels += item.image.width * item.image.height;
+          if (pixels > 128000000) throw Error("Use at most 128 megapixels across the sequence.");
+          width = Math.max(width,item.image.width);
+          height = Math.max(height,item.image.height);
         }
         if (timeline !== session.root || before !== JSON.stringify(session.doc))
           throw Error("Timeline changed during import. Reopen the sequence.");
@@ -222,7 +232,7 @@ export function setupMediaImports(session, { $, note, checkpoint, place, refresh
       } finally {
         $("sequenceApply").disabled = false;
         for (const {bitmap,image} of pending)
-          if (session.images.get(bitmap) !== image) image.close();
+          if (image && session.images.get(bitmap) !== image) image.close();
       }
     };
     dialog.showModal();

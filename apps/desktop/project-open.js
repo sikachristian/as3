@@ -1,4 +1,4 @@
-import { decodeBitmap } from "./player.js";
+import { decodeBitmap, projectBitmaps } from "./player.js";
 import { $, clone, note, showProjects } from "./project-chooser.js";
 
 export function setupProjects(
@@ -20,25 +20,22 @@ export function setupProjects(
 ) {
   async function openProject(data, entry = null) {
     const cache = new Map();
-    const text = Object.values(data.scene.symbols).filter((d) =>
-      typefaces.has(d.font),
-    );
+    for (const d of Object.values(data.scene.symbols)) {
+      if (d.kind !== "video") continue;
+      if (d.videoSource) d.video = [];
+      else if (!Array.isArray(d.video) || d.video.length !== d.frames || !d.video.every(Boolean))
+        throw Error("Missing video frames for " + d.title);
+    }
+    const bitmaps = projectBitmaps(data.scene.symbols);
+    const text = Object.values(data.scene.symbols).filter((d) => typefaces.has(d.font));
     if (text.length) await Promise.all(text.map(loadTypeface));
-    for (const d of Object.values(data.scene.symbols))
-      if (d.kind === "video") {
-        if (d.videoSource) {
-          d.video = [];
-          continue;
-        }
-        if (
-          !Array.isArray(d.video) ||
-          d.video.length !== d.frames ||
-          !d.video.every(Boolean)
-        )
-          throw Error("Missing video frames for " + d.title);
-        for (const data of d.video)
-          if (!cache.has(data)) cache.set(data, await decodeBitmap(data));
-      } else if (d.bitmap) cache.set(d.bitmap, await decodeBitmap(d.bitmap));
+    try {
+      for (const bitmap of bitmaps)
+        cache.set(bitmap, await decodeBitmap(bitmap));
+    } catch (error) {
+      for (const image of cache.values()) image.close();
+      throw error;
+    }
     // A drag or playback timer belongs to the previous timeline. A pending
     // pointerup must never apply its coordinates to the new document.
     stop();

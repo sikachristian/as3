@@ -1,8 +1,9 @@
-// Run against npm start, in an isolated browser profile. Seek timings exclude paint.
+// Run in an isolated browser profile. Seek timings exclude paint.
 import assert from "node:assert/strict";
+import { openBenchmark } from "./benchmark-launch.js";
 import { chromium } from "playwright-core";
 
-const port = Number(process.argv[2] ?? 4174);
+const port = process.argv[2];
 const browser = await chromium.launch(
   process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN }
@@ -14,7 +15,7 @@ try {
     viewport: { width: 1366, height: 860 },
   });
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://127.0.0.1:" + port, { waitUntil: "networkidle" });
+  await openBenchmark(page, port);
   const bytes = await page.evaluate(() =>
     performance
       .getEntries()

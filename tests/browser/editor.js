@@ -48,7 +48,7 @@ const deferredModules = [
   "symbol-conversion.js",
 ];
 
-export async function editor(origin, map) {
+export async function editor(origin, map, capability) {
   const browser = await chromium.launch(
     process.env.CHROME_BIN
       ? { executablePath: process.env.CHROME_BIN }
@@ -128,6 +128,18 @@ export async function editor(origin, map) {
     await page.mouse.up();
   };
   const download = async (id) => {
+    if (id === "publish") {
+      // Allow the compiler its 45-second deadline, but fail on an error response.
+      const timeout = 50000;
+      const [file] = await Promise.all([
+        page.waitForEvent("download", { timeout }),
+        page.waitForResponse(origin + "/compile", { timeout }).then(async (res) => {
+          if (!res.ok()) assert.fail(await res.text());
+        }),
+        click(id),
+      ]);
+      return file;
+    }
     const event = page.waitForEvent("download", { timeout: 20000 });
     if (id === "save") {
       await click("saveOptions");
@@ -218,7 +230,8 @@ export async function editor(origin, map) {
         return original.apply(this, args);
       };
     });
-    await page.goto(origin);
+    await page.goto(origin + "/#" + capability);
+    await page.waitForFunction(() => !document.body.inert);
     await page.waitForFunction(() =>
       performance.getEntriesByType("resource").some(entry =>
         new URL(entry.name).pathname === "/starter-projects"),
@@ -329,6 +342,7 @@ export async function editor(origin, map) {
       await collectCoverage();
       await page.evaluate(() => localStorage.clear());
       await page.reload();
+      await page.waitForFunction(() => !document.body.inert);
     }
     await (await import("./fonts.js")).checkFonts(page);
     await (await import("./xfl-more.js")).checkXflMore(page);
@@ -338,6 +352,7 @@ export async function editor(origin, map) {
     await collectCoverage();
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.waitForFunction(() => !document.body.inert);
     await (await import("./xfl-animation.js")).checkAnimatedXfl(page);
     await (await import("./xfl-text.js")).checkXflText(page);
     await (await import("./xfl-shape.js")).checkXflShape(page);
@@ -1673,6 +1688,30 @@ export async function editor(origin, map) {
     const bad = Buffer.from(dataSWF);
     bad.writeUInt32LE(0xfffffff, 30);
     await invalidSWF(bad);
+    const oversizedSWF = Buffer.from(dataSWF),
+      pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    let pngAt = 0,
+      pngCount = 0;
+    while ((pngAt = oversizedSWF.indexOf(pngSignature, pngAt)) !== -1) {
+      oversizedSWF.writeUInt32BE(4000, pngAt + 16);
+      oversizedSWF.writeUInt32BE(4000, pngAt + 20);
+      pngAt += pngSignature.length;
+      pngCount++;
+    }
+    assert.equal(pngCount, 12);
+    await page.evaluate(() => {
+      window.realDecoder = window.createImageBitmap;
+      window.bitmapDecodeCalls = 0;
+      window.createImageBitmap = (...args) => {
+        window.bitmapDecodeCalls++;
+        return window.realDecoder(...args);
+      };
+    });
+    await invalidSWF(oversizedSWF);
+    assert.equal(await page.evaluate(() => window.bitmapDecodeCalls), 0);
+    await page.evaluate(() => {
+      window.createImageBitmap = window.realDecoder;
+    });
     await page.evaluate(() => {
       window.realDecoder = window.createImageBitmap;
       window.createImageBitmap = async () => ({

@@ -44,13 +44,6 @@ const runtime = "packages/runtime/";
 for (const file of fs.readdirSync(runtime).filter(name => name.endsWith(".js")))
   fs.copyFileSync(runtime + file, "build/site/" + (file === "index.js" ? "player.js" : file));
 ''' + s[s.index('const entry =\n  "import {createPlayer}'):].replace('entry.replace("./project.js", "../site/project.js")','entry.replace("./project.js", "../site/project.js").replace("@sikahaus/runtime","../site/player.js")').replace('console.log("Built dist and build/" + archive);',''))
-edit('tools/studio.js','studio({ ...settings(), archive }).listen(4174, "127.0.0.1", () =>\n  console.log("Studio listening at http://127.0.0.1:4174/"),\n);','''const server = studio({ ...settings(), archive });
-server.once("error", error => {
-  if (error.code !== "EADDRINUSE") throw error;
-  server.listen(0, "127.0.0.1");
-});
-server.on("listening", () => console.log(server.address().port));
-server.listen(4174, "127.0.0.1");''')
 copy(P(P('.tools/java-home').read_text().strip()).parents[1],r/'Java')
 run('lipo',shutil.which('node'),'-thin','arm64','-output',r/'node')
 run('codesign','--verify','--strict',r/'node')

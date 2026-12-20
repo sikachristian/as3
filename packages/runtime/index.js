@@ -18,8 +18,8 @@ import { Event } from "./events.js";
 import { createPlayerAudio } from "./player-audio.js";
 import { attachInput } from "./player-input.js";
 import { createTick } from "./player-clock.js";
-import { loadImages } from "./player-images.js";
-export { decodeBitmap } from "./player-images.js";
+import { loadImages, projectBitmaps } from "./player-images.js";
+export { bitmapSize, projectBitmaps, decodeBitmap } from "./player-images.js";
 export {
   EventDispatcher,
   Event,
@@ -75,6 +75,7 @@ export async function createPlayer({
 }) {
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
+  projectBitmaps(scene.symbols);
   const timers = new Set();
   const loaders = new Set();
   const simulation = simulator(hit);

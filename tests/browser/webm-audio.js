@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { sampleWebM } from "./webm-seek.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { wave } from "../audio.js";
@@ -129,28 +129,8 @@ export async function checkWebMAudio(page, upload, click, download) {
     "-",
   ]);
   assert.equal(decoded.length, 13 * 4000 * 4);
-  const seek = await page.evaluate(
-    async (base64) => {
-      const video = document.createElement("video");
-      const ready = new Promise((resolve, reject) => {
-        video.onloadeddata = resolve;
-        video.onerror = reject;
-      });
-      video.src = "data:video/webm;base64," + base64;
-      await ready;
-      const g = new OffscreenCanvas(80, 40).getContext("2d");
-      const red = async (time) => {
-        const done = new Promise((resolve) => (video.onseeked = resolve));
-        video.currentTime = time;
-        await done;
-        g.drawImage(video, 0, 0);
-        return g.getImageData(50, 10, 1, 1).data[0] > 180;
-      };
-      return [await red(1.04), await red(0.35)];
-    },
-    (await readFile(await fraction.path())).toString("base64"),
-  );
-  assert.deepEqual(seek, [true, false]);
+  const { later, rewind } = await sampleWebM(page, await fraction.path(), 1.04, 0.35);
+  assert.deepEqual([later[2] > 180, rewind[2] > 180], [true, false]);
   await page.evaluate(() => {
     window.savedAudioEncoder = window.AudioEncoder;
     window.AudioEncoder = undefined;

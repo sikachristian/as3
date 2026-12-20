@@ -152,6 +152,7 @@ export function createBoneTool(
         "aria-label": u.name + " " + name,
       });
       handle.onpointerdown = (event) => {
+        event.preventDefault();
         event.stopPropagation();
         stop();
         const before = snapshot(),
@@ -566,6 +567,8 @@ export function createBoneTool(
           // Let the stage own the whole construction gesture, including presses
           // on an SVG handle. The selection tool still edits the actual joint.
           if (session.tool === "bone") return;
+          // Repainting can move a draggable knob under this captured gesture.
+          event.preventDefault();
           event.stopPropagation();
           stop();
           svg.setPointerCapture(event.pointerId);

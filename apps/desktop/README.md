@@ -36,7 +36,7 @@ The [catalog](fonts/catalog.json) records the first 100 families sorted by the [
 2. Choose the square, drag on stage and give the layer a unique AS3 name. Use the arrow to drag existing objects. A faint eight-unit grid and snapping can be switched separately.
 3. Choose the first cell and press Tween. Choose frame 24 on the same row, click the key icon or press F6, and change X. Scrub the cells or use Play. F7 creates a blank state. F5 inserts time after the current frame. F8 opens Convert to symbol. Name the symbol, choose MovieClip, Graphic or Button and set the registration point. Clicking a library entry places another linked copy on a new layer.
 4. For code, choose Actions, enter stop(); on frame 24 and Apply. Timeline playback deliberately ignores code. Test Movie compiles and executes AS3. Close the preview to return.
-5. **Save** (⌘S or Ctrl+S) adds the project to **Saved projects** or updates its existing entry. Click the Studio logo to return home. Choose a preview to reopen at the saved frame. The arrow beside Save offers **Save As** for an independent copy and **Download .as3studio** for a portable file. **Open project** reads that file as a new document. Save before switching projects because the browser has one shared recovery draft. See [archive setup](../../docs/project-archive.md). Publish downloads a standalone HTML file with the same player and compiled code.
+5. **Save** (⌘S or Ctrl+S) adds the project to **Saved projects** or updates its existing entry. Click the Studio logo to return home. Choose a preview to reopen at the saved frame. The arrow beside Save offers **Save As** for an independent copy and **Download .as3studio** for a portable file. **Open project** reads that file as a new document. Portable files are limited to 64 MiB. Studio checks embedded images before decoding and allows up to 1,200 unique assets, 64 MiB of encoded data and 128 megapixels total. Save before switching projects or quitting. The browser keeps one recovery draft per launch. See [archive setup](../../docs/project-archive.md). Publish downloads a standalone HTML file with the same player and compiled code.
 
 ## Build an app
 
@@ -125,7 +125,7 @@ Editor playback mixes the active timeline and its independent MovieClip instance
 
 ## Import a bitmap
 
-In the library, choose **Image…** to import a PNG or JPEG. The image fits inside the stage and keeps its aspect ratio on import. Click the library entry for another linked placement. Edit its dimensions, position, timing and opacity. Save embeds the original bytes and Publish includes them in HTML. The browser decodes the embedded data without a network request.
+In the library, choose **Image…** to import a PNG or JPEG. Each image is limited to 8,192 pixels per side and 32 megapixels. The image fits inside the stage and keeps its aspect ratio on import. Click the library entry for another linked placement. Edit its dimensions, position, timing and opacity. Save embeds the original bytes and Publish includes them in HTML. The browser decodes the embedded data without a network request.
 
 ### Bitmap fills
 

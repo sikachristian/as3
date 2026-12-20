@@ -31,10 +31,13 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         DispatchQueue.global().async {
             let data = stream.fileHandleForReading.availableData
             guard let line = String(data: data, encoding: .utf8),
-                  let port = UInt16(line.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+                  let launch = URL(string: line.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  var root = URLComponents(url: launch, resolvingAgainstBaseURL: false)
+            else { return }
+            root.fragment = nil
             DispatchQueue.main.async {
-                self.editor = URL(string: "http://127.0.0.1:\(port)/")
-                self.web.load(URLRequest(url: self.editor!))
+                self.editor = root.url
+                self.web.load(URLRequest(url: launch))
             }
         }
     }
@@ -153,9 +156,13 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        let target = action.request.url
+        let editorNavigation = target?.scheme == editor?.scheme &&
+            target?.host == editor?.host && target?.port == editor?.port &&
+            target?.path == "/"
         if action.shouldPerformDownload && action.request.url?.scheme == "blob" {
             decisionHandler(.download)
-        } else if action.targetFrame?.isMainFrame == false || action.request.url == editor {
+        } else if action.targetFrame?.isMainFrame == false || editorNavigation {
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)

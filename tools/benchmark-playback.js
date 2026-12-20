@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
+import { openBenchmark } from "./benchmark-launch.js";
 import { chromium } from "playwright-core";
 
 const allFrames = process.argv.includes("--all-frames");
 const direct = process.argv.includes("--direct-readback");
 const fullLoops = process.argv.includes("--full-loops");
 const fullAirTime = process.argv.includes("--full-airtime");
-const port = Number(
-  process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? 4174,
-);
+const port = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
 const browser = await chromium.launch(
   process.env.CHROME_BIN
     ? { executablePath: process.env.CHROME_BIN }
@@ -19,7 +18,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://127.0.0.1:" + port, { waitUntil: "networkidle" });
+  await openBenchmark(page, port);
   const projects = ["station", "posing", "airtime", "crowd", "exposures"];
   if (process.argv.includes("--paint")) projects.push("paint");
   if (process.argv.includes("--motion")) projects.push("motion");
