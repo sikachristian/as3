@@ -451,6 +451,18 @@ export async function editor(origin, map, capability) {
       await click(id);
       await page.waitForSelector("#work:visible");
       assert.equal(await page.inputValue("#name"), title);
+      if (id === "cutroom") {
+        await click("test");
+        await page.route("**/cutroom-sample", route => route.fulfill({ status: 404 }), { times: 1 });
+        await page.click("#openSample", { timeout: 50000 });
+        await page.locator("#error").filter({ hasText: "Could not load Studio.cutroom" }).waitFor();
+        await click("openSample");
+        const movie = page.frameLocator("#movie iframe");
+        await movie.getByLabel("statusLine").filter({ hasText: "Project opened" }).waitFor({ state: "attached" });
+        assert.equal(await movie.getByLabel("pgmLength").textContent(), "00:00:08:00");
+        await page.waitForSelector("#openSample", { state: "hidden" });
+        await page.click("#movie [data-close]");
+      }
       await click("projects");
     }
     await page.selectOption("#collection", "studio");

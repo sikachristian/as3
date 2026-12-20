@@ -392,6 +392,16 @@ function selectFX(which:int):void {
     if (which == 2) c[7] = !c[7];
     say("Transition at the head of the selected clip. Audio fade affects both ends.");
 }
+function importButton(x:Number,y:Number):int {
+    if (x>=876 && x<1004 && y>=10 && y<46) return 1;
+    if (x>=184 && x<278 && y>=72 && y<100) return 2;
+    return 0;
+}
+function browse(e:MouseEvent):void {
+    // Finish the pointer gesture before WebKit hands focus to the file panel.
+    var button:int = importButton(e.stageX,e.stageY);
+    if (!busy && button && button==importButton(originX,originY)) deck.browse();
+}
 function press(e:MouseEvent):void {
     if (busy) return;
     var x:Number = e.stageX, y:Number = e.stageY;
@@ -413,14 +423,12 @@ function press(e:MouseEvent):void {
     }
     pause();
     if (y < 56) {
-        if (x>=876 && x<1005) deck.browse();
         if (x>=1012 && x<1137) save();
         if (x>=1156 && x<1221) output = output == 1280 ? 1920 : (output == 1920 ? 960 : 1280);
         if (x>=1228 && x<1321) exportFilm("mp4");
         if (x>=1328 && x<1425) exportFilm("webm");
     } else if (x < 292 && y<488) {
-        if (y<109 && x>=184) deck.browse();
-        else if (y>=117 && y<145) {filterMode = int(clamp((x-20)/87,0,2));page=0;}
+        if (y>=117 && y<145) {filterMode = int(clamp((x-20)/87,0,2));page=0;}
         else if (y>=150 && y<445) {
             var row:int = page*5+int((y-150)/59);
             if (row<bin.length) {
@@ -562,6 +570,7 @@ function key(e:KeyboardEvent):void {
     draw();e.preventDefault();
 }
 addEventListener(MouseEvent.MOUSE_DOWN,press);
+addEventListener(MouseEvent.CLICK,browse);
 addEventListener(MouseEvent.MOUSE_MOVE,move);
 addEventListener(MouseEvent.MOUSE_UP,release);
 addEventListener(MouseEvent.RELEASE_OUTSIDE,release);

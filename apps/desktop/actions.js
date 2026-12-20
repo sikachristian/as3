@@ -442,11 +442,33 @@ export function setupActions(session, {
   // Keep Test Movie sandboxed. Only an explicit click in the editor can
   // save a local render. Neither a path nor a URL is accepted from the movie.
   const resultFile = $("saveResult");
+  const sample = $("openSample");
+  let sampleRequest;
+  sample.onclick = async () => {
+    sample.disabled = true;
+    $("error").textContent = "";
+    sampleRequest = new AbortController();
+    try {
+      const response = await fetch("/cutroom-sample", { signal: sampleRequest.signal });
+      if (!response.ok) throw Error("Could not load Studio.cutroom. Try again or use Open / Import.");
+      const file = new File([await response.blob()], "Studio.cutroom");
+      iframe.contentWindow.postMessage({ as3Sample: file }, "*");
+    } catch (error) {
+      $("error").textContent = error.message;
+    } finally {
+      sample.disabled = false;
+      sampleRequest = null;
+    }
+  };
   function clearResult() {
     resultFile.hidden = true;
     resultFile.onclick = null;
   }
   window.addEventListener("message", (event) => {
+    if (event.source === iframe.contentWindow && typeof event.data?.as3SampleReady === "boolean") {
+      sample.hidden = !event.data.as3SampleReady;
+      return;
+    }
     if (event.source === iframe.contentWindow && event.data?.as3Export instanceof Blob &&
         /^Sequence[.](mp4|webm|cutroom)$/.test(event.data.name)) {
       const { name, as3Export } = event.data;
@@ -471,6 +493,8 @@ export function setupActions(session, {
   });
   $("movie").onclose = () => {
     clearResult();
+    sample.hidden = true;
+    sampleRequest?.abort();
     iframe.removeAttribute("srcdoc");
   };
   $("webTarget").onchange = () => { $("pwaHelp").hidden = $("webTarget").value !== "pwa"; };

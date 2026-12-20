@@ -30,9 +30,11 @@ The recording shows flashERAS, the actual project source and the published edito
 | [Studio.cutroom](../../demos/cutroom/Studio.cutroom?raw=1) | Cutroom → Open / Import | The completed example edit and all three source files |
 | Sequence.mp4 or Sequence.webm | A media player | The flattened result with mixed audio |
 
-**For a quick test**, download the HTML and the finished sequence. Open the HTML, choose **Open / Import** and select `Studio.cutroom`. Press **Space**. At four seconds, the game dissolves into Orbit Mixer. To make the edit yourself, start with a fresh player and jump to [the practice edit](#7-cut-the-sample-by-hand).
+**Inside flashERAS**, choose **Examples → Interactive → Cutroom → Test Movie → Open sample**. This loads the bundled `Studio.cutroom` into an empty editor. The button disappears after a successful import to protect your edit. Save your work and restart Test Movie to return to an empty editor.
 
-**To build the editor**, use the current source tree or Mac build 1013. The earlier public 1.0 RC predates MediaDeck. The [local setup instructions](../../README.md#run-locally) cover Node.js 24, Java 17 and Apache Royale. From the repository root run the following commands.
+**For a quick browser test**, download the HTML and the finished sequence. Open the HTML, choose **Open / Import** and select `Studio.cutroom`. Press **Space**. At four seconds, the game dissolves into Orbit Mixer. To make the edit yourself, start with a fresh player and jump to [the practice edit](#7-cut-the-sample-by-hand).
+
+**To build the editor**, use the current source tree or Mac build 1014. The earlier public 1.0 RC predates MediaDeck. The [local setup instructions](../../README.md#run-locally) cover Node.js 24, Java 17 and Apache Royale. From the repository root run the following commands.
 
 ```sh
 npm ci --ignore-scripts
@@ -50,7 +52,7 @@ Try this first in a new practice document. Open **Library → +**, type **Monito
 The recipe in [build.js](build.js) creates the full layout from editable flashERAS definitions. It automates the repetitive placements. The shipped movie runs the compiled ActionScript and flashERAS runtime. It does not require the generator or Node.js to run. Open the Cutroom example to follow the rest of the tutorial.
 
 1. Start with a 1440 × 900 scene at 30 fps and a one-frame root named `studio`. A frame label named `edit` gives the scene an identifiable entry point. The authoring timeline stays on frame 1. The separate edit list can span thousands of frames.
-2. Use the `rect`, `button` and `text` helpers to place the menu, media bin, monitors, mixer and four timeline lanes. The monitor rectangles start at (315, 117) and (769, 117). The timeline starts at x = 152. Match the hit regions in `press` if you move controls.
+2. Use the `rect`, `button` and `text` helpers to place the menu, media bin, monitors, mixer and four timeline lanes. The monitor rectangles start at (315, 117) and (769, 117). The timeline starts at x = 152. Match the hit regions in `press` and `importButton` if you move controls.
 3. Store the panel artwork in the `workspace` symbol. Place the dynamic surfaces and labels above it. Inspect the order at the bottom of [build.js](build.js), where `root.children.push` assembles the display list.
 4. In Library, search for **Monitor surface**. Expand **MovieClips → Cutroom → Video**. One definition supplies both displays. Search for **Media poster** to see the same pattern in the bin.
 
@@ -89,6 +91,7 @@ var hud:Graphics = playheadLayer.graphics;
 | Mouse down | `press` | Pick a tool or remember the original clip and pointer position. |
 | Mouse move | `move` | Calculate a candidate region. Preview a valid drop in white or a rejected one in red. |
 | Mouse up or release outside | `release` | Commit a valid drop on the Stage and discard a canceled drag. |
+| Click | `browse` | Open the picker when the press and release land on the same import button. Cancel to return to the Stage. |
 | Mouse wheel | `scroll` | Page through the bin or pan a zoomed timeline. |
 | Key down | `key` | Route shortcuts to the same editing commands used by the toolbar. |
 | Enter frame | `tick` | Advance from elapsed time, show both pictures and draw the meters. |

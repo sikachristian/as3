@@ -224,6 +224,28 @@ export function deckClass(canvas, resources) {
       this.samples = new Float32Array(256);
       this.events = new AbortController();
       const options = { signal: this.events.signal };
+      // Keep a single live control while the native panel owns focus. Clear
+      // its value so choosing the same file again still fires change.
+      const picker = this.picker = document.createElement("input");
+      picker.type = "file";
+      picker.hidden = true;
+      picker.multiple = true;
+      picker.accept = "video/*,audio/*,.cutroom";
+      picker.onchange = () => {
+        const files = [...picker.files];
+        picker.value = "";
+        return this.importFiles(files);
+      };
+      picker.oncancel = () => canvas.focus({ preventScroll: true });
+      canvas.after(picker);
+      this.preview = !!document.querySelector('meta[name="as3-preview"]');
+      if (this.preview) {
+        window.addEventListener("message", (event) => {
+          if (event.source === parent && event.data?.as3Sample instanceof File && !this.items.length)
+            this.importFiles([event.data.as3Sample]);
+        }, options);
+        parent.postMessage({ as3SampleReady: true }, "*");
+      }
       canvas.addEventListener(
         "dragover",
         (event) => event.preventDefault(),
@@ -241,12 +263,7 @@ export function deckClass(canvas, resources) {
       resources.add(this);
     }
     browse() {
-      const picker = document.createElement("input");
-      picker.type = "file";
-      picker.multiple = true;
-      picker.accept = "video/*,audio/*,.cutroom";
-      picker.onchange = () => this.importFiles([...picker.files]);
-      picker.click();
+      if (!this.busy) this.picker.click();
     }
     async importFiles(files) {
       if (this.busy || !files.length) return;
@@ -283,6 +300,7 @@ export function deckClass(canvas, resources) {
         if (state) this.release();
         this.items = next;
         this.change(metadata, state);
+        if (this.preview) parent.postMessage({ as3SampleReady: false }, "*");
         this.status(state ? "Project opened" : "Media imported", false);
       } catch (error) {
         this.status("Import failed · " + message(error), false);
@@ -476,6 +494,7 @@ export function deckClass(canvas, resources) {
       this.stop();
       this.release();
       this.events.abort();
+      this.picker.remove();
       this.audio?.close();
       resources.delete(this);
     }

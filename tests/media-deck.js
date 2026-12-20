@@ -25,6 +25,11 @@ const stream = {
 const canvas = {
   ...new EventTarget(),
   events: {},
+  after(picker) {
+    assert.equal(picker.type, "file");
+    assert.ok(picker.hidden && picker.multiple);
+    picker.remove = () => { picker.removed = true; };
+  },
   addEventListener(key, listener) {
     this.events[key] = listener;
   },
@@ -197,10 +202,14 @@ try {
   );
   canvas.events.dragover(event);
   canvas.events.drop(event);
+  deck.browse();
+  assert.equal(picked, undefined);
   await deck.importFiles([]);
   while (deck.busy) await Promise.resolve();
+  deck.picker.oncancel();
   deck.browse();
   await picked;
+  assert.equal(deck.picker.value, "");
   assert.equal(deck.items.length, 2);
   const failure = async (files, pattern) => {
     const before = deck.items;
@@ -273,6 +282,21 @@ try {
   deck.save({ marks: [1] });
   assert.equal(output.name, "Sequence.cutroom");
   const original = new File([output.as3Export], output.name);
+  const sample = new Deck(deck.change, deck.status, deck.validate);
+  assert.equal(output.as3SampleReady, true);
+  const send = (source, data) => window.dispatchEvent(
+    Object.assign(new Event("message"), { source, data }),
+  );
+  send(window, { as3Sample: original });
+  send(parent, { as3Sample: "path" });
+  assert.equal(sample.busy, undefined);
+  send(parent, { as3Sample: original });
+  while (sample.busy) await Promise.resolve();
+  assert.equal(output.as3SampleReady, false);
+  assert.equal(sample.items.length, 4);
+  send(parent, { as3Sample: original });
+  assert.equal(sample.busy, false);
+  sample.close();
   valid = false;
   await failure([original], /Invalid sequence/);
   valid = true;
@@ -308,6 +332,7 @@ try {
   }
   assert.equal(output, "Sequence.mp4");
   window.dispatchEvent(new Event("pagehide"));
+  assert.ok(deck.picker.removed);
   assert.equal(resources.size, 0);
 } finally {
   for (const [key, descriptor] of saved) {

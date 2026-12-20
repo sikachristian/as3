@@ -25,6 +25,7 @@ for p in ['apps/desktop','apps/archive','packages/compiler','packages/runtime','
 for dep in ['playwright-core','esbuild/lib','esbuild/LICENSE.md','esbuild/package.json','@babel/parser','@jridgewell/sourcemap-codec','ag-psd/dist/bundle.js','ag-psd/LICENSE','base64-js/LICENSE','pako/LICENSE','easeljs/lib/easeljs.min.js','easeljs/LICENSE.txt']:
     copy('node_modules/'+dep,d/'node_modules'/dep)
 copy('tools/mac/start-mac.mjs',d/'tools/start-mac.mjs')
+copy('demos/cutroom/Studio.cutroom',d/'demos/cutroom/Studio.cutroom')
 copy('assets/flash-eras/flashERAS.icns',r/'flashERAS.icns')
 for logo in ['Logo-Dark.svg', 'Icon.svg']:
     path=P('assets/flash-eras')/logo
@@ -55,7 +56,7 @@ sign(r/'esbuild')
 exe=app/'Contents/MacOS/flashERAS'
 exe.parent.mkdir()
 run('swiftc','-swift-version','6','-O','-target','arm64-apple-macosx14.0','tools/mac/main.swift','-o',exe)
-(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1013',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
+(app/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='flashERAS',CFBundleDisplayName='flashERAS',CFBundleIdentifier='com.sikahaus.flasheras',CFBundleExecutable='flashERAS',CFBundlePackageType='APPL',CFBundleVersion='1014',CFBundleShortVersionString='1.0.0',CFBundleIconFile='flashERAS.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True)))
 sign(app)
 run('codesign','--verify','--deep','--strict','--verbose=2',app)
 (tmp/'stage/Applications').symlink_to('/Applications')

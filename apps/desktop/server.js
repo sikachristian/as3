@@ -105,6 +105,7 @@ const files = {
   "/relay": "examples/Relay.as3studio",
   "/switchboard": "examples/Switchboard.as3studio",
   "/cutroom": "examples/Cutroom.as3studio",
+  "/cutroom-sample": "demos/cutroom/Studio.cutroom",
   "/clockbloom": "examples/Clockbloom.as3studio",
   "/airtime": "examples/Air Time.as3studio",
   "/posing": "examples/Pose Lab.as3studio",
@@ -420,6 +421,7 @@ export function studio(config = {}) {
       const type = {
         svg: "image/svg+xml",
         as3studio: "application/json",
+        cutroom: "application/octet-stream",
         txt: "text/plain",
         woff2: "font/woff2",
         js: "text/javascript",

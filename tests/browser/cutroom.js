@@ -183,6 +183,20 @@ try {
   await page.click("#test");
   host = page.frameLocator("#movie iframe");
   await ready();
+  await drag(934, 28, 725, 210);
+  assert.equal(pickers, 0);
+  const cancel = page.waitForEvent("filechooser");
+  await click(934, 28);
+  const first = await cancel;
+  assert.ok(await first.element().evaluate(input => input.isConnected));
+  await first.setFiles([]);
+  assert.equal(await read("assetCount"), "00");
+  await open("demos/cutroom/Studio.cutroom", "Project opened");
+  await page.waitForSelector("#openSample", { state: "hidden" });
+  // Change the previous success message so the test must observe a fresh
+  // import when the same file is selected again.
+  await press("v");
+  await label("statusLine").filter({ hasText: "Move clips" }).waitFor({ state: "attached" });
   await open("demos/cutroom/Studio.cutroom", "Project opened");
   assert.equal(await read("pgmLength"), "00:00:08:00");
   assert.equal(await read("volume2"), "70%");
@@ -273,7 +287,7 @@ try {
     .waitFor({ state: "attached" });
   verify(await save(1265, "mp4"), "h264", "aac");
   verify(await save(1375, "webm"), "vp8", "opus");
-  assert.equal(pickers, 4);
+  assert.equal(pickers, 6);
   assert.deepEqual(errors, []);
   console.log(
     "Cutroom passed Test Movie, offline edits, project recovery, cancel and both audio/video exports",

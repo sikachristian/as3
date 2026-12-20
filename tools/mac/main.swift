@@ -7,6 +7,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
     let input = Pipe()
     let output = Pipe()
     private var editor: URL?
+    private var openPanel: NSOpenPanel?
     var quitting = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -182,11 +183,21 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+        // WebKit waits for a reply to every request, even a second click
+        // while a sheet is already being presented.
+        guard openPanel == nil, window.attachedSheet == nil else {
+            completionHandler(nil)
+            return
+        }
         let panel = NSOpenPanel()
+        openPanel = panel
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.canChooseFiles = !parameters.allowsDirectories
-        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+        panel.beginSheetModal(for: window) { result in
+            self.openPanel = nil
+            completionHandler(result == .OK ? panel.urls : nil)
+        }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
