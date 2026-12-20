@@ -260,9 +260,22 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
-Run `node tests/browser/mac-exports.js` with Chrome, unzip, FFmpeg and ffprobe installed to check both demos, PWA installation requirements, offline controls, and headless H.264 and VP8 rendering.
+### Run the tests
 
-Install FFmpeg with libx264, AAC and FFprobe on your PATH for video export tests. Run `npm test` before opening a pull request. Set `CHROME_BIN` for a custom Chromium executable. The [Woodpecker workflow](.woodpecker.yml) runs the suite on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Coverage measures exercised code. Flash compatibility requires separate behavior checks.
+After [local setup](#run-locally), install Chrome, unzip, FFmpeg with libx264 and AAC, and ffprobe. Set `CHROME_BIN` for a custom Chromium executable. Run `npm test` before opening a pull request. It includes the Orbit Mixer and Pulse Grid offline export tests. Run those alone with `node tests/browser/mac-exports.js`.
+
+For a full local pass, run the main suite and the three additional browser workflows from the repository root.
+
+```sh
+npm test
+node tests/browser/interactive.js
+npm run test:clockbloom
+npm run test:cutroom
+```
+
+Cutroom checks both media thumbnails and both monitors against decoded sample frames, then verifies the MP4 and WebM exports. To repeat it in WebKit, set `WEBKIT_BIN` to a Playwright WebKit executable and run `npm run test:cutroom` again. The [optional FLA import tests](docs/opening-fla.md) require local copies of the original files.
+
+The [Woodpecker workflow](.woodpecker.yml) runs `npm test` on Linux. The coverage gate requires 100% of measured lines, statements, functions and branches in executable app and package code. Declarations, test code, dependencies and duplicate generated bundles are outside the metric. Flash compatibility requires separate behavior checks.
 
 [Binary FLA recovery and media extraction](docs/binary-recovery.md) · [98 Studio authoring reviews](docs/flash-authoring.md) · [1.0 RC test results](docs/verification.txt)
 

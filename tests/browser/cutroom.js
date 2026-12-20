@@ -94,6 +94,40 @@ function manifest(file) {
   const off = data.readUInt32BE(0) + 4;
   return [JSON.parse(data.subarray(4, off)), data.subarray(off)];
 }
+// A timecode can advance with a blank bitmap. Compare both posters and
+// both monitors with independently decoded frames of the sample media.
+async function checkPictures() {
+  function frame(name, seconds) {
+    return Array.from(execFileSync("ffmpeg", [
+      "-loglevel", "error", "-ss", String(seconds), "-i", "demos/cutroom/" + name,
+      "-frames:v", "1", "-vf", "scale=64:36", "-pix_fmt", "rgba", "-f", "rawvideo", "-",
+    ]));
+  }
+  await page.waitForFunction(({ garden, orbit, seek }) => {
+    const stage = document.querySelector("canvas");
+    const sample = document.createElement("canvas");
+    sample.width = 64;
+    sample.height = 36;
+    const ctx = sample.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    function difference(expected, x, y, w, h) {
+      ctx.drawImage(stage, x, y, w, h, 0, 0, 64, 36);
+      const { data } = ctx.getImageData(0, 0, 64, 36);
+      return data.reduce((sum, value, i) => sum + Math.abs(value - expected[i]), 0) / data.length;
+    }
+    // Allow decoder and downsampling differences. At 6s + 6 frames Program
+    // must be closer to Orbit at 2.2s than to its temporary loading poster.
+    const program = difference(seek, 769, 117, 416, 234);
+    return program < 14 && program < difference(orbit, 769, 117, 416, 234) &&
+      difference(garden, 25, 156, 80, 45) < 14 &&
+      difference(orbit, 25, 215, 80, 45) < 14 &&
+      difference(garden, 315, 117, 416, 234) < 14;
+  }, {
+    garden: frame("Clockbloom.mp4", 0),
+    orbit: frame("Orbit.mp4", 0),
+    seek: frame("Orbit.mp4", 2.2),
+  });
+}
 function verify(path, video, audio) {
   const streams = JSON.parse(
     execFileSync("ffprobe", [
@@ -276,8 +310,8 @@ try {
   await click(897, 575);
   assert.equal(await read("transition"), "Dissolve");
   assert.equal(await read("volume2"), "70%");
+  await checkPictures();
   if (process.env.CUTROOM_SCREENSHOT) {
-    await page.waitForTimeout(420);
     await page.screenshot({ path: process.env.CUTROOM_SCREENSHOT });
   }
   await click(1265, 28);

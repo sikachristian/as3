@@ -77,6 +77,11 @@ async function inspectVideo(file, info, checkSeconds) {
   const url = URL.createObjectURL(file);
   const video = source(url);
   try {
+    // WebKit can fire loadeddata before drawImage can see the first frame.
+    // Subscribe early because Chromium may present it before loadeddata.
+    const firstFrame = !checkSeconds && video.requestVideoFrameCallback
+      ? new Promise((resolve) => video.requestVideoFrameCallback(resolve))
+      : null;
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error("Video timed out")), 15000);
       video.onerror = () => {
@@ -108,7 +113,11 @@ async function inspectVideo(file, info, checkSeconds) {
     info.width = video.videoWidth;
     info.height = video.videoHeight;
     info.duration = video.duration;
-    if (checkSeconds) await checkTail(video, checkSeconds);
+    if (checkSeconds) return await checkTail(video, checkSeconds);
+    // A background tab may suspend presentation. Never hold the import open
+    // indefinitely for a thumbnail.
+    if (firstFrame)
+      await Promise.race([firstFrame, new Promise((resolve) => setTimeout(resolve, 250))]);
     const poster = surface(160, 90);
     fit(poster.getContext("2d"), video);
     return poster;

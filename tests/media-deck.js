@@ -14,6 +14,8 @@ let kind,
   preview,
   output,
   picked,
+  present,
+  posterDraws = 0,
   valid = true,
   now = 0;
 const track = { stop() {} };
@@ -41,7 +43,9 @@ const canvas = {
   getContext() {
     return {
       canvas: this,
-      drawImage() {},
+      drawImage() {
+        if (kind === "lateFrame") posterDraws++;
+      },
       save() {},
       restore() {},
       beginPath() {},
@@ -115,7 +119,8 @@ try {
         },
         pause() {},
         requestVideoFrameCallback(callback) {
-          if (kind !== "tailTimeout")
+          if (kind === "lateFrame") present = callback;
+          else if (kind !== "tailTimeout")
             callback(0, { mediaTime: kind === "stalled" ? 0.1 : 1 });
         },
         removeAttribute() {},
@@ -135,6 +140,7 @@ try {
           else if (kind !== "timeout") callback();
         },
       };
+      if (kind === "noFrameCallback") delete v.requestVideoFrameCallback;
       return v;
     },
   });
@@ -186,6 +192,7 @@ try {
   );
   host("setTimeout", (fn, delay) => {
     if ((delay === 15000 && kind !== "timeout") || delay === 3000) return;
+    if (delay === 250 && kind === "lateFrame") return;
     if (delay === 1500 || (delay === 2500 && kind !== "tailTimeout")) return;
     if (delay < 250) deck.audio.currentTime = ++now / 100;
     fn();
@@ -211,6 +218,22 @@ try {
   await picked;
   assert.equal(deck.picker.value, "");
   assert.equal(deck.items.length, 2);
+  const posters = new Deck(deck.change, deck.status, deck.validate);
+  kind = "lateFrame";
+  const loading = posters.importFiles([video]);
+  await Promise.resolve();
+  assert.equal(posterDraws, 0);
+  present();
+  await loading;
+  assert.equal(posterDraws, 1);
+  assert.equal(posters.items[0].poster.width, 160);
+  // A hidden window may stop frame callbacks. Older players have none.
+  for (kind of ["tailTimeout", "noFrameCallback"]) {
+    await posters.importFiles([video]);
+    assert.equal(status, "Media imported");
+  }
+  posters.close();
+  kind = undefined;
   const failure = async (files, pattern) => {
     const before = deck.items;
     await deck.importFiles(files);
