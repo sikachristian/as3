@@ -6,6 +6,10 @@
 
 Choose **Orbit Mixer** or **Pulse Grid** and click **Test Movie** to try the interactive controls. Use **Publish → Installable PWA · ZIP** to package an offline-capable app, or **File → Export Video** on Mac for timeline rendering. See the [export guide](../../README.md#publish-an-app-or-render-a-movie) for hosting and optional headless Chrome instructions.
 
+## Cutroom video editor
+
+In the current source build or Mac build 1013, choose **Examples → Interactive → Cutroom → Test Movie**. Import media into the movie, drag video to V1 or V2 and music to A1 or A2. Save the edit with **Save project** or render with **MP4** or **WebM**. Click **Save Sequence…** above the Stage for each result. Publish HTML to use the editor offline. See the [narrated tutorial, AS3 source and exercise files](../../examples/cutroom/README.md).
+
 ## Editor help
 
 Press **?** outside a text field or click the keyboard icon in the editor header. Search by action or shortcut, such as “keyframe” or “Shift F6”. Hover over a stage tool or focus it with Tab for a description.

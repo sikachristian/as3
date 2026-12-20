@@ -251,6 +251,7 @@ for (const [, name] of code.matchAll(/goog.require\('([^']+)'\)/g))
   assert(
     [
       "flash.accessibility.AccessibilityProperties",
+      "fl.media.MediaDeck",
       "fl.controls.ComboBox",
       "fl.data.DataProvider",
       "flash.events.FocusEvent",

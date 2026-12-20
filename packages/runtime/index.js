@@ -84,8 +84,10 @@ export async function createPlayer({
   const audio = createPlayerAudio(scene, isRunning);
   // Keep authored placements on their raw constructors. AS3 new expressions
   // receive a constructor that hydrates a fresh tree before returning it.
+  const canvas = document.createElement("canvas");
   const Main = linkDocument(
     link,
+    canvas,
     timers,
     loaders,
     scene,
@@ -105,7 +107,6 @@ export async function createPlayer({
   const host = document.createElement("div");
   host.style.cssText =
     "position:relative;width:100%;container-type:inline-size;overflow:hidden";
-  const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%";
   const sheet = document.createElement("style");
   sheet.textContent = `

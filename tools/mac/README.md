@@ -4,7 +4,9 @@ The Swift launcher hosts the local editor in a WKWebView. It starts the bundled 
 
 **Window → Reload Editor…** works independently of the web editor. Save before reloading when possible. Confirming returns to Projects and can discard unsaved changes. If the WebKit content process exits, the launcher reopens Projects using the same local server.
 
-## Build 1011
+## Build 1013
+
+Open Examples → Interactive → Cutroom. Use Test Movie to edit a sequence. Click Save Sequence above the preview for each result, or publish HTML to run the editor offline. See the [build tutorial](../../examples/cutroom/README.md).
 
 On an Apple silicon Mac, install the Swift 6 command line tools, Python 3 and universal Node.js v24.22.1. The packaging script verifies the Node license against a pinned SHA-256 and extracts the arm64 slice. From the repository root run:
 

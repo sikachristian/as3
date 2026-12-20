@@ -642,7 +642,7 @@ dialog#findDialog {
 #collection {position:absolute;right:0;top:50%;transform:translateY(-50%);width:auto;height:26px;font-size:13px}
 #examplesPane button[hidden] {display:none!important}
 #examplesPane button[data-interactive] svg {width:32%;right:6%;max-height:85%}
-#examplesPane button[data-interactive]:not(#art *) {height:78px}
+#examplesPane button[data-interactive]:not(#art *) {height:64px}
 
 #gradientTool[aria-pressed="true"] {
   background: var(--selected);

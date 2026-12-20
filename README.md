@@ -22,6 +22,20 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 ## Try the demos
 
+### Cutroom
+
+**[Download the offline editor](demos/Cutroom.html?raw=1)** · [Six-minute video tutorial](demos/cutroom/Tutorial.mp4?raw=1) · [Build it in AS3](examples/cutroom/README.md) · [Sample edit](demos/cutroom/Studio.cutroom?raw=1)
+
+Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloaded HTML in a desktop browser and choose **Open / Import → Studio.cutroom**. Press **Space** to watch Clockbloom dissolve into Orbit Mixer at four seconds.
+
+[![Cutroom showing Source, Program, a four-channel mixer and an eight-second edit](docs/images/cutroom.png)](examples/cutroom/README.md)
+
+To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
+
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** in the current source build or Mac build 1013. In Test Movie click **Save Sequence…** above the Stage to save each result. The earlier public RC predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+
+### More interactive demos
+
 **[Play Clockbloom offline](demos/Clockbloom.html?raw=1)** · [Editable project](examples/Clockbloom.as3studio) · [How to play](#clockbloom) · [Demo files](demos)
 
 Download the HTML and open it in a browser. Draw a mark to stop a clockwork insect, choose upgrades and defend the last flower from the Brass Queen. The file includes the source viewer and an editable copy of the game.
@@ -43,7 +57,7 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 ### Clockbloom
 
-**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. In the current source build or Mac build 1011, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. In the current source build or Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
 
 ![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
 
@@ -69,7 +83,7 @@ In **Library**, click **+** or press **⌘F8** (**Ctrl+F8** on Windows). Enter a
 
 Enable **Auto-sort into type folders** in **Library** or **Organize…**. Existing and future items move into MovieClips, Symbols (graphics), Buttons, Images, Videos, Sounds, Text, Inputs or Components. Existing subfolders stay under the matching type. Expand a folder or search by name or path. Turning sorting off keeps the current folders. Choose **Undo** immediately after enabling it to restore the previous layout. [More on symbols and folders](apps/desktop/README.md#work-with-symbols).
 
-On Mac build 1011, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
+On Mac build 1011 and later, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
 
 ### Draw and edit gradients
 

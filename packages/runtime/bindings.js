@@ -1,3 +1,4 @@
+import { deckClass } from "./media-deck.js";
 import { ComboBox, DataProvider } from "./list-controls.js";
 import { Rectangle } from "./rectangle.js";
 import {
@@ -46,6 +47,7 @@ import {
 
 export function linkDocument(
   link,
+  canvas,
   timers,
   loaders,
   scene,
@@ -258,6 +260,7 @@ export function linkDocument(
         !/^StudioSymbol\d+$/.test(name) &&
         ![
           "flash.accessibility.AccessibilityProperties",
+          "fl.media.MediaDeck",
           "fl.controls.ComboBox",
           "fl.data.DataProvider",
           "flash.events.FocusEvent",
@@ -335,7 +338,7 @@ export function linkDocument(
         parent.postMessage({ as3Trace: args.map(String).join(" ") }, "*");
     },
     goog,
-    fl: { controls: { ComboBox }, data: { DataProvider } },
+    fl: { controls: { ComboBox }, data: { DataProvider }, media: { MediaDeck: deckClass(canvas, loaders) } },
     flash: {
       accessibility: { AccessibilityProperties },
       media,

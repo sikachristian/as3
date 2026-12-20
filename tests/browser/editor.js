@@ -445,6 +445,7 @@ export async function editor(origin, map, capability) {
       ["relay", "Relay"],
       ["switchboard", "Switchboard"],
       ["clockbloom", "Clockbloom"],
+      ["cutroom", "Cutroom"],
     ]) {
       if (id === "pip") await page.selectOption("#collection", "motion");
       await click(id);
@@ -2270,6 +2271,11 @@ export async function editor(origin, map, capability) {
     await entry.pressSequentially("123");
     assert.equal(await entry.inputValue(), "S\nky1");
     await page.getByText("Library 12 1", { exact: true }).waitFor();
+    await preview.locator("body").evaluate(() => {
+      parent.postMessage({ as3Export: new Blob(["movie"]), name: "Sequence.mp4" }, "*");
+    });
+    assert.equal((await download("saveResult")).suggestedFilename(), "Sequence.mp4");
+    assert.equal(await page.isVisible("#saveResult"), false);
     await preview.getByText("Start").click({ timeout: 15000 });
     await page.locator("#outputLog").filter({ hasText: "Jump to 2" }).waitFor({ timeout: 15000 });
     await page.click("#movie [data-close]");

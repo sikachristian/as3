@@ -83,6 +83,16 @@
             <b>Air Time</b><span>Character rig · 3s loop</span>
             <img src="/airtime.svg" alt="" />
           </button>
+          <button id="cutroom" hidden data-interactive style="background:#191d24;color:#ecf2ff">
+            <b>Cutroom</b><span>Offline video editor</span>
+            <svg viewBox="0 0 194 116" aria-hidden="true">
+              <path fill="#373e4b" d="M13 10H181V106H13Z"/>
+              <path fill="#080a0e" d="M17 15H95V63H17ZM99 15H177V63H99Z"/>
+              <path fill="#72e2cf" d="M126 26L150 39L126 52ZM17 87H171V100H17Z"/>
+              <path fill="#7faeff" d="M46 26L70 39L46 52ZM17 69H84V83H17ZM87 69H147V83H87Z"/>
+              <path stroke="#ff7862" stroke-width="3" d="M107 66V104"/>
+            </svg>
+          </button>
           <button id="clockbloom" hidden data-interactive style="background:#112139;color:#fff0c5">
             <b>Clockbloom</b><span>Gesture defense · 4 waves</span>
             <svg viewBox="0 0 194 116" aria-hidden="true">
@@ -1355,6 +1365,7 @@
     <dialog id="movie">
       <div class="bar">
         <b id="result"></b>
+        <button id="saveResult" class="primary" hidden>Save result</button>
         <div class="space"></div>
         <button class="closeWindow" data-close aria-label="Close">×</button>
       </div>

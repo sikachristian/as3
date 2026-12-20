@@ -1,4 +1,4 @@
 {
   "name":"@sikahaus/runtime","version":"1.0.0-rc.1","private":true,"license":"MIT",
-  "type":"module","exports":"./index.js","types":"./index.d.ts","files":["index.js","index.d.ts","bytes.js","keyframes.js","tween-guides.js","shape-tween.js","skin-mesh.js","motion.js","audio-cues.js","graphics.js","canvas-filters.js","native-controls.js","events.js","network.js","errors.js","sound.js","devices.js","artwork.js","text.js","bindings.js","display-list.js","clip-timeline.js","list-controls.js","rectangle.js","player-audio.js","player-clock.js","player-images.js","player-input.js","renderer.js"]
+  "type":"module","exports":"./index.js","types":"./index.d.ts","files":["index.js","index.d.ts","bytes.js","keyframes.js","tween-guides.js","shape-tween.js","skin-mesh.js","motion.js","audio-cues.js","graphics.js","canvas-filters.js","native-controls.js","media-deck.js","events.js","network.js","errors.js","sound.js","devices.js","artwork.js","text.js","bindings.js","display-list.js","clip-timeline.js","list-controls.js","rectangle.js","player-audio.js","player-clock.js","player-images.js","player-input.js","renderer.js"]
 }

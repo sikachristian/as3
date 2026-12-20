@@ -79,11 +79,11 @@ export async function compilePlayer({ scene, main, actions, sources = {}, debug,
   }
 }
 
-async function compile(project) {
+export async function compile(project) {
   const { scene } = project;
   const { fonts, bundle } = await compilePlayer(project);
   return (
-    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; font-src data:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title>' + fonts + '<body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; script-src data:; font-src data:; media-src blob:; style-src &apos;unsafe-inline&apos;"><title>AS3 player</title>' + fonts + '<body style="margin:0;background:#121419;display:grid;min-height:100vh;place-items:center"><main style="width:min(100vw,' +
     (100 * scene.width) / scene.height +
     'vh)"></main><script type="module" src="data:text/javascript;base64,' +
     bundle +
@@ -104,6 +104,7 @@ const files = {
   "/peek": "examples/Peek.as3studio",
   "/relay": "examples/Relay.as3studio",
   "/switchboard": "examples/Switchboard.as3studio",
+  "/cutroom": "examples/Cutroom.as3studio",
   "/clockbloom": "examples/Clockbloom.as3studio",
   "/airtime": "examples/Air Time.as3studio",
   "/posing": "examples/Pose Lab.as3studio",
@@ -165,6 +166,7 @@ const files = {
   "/devices.js": "packages/runtime/devices.js",
   "/artwork.js": "packages/runtime/artwork.js",
   "/text.js": "packages/runtime/text.js",
+  "/media-deck.js": "packages/runtime/media-deck.js",
   "/bindings.js": "packages/runtime/bindings.js",
   "/sound-editor.js": "apps/desktop/sound-editor.js",
   "/motion-curves.js": "apps/desktop/motion-curves.js",

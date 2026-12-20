@@ -1,5 +1,15 @@
 # flashERAS demos
 
+## Cutroom
+
+[Download Cutroom](Cutroom.html?raw=1) · [Watch the narrated build](cutroom/Tutorial.mp4?raw=1) · [Subtitles](cutroom/Tutorial.srt) · [Step-by-step guide](../examples/cutroom/README.md) · [Editable flashERAS project](../examples/Cutroom.as3studio)
+
+Open the HTML offline. Choose **Open / Import** and select [Studio.cutroom](cutroom/Studio.cutroom?raw=1). Press **Space** to play the sample, or import your own video and music into a fresh player.
+
+![The finished eight-second edit with a dissolve and music](../docs/images/cutroom.png)
+
+To follow the tutorial, import [Clockbloom](cutroom/Clockbloom.mp4?raw=1), [Orbit Mixer](cutroom/Orbit.mp4?raw=1) and [Springs](cutroom/Springs.wav?raw=1). Assemble the videos on V1, lay music on A1 and place a marker at four seconds. Set a twelve-frame dissolve on the second shot. Save your project before exporting MP4 and WebM. Run `npm run demo:cutroom` from the repository root to regenerate the standalone player.
+
 ## Clockbloom
 
 [Download the playable HTML](Clockbloom.html?raw=1) · [Editable project](../examples/Clockbloom.as3studio) · [Game script](../examples/interactive/Clockbloom.as) · [Gesture recognition](../examples/interactive/StrokeReader.as)

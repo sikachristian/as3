@@ -195,6 +195,8 @@ dialog .closeWindow,
   min-height: min(470px, 90dvh);
   padding: 16px 20px;
 }
+#movie.mediaWorkspace { width: 97vw; max-width: 1580px; }
+#movie.mediaWorkspace iframe { height: min(82vh, 58vw); }
 #movie iframe {
   height: min(var(--preview-height, 384px), 72vh);
 }
