@@ -4,7 +4,9 @@ The Swift launcher hosts the local editor in a WKWebView. It starts the bundled 
 
 **Window → Reload Editor…** works independently of the web editor. Save before reloading when possible. Confirming returns to Projects and can discard unsaved changes. If the WebKit content process exits, the launcher reopens Projects using the same local server.
 
-## Build 1014
+## Build 1015
+
+Cutroom waits for WebKit to present the first video frame before drawing each thumbnail. Check both thumbnails in the media bin, then seek past the four-second marker. Source should show Clockbloom and Program should show Orbit Mixer.
 
 Open Examples → Interactive → Cutroom. Choose Test Movie → Open sample to run the bundled Studio.cutroom edit. Press Space for playback. Use Open / Import for your own files. Click Save Sequence above the preview for each result, or publish HTML to run the editor offline. See the [build tutorial](../../examples/cutroom/README.md).
 

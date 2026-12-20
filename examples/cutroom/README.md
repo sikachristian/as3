@@ -34,7 +34,7 @@ The recording shows flashERAS, the actual project source and the published edito
 
 **For a quick browser test**, download the HTML and the finished sequence. Open the HTML, choose **Open / Import** and select `Studio.cutroom`. Press **Space**. At four seconds, the game dissolves into Orbit Mixer. To make the edit yourself, start with a fresh player and jump to [the practice edit](#7-cut-the-sample-by-hand).
 
-**To build the editor**, use the current source tree or Mac build 1014. The earlier public 1.0 RC predates MediaDeck. The [local setup instructions](../../README.md#run-locally) cover Node.js 24, Java 17 and Apache Royale. From the repository root run the following commands.
+**To build the editor**, use the current source tree or Mac build 1015. The earlier public 1.0 RC predates MediaDeck. The [local setup instructions](../../README.md#run-locally) cover Node.js 24, Java 17 and Apache Royale. From the repository root run the following commands.
 
 ```sh
 npm ci --ignore-scripts
