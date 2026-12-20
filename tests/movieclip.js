@@ -8,7 +8,62 @@ import {
   MouseEvent,
   KeyboardEvent,
 } from "../packages/runtime/index.js";
+import { createTick } from "../packages/runtime/player-clock.js";
+import { applyFrame } from "../packages/runtime/clip-timeline.js";
+import { transforms } from "../packages/runtime/keyframes.js";
+
+function nestedTick() {
+  const root = new MovieClip(), old = new MovieClip(), next = new MovieClip();
+  root.addChild(old);
+  const tick = createTick(root, [], false, false);
+  const log = [];
+  old.addEventListener(Event.EXIT_FRAME, () => log.push("old"));
+  next.addEventListener(Event.EXIT_FRAME, () => log.push("new"));
+  function swap() {
+    root.removeEventListener(Event.ENTER_FRAME, swap);
+    root.removeChild(old);
+    root.addChild(next);
+    tick();
+  }
+  root.addEventListener(Event.ENTER_FRAME, swap);
+  tick();
+  tick();
+  assert.deepEqual(log, ["new", "old", "new"]);
+}
+
+function playbackEdits() {
+  const keys = {
+    1: { x: 2, visible: true, tween: true },
+    5: { x: 12, visible: true, channels: ["x"], tween: true },
+    12: { x: 20, visible: false, alpha: 0 },
+  };
+  const placement = { keys, y: 7 };
+  const child = { placement };
+  const clip = { children: [child], _fps: 30 };
+  function check(frame) {
+    clip._frame = frame;
+    applyFrame(clip);
+    const expected = pose(placement, frame);
+    for (const k of transforms) assert.equal(child[k], expected[k], k);
+    assert.equal(child._shown, expected.visible);
+    assert.deepEqual(child._shape, expected.shape);
+    assert.deepEqual(child._colorEffect, expected.colorEffect);
+  }
+  check(12);
+  check(4);
+  keys[1].shearX = 10;
+  check(1);
+  delete keys[1].shearX;
+  keys[8] = { visible: true, x: 0, colorEffect: { alpha: 0.5 } };
+  check(8);
+  check(6);
+  delete keys[8];
+  check(6);
+}
+
 export function movieclip() {
+  nestedTick();
+  playbackEdits();
   const path = [
     [0, 0, 0],
     [30, 0, 30],

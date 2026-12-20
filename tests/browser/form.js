@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { instrument } from "../collect.js";
+import { measureRuntime } from "../collect.js";
 import { serve } from "../../packages/preview/server.js";
 import { once } from "node:events";
 export async function form(map) {
@@ -14,12 +14,7 @@ export async function form(map) {
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(4500);
-    await page.route("**/player.js", (r) =>
-      r.fulfill({
-        contentType: "text/javascript",
-        body: instrument("dist/player.js", "packages/runtime/index.js"),
-      }),
-    );
+    await measureRuntime(page);
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.getByRole("textbox").fill("Ada");
     const submit = page.getByText("Continue");

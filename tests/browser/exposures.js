@@ -44,6 +44,7 @@ export async function checkExposures(page,upload,click,download){
   await click("projects");
   await upload(saved);
   const reopened=(await save()).scene.symbols.app;
+  await checkHeldFrames(page);
   for(let i=2;i<=7;i++){
     const visible=reopened.children.filter(p=>!p.locked && pose(p,i).visible);
     assert.deepEqual(visible.map(p=>p.name),["tile"+Math.floor((i-2)/2)]);
@@ -56,4 +57,93 @@ export async function checkExposures(page,upload,click,download){
   assert.match(await page.innerText("#alignMessage"),/unkeyed/);
   await page.locator("#alignDialog [data-close]").first().click();
   await click("projects");
+
+  // Virtual rows must pick up the current playhead on mount and keep
+  // following it when the user seeks after scrolling.
+  project.scene.symbols.app = {
+    frames: 410,
+    children: Array.from({ length: 100 }, (_, i) => ({
+      name: "tile" + i, symbol: "tile", x: i, y: 40,
+    })),
+  };
+  await upload(project);
+  const rows = page.locator("#rows");
+  const seek = async (frame) => {
+    await page.fill("#frame", String(frame));
+    await page.press("#frame", "Tab");
+  };
+  await seek(3);
+  await rows.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const last = rows.locator('.track[data-index="99"]');
+  await last.locator(":scope > :nth-child(4).active").waitFor({ state: "attached" });
+  await seek(6);
+  assert.equal(await last.locator(":scope > :nth-child(4).active").count(), 0);
+  assert.equal(await last.locator(":scope > :nth-child(7).active").count(), 1);
+  await rows.evaluate(el => { el.scrollTop = 0; });
+  await rows.locator('.track[data-index="0"] > :nth-child(7).active').waitFor({ state: "attached" });
+  await click("projects");
+
+  // Tall projects can be virtualized well below the wide-sheet budget.
+  project.scene.symbols.app.frames = 96;
+  await upload(project);
+  const first = rows.locator('.track[data-index="0"] > button');
+  await first.first().waitFor({ state: "attached" });
+  assert.equal(await last.locator(":scope > button").count(), 0);
+  await rows.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await first.first().waitFor({ state: "detached" });
+  await page.getByTitle("tile99 · 8", { exact: true }).click();
+  assert.equal(await page.inputValue("#frame"), "8");
+  await click("projects");
+}
+
+// Advance the real editor timer through held drawings, switches and a wrap.
+// The playhead must keep moving even when the canvas needs no new paint.
+async function checkHeldFrames(page) {
+  await page.fill("#frame", "1");
+  await page.press("#frame", "Tab");
+  await page.waitForSelector("#art canvas");
+  const frames = await page.evaluate(() => {
+    const canvas = document.querySelector("#art canvas");
+    const ctx = canvas.getContext("2d");
+    const play = document.getElementById("play");
+    const original = window.setInterval;
+    const clear = ctx.clearRect;
+    let tick, paints = 0;
+    const samples = [];
+    ctx.clearRect = function (...args) {
+      paints++;
+      clear.apply(this, args);
+    };
+    window.setInterval = (fn) => {
+      tick = fn;
+      return -1;
+    };
+    try {
+      play.click();
+      for (let i = 0; i < 7; i++) {
+        tick();
+        const visible = [40, 100, 160].map((x) => {
+          const [r, g, b, a] = ctx.getImageData(
+            x * devicePixelRatio, 60 * devicePixelRatio, 1, 1,
+          ).data;
+          return r === 255 && g === 0 && b === 0 && a === 255;
+        });
+        samples.push([Number(document.getElementById("frame").value), paints, ...visible]);
+      }
+    } finally {
+      window.setInterval = original;
+      ctx.clearRect = clear;
+      play.click();
+    }
+    return samples;
+  });
+  assert.deepEqual(frames, [
+    [2, 1, true, false, false],
+    [3, 1, true, false, false],
+    [4, 2, false, true, false],
+    [5, 2, false, true, false],
+    [6, 3, false, false, true],
+    [7, 3, false, false, true],
+    [1, 4, false, false, false],
+  ]);
 }

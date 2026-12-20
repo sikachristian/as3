@@ -4,8 +4,50 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { soundEditor } from "../audio.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-import { instrument } from "../collect.js";
+import { instrument, runtimeFiles } from "../collect.js";
 import { pathToFileURL } from "node:url";
+const deferredModules = [
+  "sound-tracks.js",
+  "sound-audition.js",
+  "sound-envelope.js",
+  "xfl-shapes.js",
+  "xfl-layers.js",
+  "binary-companion.js",
+  "binary-media.js",
+  "binary-symbols.js",
+  "color-effects.js",
+  "eraser-tool.js",
+  "fill-tools.js",
+  "filter-controls.js",
+  "motion-templates.js",
+  "preset-library.js",
+  "xfl-archive.js",
+  "xfl-common.js",
+  "xfl-vectors.js",
+  "xfl-write.js",
+  "library-transfer.js",
+  "library-organizer.js",
+  "library-components.js",
+  "outline-geometry.js",
+  "text-outlines.js",
+  "stroke-tools.js",
+  "binary-container.js",
+  "binary-records.js",
+  "context-menus.js",
+  "editor-commands.js",
+  "inspector-appearance.js",
+  "inspector-document.js",
+  "inspector-instance.js",
+  "inspector-rig.js",
+  "merge-drawing.js",
+  "motion-guides.js",
+  "primitive-editor.js",
+  "property-fields.js",
+  "stage-handles.js",
+  "swatches.js",
+  "symbol-conversion.js",
+];
+
 export async function editor(origin, map, capability) {
   const browser = await chromium.launch(
     process.env.CHROME_BIN
@@ -118,11 +160,63 @@ export async function editor(origin, map, capability) {
     // Instrument each module once. Every reload still creates a new coverage
     // object in the page and contributes its own execution counts.
     for (const name of [
+      "zip.js",
+      "webm.js",
+      "bitmap-trace.js",
+      "sprite-export.js",
+      ...runtimeFiles,
+      "inspector.js",
+      "stage-preview.js",
+      "sound-editor.js",
+      "motion-curves.js",
+      "motion-presets.js",
+      "bitmap-tools.js",
+      "scene-order.js",
+      "video-editor.js",
+      "paint-tools.js",
+      "pull-tool.js",
+      "combine-objects.js",
+      "shape-hints.js",
+      "pen-tool.js",
+      "motion-path.js",
+      "gradient-tool.js",
+      "width-tool.js",
+      "warp-tool.js",
+      "frame-ranges.js",
+      "layer-tree.js",
+      "armatures.js",
+      "bone-tool.js",
+      "stage-guides.js",
+      "timeline-ruler.js",
+      "timeline-playhead.js",
+      "timeline-layers.js",
+      "timeline-keys.js",
+      "timeline-grid.js",
+      "pencil-tool.js",
+      "stage-selection.js",
+      "stage-pointer.js",
+      "transform-handles.js",
+      "project-state.js",
+      "project-history.js",
+      "project-open.js",
+      "project-save.js",
+      "publishing.js",
+      "library.js",
+      "find-replace.js",
+      "frame-markers.js",
+      "transport.js",
+      "video-import.js",
+      "project-chooser.js",
+      ...deferredModules,
+      "actions.js",
+      "media-import.js",
+      "xfl-media.js",
       "workspace.js", "effects.js", "editor.js", "player.js", "xfl-timeline.js",
       "import-names.js", "movie-audio.js", "xfl-text.js", "xfl-shape.js", "primitives.js",
       "svg-export.js", "svg-import.js", "binary-bitmap.js", "archive-store.js", "xfl.js", "swf.js", "figma.js",
     ]) {
-      const path = name === "player.js" ? "packages/runtime/index.js" : "apps/desktop/" + name;
+      const path = name === "player.js" ? "packages/runtime/index.js" :
+        runtimeFiles.includes(name) ? "packages/runtime/" + name : "apps/desktop/" + name;
       const body = instrument(path, path);
       await page.route("**/" + name, (r) =>
         r.fulfill({ contentType: "text/javascript", body }),
@@ -138,6 +232,17 @@ export async function editor(origin, map, capability) {
     });
     await page.goto(origin + "/#" + capability);
     await page.waitForFunction(() => !document.body.inert);
+    await page.waitForFunction(() =>
+      performance.getEntriesByType("resource").some(entry =>
+        new URL(entry.name).pathname === "/starter-projects"),
+    );
+    const startup = await page.evaluate(() =>
+      performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname),
+    );
+    assert.ok(startup.includes("/starter-projects"));
+    assert.ok(!startup.includes("/examples") && !startup.includes("/ink"));
+    for (const file of ["/editor.js", "/player.js", "/inspector.js", "/publishing.js", ...deferredModules.map(name => "/" + name)])
+      assert.ok(!startup.includes(file), file + " loaded before a project opened");
     await (await import("./palettes.js")).checkPalettes(page, click);
     for (const check of [
       (await import("./bone-tool.js")).checkBoneTool,
@@ -1161,6 +1266,8 @@ export async function editor(origin, map, capability) {
     await page.click("#movie [data-close]");
     await click("projects");
     await click("station");
+    await (await import("./seek.js")).checkSeek(page);
+    await frame(1);
     await click("zoomIn");
     assert.equal(await page.innerText("#zoomFit"), "125%");
     await click("zoomOut");

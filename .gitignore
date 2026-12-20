@@ -19,4 +19,4 @@ coverage/
 /docs/features.md
 
 # Machine-local design inspection sessions
-/.impeccable/hook.cache.json
+/.impeccable/

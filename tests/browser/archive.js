@@ -57,24 +57,22 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 860 },
   });
+  const modules = ["editor", "editor-commands", "project-chooser", "project-open", "project-save", "stage-preview", "project-state", "project-history", "library", "gallery", "help", "workspace"];
   async function mergeBrowserCoverage() {
     if (globalThis.__coverage__) {
       const { default: coverage } = await import("istanbul-lib-coverage");
       const map = coverage.createCoverageMap(globalThis.__coverage__);
       map.merge(await page.evaluate(() => globalThis.__coverage__));
-      for (const file of [
-        "apps/desktop/editor.js",
-        "apps/desktop/gallery.js",
-        "apps/desktop/help.js",
-        "apps/desktop/workspace.js",
-      ]) {
+      for (const name of modules) {
+        const file = "apps/desktop/" + name + ".js";
+        if (!map.files().includes(file)) continue;
         globalThis.__coverage__[file] = map.fileCoverageFor(file).toJSON();
       }
     }
   }
   if (globalThis.__coverage__) {
     const { instrument } = await import("../collect.js");
-    for (const name of ["editor", "gallery", "help", "workspace"]) {
+    for (const name of modules) {
       const path = "apps/desktop/" + name + ".js";
       await page.route("**/" + name + ".js", (route) =>
         route.fulfill({
@@ -146,6 +144,8 @@ try {
   await page.getByText(/first project/).waitFor();
   await click("examplesToggle");
   await click("station");
+  // Capture the draft only after the first editor load and its initial autosave.
+  await page.waitForSelector("#art canvas");
   await (await import("./help.js")).checkHelp(page);
   await click("allStageTools");
   await page.mouse.move(80, 50);

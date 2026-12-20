@@ -370,10 +370,9 @@ npm(
   "--ignore-scripts",
   resolve("build", archive),
 );
-fs.copyFileSync(
-  consumer + "/node_modules/@sikahaus/runtime/index.js",
-  "build/site/player.js",
-);
+const runtime = consumer + "/node_modules/@sikahaus/runtime/";
+for (const file of fs.readdirSync(runtime).filter(name => name.endsWith(".js")))
+  fs.copyFileSync(runtime + file, "build/site/" + (file === "index.js" ? "player.js" : file));
 const entry =
   "import {createPlayer} from '@sikahaus/runtime';import project from './project.js';\nexport const player=await createPlayer({container:document.querySelector('main'),project,autoplay:true});";
 write("build/site/app.js", entry.replace("@sikahaus/runtime", "./player.js"));

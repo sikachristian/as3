@@ -52,7 +52,7 @@ try {
   const page = await context.newPage();
   if (globalThis.__coverage__) {
     const { instrument } = await import("../collect.js");
-    for (const name of ["pwa.js", "editor.js"]) {
+    for (const name of ["pwa.js", "editor.js", "publishing.js", "project-open.js", "project-state.js", "actions.js", "zip.js", "webm.js"]) {
       const id = "apps/desktop/" + name;
       const body = instrument(id, id);
       await page.route("**/" + name, (route) =>
@@ -71,7 +71,8 @@ try {
     await page.click("#" + id);
     await page.click("#publish");
     await page.selectOption("#webTarget", "pwa");
-    const zip = page.waitForEvent("download");
+    // Publishing can spend up to 45 seconds in the compiler before ZIP creation.
+    const zip = page.waitForEvent("download", { timeout: 50000 });
     await page.click("#confirmpublish");
     const path = await (await zip).path();
     execFileSync("unzip", ["-q", path, "-d", join(temp, id)]);

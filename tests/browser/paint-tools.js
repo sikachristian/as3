@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { reveal } from "./inspector.js";
 
 export async function checkPaintTools(page, upload, click, download) {
+  await checkPaintPathEdits(page);
+  await checkSharedPaths(page);
   const project = {
     name: "Paint",
     main: "package {import flash.display.MovieClip; public class Main extends MovieClip {public function Main(){}}}",
@@ -347,4 +349,164 @@ export async function checkPaintTools(page, upload, click, download) {
     .locator("#paint")
     .evaluate((el, c) => (el.value = c), originalPaint);
   await click("projects");
+}
+
+// Edits can keep the same nested arrays. Compare every redraw with a freshly
+// constructed path, including a second polygon added and removed in place.
+async function checkPaintPathEdits(page) {
+  const results = await page.evaluate(async () => {
+    const { draw, paintPath } = await import("/player.js");
+    const context = () =>
+      new OffscreenCanvas(40, 40).getContext("2d", {
+        willReadFrequently: true,
+      });
+    const actual = context(),
+      reference = context();
+    const polys = [
+      [
+        [2, 2],
+        [18, 2],
+        [18, 18],
+        [2, 18],
+      ],
+    ];
+    const op = ["paint", 0, 0, polys, 0, "#1e73ab"];
+    const matches = [];
+    function compare() {
+      actual.reset();
+      reference.reset();
+      draw(actual, op);
+      reference.fillStyle = op[5];
+      reference.fill(paintPath(polys));
+      const expected = reference.getImageData(0, 0, 40, 40).data;
+      matches.push(
+        actual
+          .getImageData(0, 0, 40, 40)
+          .data.every((value, i) => value === expected[i]),
+      );
+    }
+    compare();
+    paintPath(polys).rect(20, 20, 10, 10);
+    compare();
+    polys[0][1][0] = 32;
+    compare();
+    polys[0][2][1] = 30;
+    compare();
+    polys[0].pop();
+    compare();
+    polys.push([
+      [2, 22],
+      [8, 22],
+      [8, 32],
+    ]);
+    compare();
+    polys.pop();
+    compare();
+    return matches;
+  });
+  assert.deepEqual(results, Array(7).fill(true));
+}
+
+// Compare instanced geometry against the public immediate-mode renderer.
+// A shared definition can be edited in place between redraws.
+async function checkSharedPaths(page) {
+  const matches = await page.evaluate(async () => {
+    const { createPlayer, draw } = await import("/player.js");
+    const dot = ["circle", 6, 6, 4, "#f49142"];
+    const box = ["rect", 12, 3, 10, 8, "#d73d77", 2];
+    const points = [
+      [2, 14],
+      [20, 14],
+      [8, 25],
+    ];
+    const art = [dot, box, ["paint", 0, 0, [points], 0, "#36a792"]];
+    const children = [0, 32].map((x, i) => ({
+      name: "copy" + i,
+      symbol: "badge",
+      x,
+    }));
+    const scene = {
+      version: 1,
+      width: 64,
+      height: 32,
+      fps: 24,
+      root: "app",
+      symbols: { app: { frames: 1, children }, badge: { frames: 1, art } },
+    };
+    const container = document.createElement("div");
+    const player = await createPlayer({
+      container,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    try {
+      const canvas = container.querySelector("canvas");
+      const expected = document.createElement("canvas");
+      expected.width = canvas.width;
+      expected.height = canvas.height;
+      const ctx = expected.getContext("2d");
+      function compare() {
+        ctx.reset();
+        ctx.scale(devicePixelRatio, devicePixelRatio);
+        for (const { x } of children) {
+          ctx.save();
+          ctx.translate(x, 0);
+          for (const op of art) draw(ctx, op);
+          ctx.restore();
+        }
+        return canvas.toDataURL() === expected.toDataURL();
+      }
+      const before = compare();
+      dot[3] = 2;
+      box[6] = 0;
+      points[2][0] = 17;
+      player.redraw();
+      const checks = [before, compare()];
+      box[6] = [1, 2, 3, 4];
+      player.redraw();
+      checks.push(compare());
+      box[6][0] = 4;
+      dot[1] = 7;
+      dot[4] = "#ffaa00";
+      player.redraw();
+      checks.push(compare());
+      box[6] = 3;
+      box[4] = 10;
+      player.redraw();
+      checks.push(compare());
+      player.redraw();
+      checks.push(compare());
+      return checks;
+    } finally {
+      player.destroy();
+    }
+  });
+  assert.deepEqual(matches, Array(6).fill(true));
+
+  // The editor owns a deep copy for the life of each preview. Redrawing
+  // that copy should not walk the brush vertices again.
+  const reads = await page.evaluate(async () => {
+    const { createPlayer } = await import("/player.js");
+    let count = 0;
+    const point = [1, 1];
+    Object.defineProperty(point, "0", { get() { count++; return 1; } });
+    const art = [["paint", 0, 0, [[point, [8, 1], [1, 8]]], 0, "#ff0000"]];
+    const scene = {
+      version: 1, width: 16, height: 16, fps: 24, root: "app",
+      symbols: { app: { frames: 1, art } },
+    };
+    const player = await createPlayer({
+      container: document.createElement("div"), staticArtwork: true,
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    try {
+      const before = count;
+      player.redraw();
+      player.resize();
+      return [before, count];
+    } finally {
+      player.destroy();
+    }
+  });
+  assert.ok(reads[0] > 0);
+  assert.equal(reads[1], reads[0]);
 }

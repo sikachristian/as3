@@ -16,7 +16,7 @@ Canvas 2D and native DOM buttons establish the first renderer. The packed player
 
 ## Orbit read-only review
 
-The requested Desktop/Projects/orbit directory contained supporting projects and lacked a root Git checkout. The editor source inspected was ~/.codex/worktrees/orbit-integrate-dec13/orbit at 8923fe1cd53e0326fa2f5814638a20f59f555e17 with existing modifications. Nothing was copied or written there. Revalidate ownership and dependencies before reuse.
+SIKAHAUS reviewed the Orbit editor in the `orbit-integrate-dec13/orbit` worktree at revision `8923fe1cd53e0326fa2f5814638a20f59f555e17`. The worktree already contained local changes. The review left those files untouched and copied no code. Revalidate ownership and dependencies before reuse.
 
 | Source | Assessment |
 |---|---|

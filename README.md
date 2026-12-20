@@ -92,6 +92,10 @@ npm start
 
 Open the full localhost link printed in the terminal. Each launch uses a new port and a private access key. Keep the link private and use **Save** before quitting. Browser recovery drafts belong to that launch, while saved projects remain available in the archive. On macOS, `Open AS3 Studio.command` opens the link in Chrome for you. Keep the terminal open and press Ctrl+C to stop the server. The editor and local recipes work without an OpenAI account or API key.
 
+The project chooser loads first. Open a saved project, create a new one or choose an example to load the editor and player. The first project may take a little longer to open. Choose **Ink** to load the drawing studio example on demand. The local server automatically compresses large public assets with Brotli or gzip. The editor loads format-specific tools such as XFL, SVG and WebM when you use them. Scrub the timeline or enter a frame number to move the playhead without rebuilding the frame grid.
+
+To check performance, run `node tools/benchmark.js`. The benchmarks start a private, temporary Studio server by default. It opens a separate Chrome profile and measures startup transfer, the time from selecting Station to its first stage canvas, and frame changes on a generated 30-layer project. Run `node tools/benchmark-playback.js` to measure editor and standalone rendering on five animated projects. Add `--paint` to include a sixth project with 32 moving copies of a brush stroke. Add `--motion` to test 240 instances that move and scale with custom cubic easing. Add `--all-frames` to hash every measured frame in each player. The default run covers 36 frames per project. Add `--full-airtime` to measure all 90 frames of Air Time, or `--full-loops` to measure one complete root timeline for each project. To benchmark an existing Studio instance, pass its port number and set `AS3_STUDIO_CAPABILITY` in your environment to the private fragment from its launch link. Each JSON line includes frame times in milliseconds, canvas replacements and five pixel hashes by default. Compare `submit` and `submitP95` for the median and 95th percentile through frame submission. The corresponding `median` and `p95` include copying and reading back the finished pixels. All timings exclude the first four frames. By default the benchmark copies the stage to a separate canvas before reading it, preserving the historical comparison. Add `--direct-readback` to measure the native-size sprite capture path. The `readback` field names the method, `copyP95` measures the staging copy (zero in direct mode) and `readP95` measures the pixel read, which may include deferred raster work. See the [performance review](docs/performance.md) for the test setup, Lighthouse results and remaining work.
+
 For a signed Mac build, see the [Mac packaging guide](tools/mac/README.md).
 
 ## Editor features
@@ -189,7 +193,7 @@ npm run preview
 
 The command-line build uses a separate timeline fixture. Open the [station example](http://127.0.0.1:4173/) or its [bundled version](http://127.0.0.1:4173/bundled.html). Edit [Main.as](examples/station/src/Main.as), [frame scripts](examples/station/frames) or [project.json](examples/station/project.json), rebuild and reload. Build and test commands replace generated files in `build/`, `dist/` and `coverage/`. Keep source elsewhere.
 
-For a static deployment, serve the contents of `dist/`. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
+For a static deployment, serve the contents of `dist/`. When using the unbundled entry point, deploy all generated JavaScript modules alongside `player.js` and preserve their filenames. The [performance review](docs/performance.md) maps the editor, inspector, binary FLA recovery and player modules to their responsibilities and includes before-and-after frame timings. For a bundler, install the runtime tarball from `build/` and copy the generated `dist/project.js` into your app.
 
 ```js
 import { createPlayer } from "@sikahaus/runtime";
@@ -207,6 +211,8 @@ player.resume();
 // When removing the player
 player.destroy();
 ```
+
+For a player whose artwork geometry stays fixed, pass `staticArtwork: true` to `createPlayer` to reuse circle, rounded rectangle and brush paths across frames. Instances can still move, rotate and scale. Leave this option off if your code edits coordinates or brush points in place. Studio enables it automatically for isolated preview copies and rebuilds them after edits.
 
 ## Contributing
 

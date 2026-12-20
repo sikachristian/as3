@@ -39,6 +39,55 @@ assert.deepEqual(
 );
 await import("./bitmap-limits.js");
 const { pose, graphicFrame } = runtime;
+// Editing one handle at the same frame must affect the next sample.
+// The first two curves share an x-axis solution but differ in y.
+const handles = [0.25, 0, 0.75, 1];
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.5) < 1e-8);
+handles[1] = 1;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.875) < 1e-8);
+handles[0] = 0.5;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.788214914) < 1e-8);
+handles[2] = 0.8;
+assert.ok(Math.abs(runtime.easeAt(handles, 0.5) - 0.773358751) < 1e-8);
+
+// A flat key can tween into perspective and back to a flat pose.
+const tilted = {
+  keys: {
+    1: { tween: true, visible: true },
+    5: { tween: true, visible: true, tiltY: 30, depth: 60 },
+    9: { visible: true },
+  },
+};
+assert.equal(pose(tilted, 3).tiltY, 15);
+assert.equal(pose(tilted, 7).depth, 30);
+assert.equal(Object.hasOwn(pose(tilted, 9), "depth"), false);
+assert.equal(pose({ ...tilted, tiltY: 10 }, 7).tiltY, 20);
+
+// A shared ease and identical per-channel curves must give identical
+// results, including fractional seeks, bends and joint rest offsets.
+const sharedEase = [0.22, 0.1, 0.35, 1];
+const sharedSpan = {
+  ik: { translation: {} },
+  elbowY: 4,
+  keys: {
+    1: {
+      visible: true, tween: true, ease: sharedEase, bendX: 8, bendY: -3,
+      rotation: -12, alpha: 0.6, shoulder: 10, elbowY: 14, shearX: 0.5,
+    },
+    9: {
+      visible: true, x: 14, y: -12, scaleX: 0.8, scaleY: 2,
+      rotation: 300, alpha: 1, shoulder: 15, flex: 40, wrist: -15,
+    },
+  },
+};
+const separateSpan = structuredClone(sharedSpan);
+separateSpan.keys[1].curves = { x: sharedEase, shoulder: sharedEase };
+for (const frame of [1, 4.125, 8, 2.25, 9]) {
+  const expected = pose(separateSpan, frame);
+  delete expected.curves;
+  assert.deepEqual(pose(sharedSpan, frame), expected);
+}
+
 const trimmedKeys = {
   keys: {
     2: { channels: ["rotation"], rotation: 30, tween: true },
@@ -47,6 +96,26 @@ const trimmedKeys = {
 };
 assert.equal(pose(trimmedKeys, 4).x, 0);
 assert.equal(pose(trimmedKeys, 4).rotation, 60);
+// A rotation-only key must not restart the position curves. Re-evaluate
+// after an edit and a backward seek to catch stale frame or channel indexes.
+const sparseMotion = {
+  keys: {
+    1: { x: 0, y: 0, rotation: 0, visible: true, tween: true, ease: "in", curves: { y: "out" } },
+    5: { rotation: 30, channels: ["rotation"], visible: true, tween: true },
+    9: { x: 64, y: 64, rotation: 90, visible: true },
+  },
+};
+const sampleMotion = (frame) => {
+  const { x, y, rotation } = pose(sparseMotion, frame);
+  return [x, y, rotation];
+};
+assert.deepEqual(sampleMotion(7), [36, 60, 60]);
+assert.deepEqual(sampleMotion(3), [4, 28, 7.5]);
+sparseMotion.keys[5].channels.push("x");
+sparseMotion.keys[5].x = 40;
+assert.deepEqual(sampleMotion(7), [52, 60, 60]);
+delete sparseMotion.keys[5];
+assert.deepEqual(sampleMotion(3), [4, 28, 5.625]);
 assert.equal(pose({ keys: { 3: { x: 45 } } }, 1).x, 0);
 assert.equal(
   pose(

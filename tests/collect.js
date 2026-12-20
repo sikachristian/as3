@@ -3,6 +3,19 @@ import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFileSync, readFileSync } from "node:fs";
 import instrumentation from "istanbul-lib-instrument";
+// All shipped runtime modules must contribute coverage when loaded in Chrome.
+export const runtimeFiles = JSON.parse(readFileSync("packages/runtime/package.json", "utf8"))
+  .files.filter(name => name.endsWith(".js") && name !== "index.js");
+
+export async function measureRuntime(page) {
+  for (const name of ["player.js", ...runtimeFiles]) {
+    const id = "packages/runtime/" + (name === "player.js" ? "index.js" : name);
+    const body = instrument("dist/" + name, id);
+    await page.route("**/" + name, route =>
+      route.fulfill({ contentType: "text/javascript", body }));
+  }
+}
+
 const instrumenter = instrumentation.createInstrumenter({
   esModules: true,
   coverageGlobalScope: "globalThis",

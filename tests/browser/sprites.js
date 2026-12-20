@@ -256,6 +256,33 @@ export async function checkSprites(page, upload, click, download) {
   assert.equal(stacked.frames[0].y, stacked.frames[6].y);
   assert.equal(stacked.frames[5].w, 1);
   await click("projects");
+  // Exercise resampling as well as the untrimmed bounds of a full-size sprite.
+  // The outermost semitransparent pixels must survive both steps.
+  scene.symbols.app.frames = 1;
+  scene.symbols.app.labels = {};
+  scene.symbols.app.children = [
+    { name: "full", symbol: "tile", scaleX: 14, scaleY: 10, alpha: 0.5 },
+  ];
+  await upload(doc);
+  await configure();
+  await page.check("#atlasTrim");
+  const scale = await page.evaluateHandle(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+    return descriptor;
+  });
+  try {
+    const full = await packed();
+    const { offsetX, offsetY, w, h } = full.frames[0];
+    assert.deepEqual([offsetX, offsetY, w, h], [0, 0, 80, 40]);
+  } finally {
+    await page.evaluate((descriptor) => {
+      if (descriptor) Object.defineProperty(window, "devicePixelRatio", descriptor);
+      else delete window.devicePixelRatio;
+    }, scale);
+    await scale.dispose();
+  }
+  await click("projects");
   // Force adjacent narrow and wide placements with common edges and
   // differently sized gaps so MaxRects must subdivide existing regions.
   scene.width = 120;

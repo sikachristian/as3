@@ -36,6 +36,31 @@ export async function checkChain(page, upload, click, download) {
     ).wrist,
     30,
   );
+  // Both sleeves share one vector source. The two arms still deform
+  // independently, and solving a new frame must not replace the texture.
+  const shared = await page.evaluate(async () => {
+    const { createPlayer } = await import("/player.js");
+    const { scene } = await (await fetch("/posing")).json();
+    for (const def of Object.values(scene.symbols)) delete def.scripts;
+    const player = await createPlayer({
+      container: document.createElement("div"),
+      project: { scene, link: ({ flash }) => flash.display.MovieClip },
+    });
+    try {
+      const { rigLeftArm: left, rigRightArm: right } = player.root;
+      const texture = left._texture;
+      player.step();
+      return (
+        texture instanceof ImageBitmap &&
+        texture === right._texture &&
+        texture === left._texture &&
+        left._mesh !== right._mesh
+      );
+    } finally {
+      player.destroy();
+    }
+  });
+  assert.equal(shared, true);
   await click("posing");
   await page.getByTitle("rigLeftArm · 1", { exact: true }).click();
   const field = (name) => page.getByLabel(name, { exact: true });
