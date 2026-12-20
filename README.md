@@ -22,6 +22,18 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 ## Try the demos
 
+### Petal Post
+
+**[Download the offline game](demos/Petal-Post.html?raw=1)** · [Editable flashERAS project](examples/Petal%20Post.as3studio) · [Controls and AS3 source](examples/petal-post)
+
+Briar the rabbit courier has a letter for Princess Poppy. Cross 25 floating gardens, collect hidden notes and challenge five guardians. Each garden has a mailbox checkpoint and unlimited retries.
+
+[![Petal Post with Briar and Princess Poppy on two floating islands](docs/images/petal-post.png)](examples/petal-post)
+
+Open the downloaded HTML in a browser and choose **Play**. Point to either side of Briar to walk, click to jump and double-click to run. Hit the gold box from below. Press **P** for a four-digit route code. Use **Route Map → Enter Route Code** to return to that level later.
+
+In the current source build, choose **Examples → Interactive → Petal Post → Test Movie**. In Mac build 1015, choose **Open Project** and select the downloaded `.as3studio` file, then press **⌘R**. Edit the hidden messages under **Classes & interfaces → Routes**.
+
 ### Cutroom
 
 **[Download the offline editor](demos/Cutroom.html?raw=1)** · [Six-minute video tutorial](demos/cutroom/Tutorial.mp4?raw=1) · [Build it in AS3](examples/cutroom/README.md) · [Sample edit](demos/cutroom/Studio.cutroom?raw=1)
@@ -264,14 +276,17 @@ Start with a small reproducible project and the expected result. For compatibili
 
 After [local setup](#run-locally), install Chrome, unzip, FFmpeg with libx264 and AAC, and ffprobe. Set `CHROME_BIN` for a custom Chromium executable. Run `npm test` before opening a pull request. It includes the Orbit Mixer and Pulse Grid offline export tests. Run those alone with `node tests/browser/mac-exports.js`.
 
-For a full local pass, run the main suite and the three additional browser workflows from the repository root.
+For a full local pass, run the main suite and the additional browser workflows from the repository root.
 
 ```sh
 npm test
 node tests/browser/interactive.js
 npm run test:clockbloom
 npm run test:cutroom
+npm run test:petal-post
 ```
+
+Petal Post checks the editor and offline controls, then completes all 25 levels with mouse events and again with keyboard events. Set `WEBKIT_BIN` to a Playwright WebKit launcher to repeat the run in WebKit.
 
 Cutroom checks both media thumbnails and both monitors against decoded sample frames, then verifies the MP4 and WebM exports. To repeat it in WebKit, set `WEBKIT_BIN` to a Playwright WebKit executable and run `npm run test:cutroom` again. The [optional FLA import tests](docs/opening-fla.md) require local copies of the original files.
 

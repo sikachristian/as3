@@ -106,6 +106,7 @@ const files = {
   "/switchboard": "examples/Switchboard.as3studio",
   "/cutroom": "examples/Cutroom.as3studio",
   "/cutroom-sample": "demos/cutroom/Studio.cutroom",
+  "/petalpost": "examples/Petal Post.as3studio",
   "/clockbloom": "examples/Clockbloom.as3studio",
   "/airtime": "examples/Air Time.as3studio",
   "/posing": "examples/Pose Lab.as3studio",

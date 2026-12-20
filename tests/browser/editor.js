@@ -445,6 +445,7 @@ export async function editor(origin, map, capability) {
       ["relay", "Relay"],
       ["switchboard", "Switchboard"],
       ["clockbloom", "Clockbloom"],
+      ["petalpost", "Petal Post"],
       ["cutroom", "Cutroom"],
     ]) {
       if (id === "pip") await page.selectOption("#collection", "motion");

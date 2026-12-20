@@ -1,5 +1,15 @@
 # flashERAS demos
 
+## Petal Post
+
+[Download Petal Post](Petal-Post.html?raw=1) · [Open the editable project](../examples/Petal%20Post.as3studio) · [Game guide and AS3](../examples/petal-post)
+
+Open the HTML offline and choose **Play**. Point to either side of the courier to walk, click to jump and double-click for a running leap. Look for pink sparkles above the main path. Each of the 25 levels has a hidden letter.
+
+![Petal Post title screen](../docs/images/petal-post.png)
+
+Press **P** to pause and note your level code. After reopening the game, choose **Route Map → Enter Route Code**. To rebuild from the repository root, run `npm run demo:petal-post` after setup.
+
 ## Cutroom
 
 [Download Cutroom](Cutroom.html?raw=1) · [Watch the narrated build](cutroom/Tutorial.mp4?raw=1) · [Subtitles](cutroom/Tutorial.srt) · [Step-by-step guide](../examples/cutroom/README.md) · [Editable flashERAS project](../examples/Cutroom.as3studio)

@@ -67,6 +67,8 @@ In **Organize…**, select a symbol, enter a folder such as `Clock/Hands` and cl
 
 ## Run the examples
 
+Choose **Examples → Interactive → Petal Post → Test Movie** in the current source build. In Mac build 1015, use **Open Project** with [Petal Post.as3studio](../../examples/Petal%20Post.as3studio) and press **⌘R**. Move the pointer to steer, click to jump and double-click to run. Open **Classes & interfaces → Routes** to change the letters and paths, then use **Publish → Standalone HTML** to make an offline copy.
+
 Choose **Examples → Interactive → Clockbloom** and run **Test Movie**. Draw or tap the matching mark, pick an upgrade after each wave and stop the Brass Queen. Open **Actions** on frame 1 for game logic. The [Clockbloom guide](../../examples/interactive#clockbloom) covers shortcuts, gesture recognition and the standalone proof of concept.
 
 Open **Ink** and choose **Test Movie**. Pick one of eight colors and a 2, 6, 12 or 24 px stroke. Brush draws freehand and Eraser covers just the area you drag across with the dark canvas color. Picker samples a palette color from the canvas and returns to Brush.

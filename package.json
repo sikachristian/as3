@@ -22,6 +22,8 @@
     "start": "node tools/studio.js",
     "proof:clockbloom": "node tools/clockbloom/build.js",
     "demo:cutroom": "node tools/cutroom.js",
+    "demo:petal-post": "node examples/petal-post/build.js",
+    "test:petal-post": "node tests/browser/petal-post.js",
     "test:cutroom": "node tests/browser/cutroom.js",
     "test:clockbloom": "node tests/browser/clockbloom.js"
   },
