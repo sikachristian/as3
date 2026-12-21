@@ -165,13 +165,15 @@ export function setupActions(session, {
   // Edit project-local definitions separately so pending frame edits survive
   // file changes. Apply the entire draft as one undoable document operation.
   let sourceDraft;
+  const classKey = () => language.value === "2" ? "classicSources" : "sources";
   function selectSource() {
     const name = $("sourcePicker").value;
     $("formatSource").disabled = !name;
     $("sourceBody").disabled = $("removeSource").disabled = !name;
     $("sourceBody").value = sourceDraft.get(name) ?? "";
     $("sourceHelp").textContent =
-      "One public type per file in the default package.";
+      language.value === "2" ? "One AS2 class or interface per file. Match the type name to the file."
+        : "One public type per file in the default package.";
   }
   function listSources(name) {
     const picker = $("sourcePicker");
@@ -182,7 +184,8 @@ export function setupActions(session, {
     selectSource();
   }
   $("manageSources").onclick = () => {
-    sourceDraft = new Map(Object.entries(session.doc.sources ?? {}));
+    $("formatSource").hidden = language.value === "2";
+    sourceDraft = new Map(Object.entries(session.doc[classKey()] ?? {}));
     $("sourceName").value = "";
     listSources();
     $("sourceFiles").showModal();
@@ -203,7 +206,7 @@ export function setupActions(session, {
           name,
         ) ||
         sourceDraft.has(name) ||
-        Object.values(session.scene.symbols).some((d) => d.linkage === name)
+        (language.value === "3" && Object.values(session.scene.symbols).some((d) => d.linkage === name))
       ) {
         $("sourceHelp").textContent =
           "Use a unique, non-reserved type starting with a capital letter.";
@@ -211,6 +214,7 @@ export function setupActions(session, {
       }
       sourceDraft.set(
         name,
+        language.value === "2" ? type.toLowerCase() + " " + name + " {\n    \n}\n" :
         "package {\n    public " +
           type.toLowerCase() +
           " " +
@@ -223,12 +227,35 @@ export function setupActions(session, {
     };
   $("saveSources").onclick = () => {
     checkpoint("Edit project sources");
-    session.doc.sources = Object.fromEntries(sourceDraft);
+    session.doc[classKey()] = Object.fromEntries(sourceDraft);
     $("sourceFiles").close();
     refresh();
   };
 
   let mainSource = false;
+  let instanceSource = false;
+  const language = $("actionVersion");
+  function updateLanguage() {
+    const classic = language.value !== "3";
+    $("actionsTitle").textContent = "Actions · AS" + language.value;
+    $("mainSource").hidden = $("formatScript").hidden = $("debugMovie").hidden = classic;
+    $("manageSources").hidden = language.value === "1";
+    $("manageSources").textContent = classic ? "AS2 classes" : "Classes & interfaces";
+    $("instanceSource").hidden = !classic || !current();
+    language.disabled = mainSource || instanceSource || $("frameSource").disabled;
+    const changing = +language.value !== (session.doc.actionScriptVersion ?? 3);
+    $("classicHint").hidden = !classic && !changing;
+    $("classicHint").textContent = changing
+      ? "Apply changes the language for the whole project. Existing code is kept without translation."
+      : instanceSource
+        ? "Use on (release) { play(); } for buttons or onClipEvent (enterFrame) { _x++; } for clips."
+        : "Frame actions run in Test Movie and published HTML. Review imported code before running it.";
+    const archive = session.doc.legacy;
+    const linked = archive?.importReport?.boundActions;
+    if (classic && linked !== undefined)
+      $("classicHint").prepend("Imported " + linked + " of " + archive.scripts.length + " actions. ");
+  }
+  language.onchange = updateLanguage;
   const breakpoints = new Set();
   $("lineNumbers").onclick = (event) => {
     const n = Number(event.target.dataset.line);
@@ -350,30 +377,59 @@ export function setupActions(session, {
     numberLines();
   };
   $("script").onscroll = numberLines;
-  function loadSource(main) {
+  function savedFrame() {
+    const archive = session.doc.legacy;
+    if (!archive?.frameOwners) return "";
+    return archive.scripts
+      .filter((s, i) => archive.frameOwners[i] === session.path.at(-1) &&
+        s.frame === session.frame && s.kind !== "instance")
+      .map(s => s.source).join("\n");
+  }
+  $("restoreFrame").onclick = () => {
+    $("script").value = savedFrame();
+    $("script").dispatchEvent(new Event("input"));
+    $("script").focus();
+  };
+  // Keep independent buffers until Apply commits this dialog as one edit.
+  const edits = new Map();
+  const sourceKey = () => instanceSource ? "instance" : mainSource ? "main" : "frame";
+  function rememberSource() {
+    edits.set(sourceKey(), $("script").value);
+  }
+  function loadSource(main, instance = false) {
+    if ($("code").open) rememberSource();
     breakpoints.clear();
     mainSource = main;
-    $("frameSource").setAttribute("aria-pressed", String(!main));
+    instanceSource = instance;
+    updateLanguage();
+    $("restoreFrame").hidden = main || instance || !savedFrame();
+    $("instanceSource").setAttribute("aria-pressed", String(instance));
+    $("frameSource").setAttribute("aria-pressed", String(!main && !instance));
     $("mainSource").setAttribute("aria-pressed", String(main));
-    $("codeContext").textContent = main
+    $("codeContext").textContent = instance ? current().name : main
       ? "Main.as"
       : $("crumbs").lastElementChild.textContent +
         "　/　Frame " +
         String(session.frame).padStart(2, "0");
-    $("script").value = main ? session.doc.main : (session.actions[session.frame] ?? "");
+    $("script").value = edits.get(sourceKey()) ?? (instance
+      ? (current().instanceActions ?? "")
+      : main ? session.doc.main : (session.actions[session.frame] ?? ""));
     previousLines = $("script").value.split("\n");
     numberLines();
   }
   function openActions(main, editing = false) {
+    edits.clear();
     $("manageSources").disabled = editing;
     $("mainSource").disabled = $("frameSource").disabled = editing;
     stop();
-    loadSource(main);
+    language.value = String(session.doc.actionScriptVersion ?? 3);
+    loadSource(main && language.value === "3");
     $("code").showModal();
   }
   $("actions").onclick = () => openActions(mainSource);
   $("mainSource").onclick = () => loadSource(true);
   $("frameSource").onclick = () => loadSource(false);
+  $("instanceSource").onclick = () => loadSource(false, true);
   $("debugMovie").onclick = () => {
     const file = mainSource
       ? "Main.as"
@@ -384,9 +440,14 @@ export function setupActions(session, {
   $("apply").onclick = () => {
     checkpoint("Apply ActionScript");
     if ($("mainSource").disabled) insertDraftItems();
-    if (mainSource) session.doc.main = $("script").value;
-    else if ($("script").value.trim()) session.actions[session.frame] = $("script").value;
-    else delete session.actions[session.frame];
+    session.doc.actionScriptVersion = Number(language.value);
+    rememberSource();
+    for (const [key, text] of edits) {
+      if (key === "instance") current().instanceActions = text;
+      else if (key === "main") session.doc.main = text;
+      else if (text.trim()) session.actions[session.frame] = text;
+      else delete session.actions[session.frame];
+    }
     $("code").close();
     refresh();
   };
@@ -514,7 +575,9 @@ export function setupActions(session, {
     const response = await fetch("/compile", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...session.doc, legacy: undefined, debug, audioProfiles: publish ? session.doc.audioProfiles : undefined }),
+      body: JSON.stringify({ ...session.doc, legacy: undefined, debug,
+        classicSources: session.doc.actionScriptVersion === 2 ? session.doc.classicSources : undefined,
+        audioProfiles: publish ? session.doc.audioProfiles : undefined }),
     });
     const body = await response.text();
     if (!response.ok) {

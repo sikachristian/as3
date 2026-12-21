@@ -2,14 +2,14 @@
 
 **Draw on the Stage. Animate on a timeline. Give it a little ActionScript.**
 
-flashERAS is a free, open-source animation and interactive app editor. It brings the Flash authoring workflow to modern browsers. Draw a scene, turn artwork into reusable symbols, and use ActionScript 3 to decide what happens when somebody clicks, drags, or plays a sound. The compiler turns supported AS3 into JavaScript. Your audience needs no Flash Player.
+flashERAS is a free, open-source animation and interactive app editor. It brings the Flash authoring workflow to modern browsers. Draw a scene, turn artwork into reusable symbols, and use ActionScript 1, 2 or 3 to decide what happens when somebody clicks, drags, or plays a sound. The offline web player runs supported AS1 and AS2 source through an interpreter. The editor compiles AS3 with Apache Royale. Your audience needs no Flash Player.
 
 ## Get flashERAS 1.0 RC
 
 | [Download for Windows (.exe)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) | [Download for Mac (.dmg)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) |
 | --- | --- |
 | Windows 10 and 11 · x64 | macOS 14 or later · Apple silicon |
-| Build 1016 · Unsigned preview | Build 1010 · Signed and notarized |
+| Build 1017 · Unsigned preview | Build 1017 · Signed and notarized |
 | [Install on Windows](#install-on-windows) · [Windows SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt) | [Install on Mac](#install-on-mac) · [Mac SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256.txt) |
 
 [Release notes](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Run from source](#run-locally) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
@@ -18,7 +18,7 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 
 ## Install on Windows
 
-**Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1016 passed [limited tests under Wine](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
+**Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1017 passed [limited tests under Wine](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
 
 [Download the Windows installer](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) and its [SHA-256 checksum](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt). To build the installer yourself, follow the [Windows build guide](tools/windows/README.md#build-the-installer).
 
@@ -54,9 +54,19 @@ The installer includes Node.js, Java 17, Apache Royale and the AS3 formatter. Fo
 2. Choose a demo and click **Test Movie** to run the interactive project. Use **Play** to preview the timeline without running scripts.
 3. Use **File → Save** for the local [project archive](docs/project-archive.md) or **File → Export Project** for a portable `.as3studio` file.
 
-The [public DMG](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) is build 1010. The [Mac packaging guide](tools/mac/README.md) covers build 1015 with Cutroom. The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Java and Apache Royale. The optional background renderer requires Chrome. Install FFmpeg and ffprobe separately for MP4, MOV, GIF and media conversion.
+The [public DMG](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) includes Cutroom, Clockbloom and Petal Post. See the [Mac packaging guide](tools/mac/README.md) to build from source. The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Java and Apache Royale. The optional background renderer requires Chrome. Install FFmpeg and ffprobe separately for MP4, MOV, GIF and media conversion.
 
 **Upgrading from the browser launcher?** Save browser-only drafts to Saved Projects or export a project file before switching. The local archive is shared. Browser storage is separate. You’ll still see the earlier name AS3 Studio in some developer tools, paths and documents.
+
+## Use ActionScript 1, 2 or 3
+
+**New Project** lets you choose a language. To change an existing project, open **Actions → Current frame**, select the language and click **Apply**. This keeps all frame text as written, so review it before switching. Older `.as3studio` files default to AS3.
+
+- **AS1 and AS2** support frame actions and instance handlers. Select a clip, open **Actions → Selected instance** and try `on (release) { trace("Clicked"); }`. For AS2, add classes and interfaces in **Actions → AS2 classes**. Set **Linkage ID** and **AS2 class** in Properties.
+- **Older FLAs** open through **Open Project**. Use **Open XFL folder** for unpacked documents. Check the linked action count in **Actions**, then inspect the frames and instances. Hover over the status text for the full import report. [Reopen the original](docs/opening-fla.md#resaved-files-and-detailed-vector-exports) to retry resaved binary documents, [wide embedded backgrounds](docs/binary-recovery.md) and larger vector timelines. **Recovered frame** restores the imported text to the editor for review. Keep the original file and export an editable project copy.
+- **Play** previews artwork. **Test Movie** runs scripts. **Publish → Standalone HTML** produces an offline player. Only test or publish source you trust.
+
+Read the [AS1 and AS2 guide](docs/classic-actionscript.md) for working examples and limitations. Recovery is partial, especially for compiled SWFs, external dependencies and Flash-specific services.
 
 ## Try the demos
 
@@ -70,7 +80,7 @@ Briar the rabbit courier has a letter for Princess Poppy. Cross 25 floating gard
 
 Open the downloaded HTML in a browser and choose **Play**. Point to either side of Briar to walk, click to jump and double-click to run. Hit the gold box from below. Press **P** for a four-digit route code. Use **Route Map → Enter Route Code** to return to that level later.
 
-On Windows or in the current source build, choose **Examples → Interactive → Petal Post → Test Movie**. In Mac build 1015, choose **Open Project** and select the downloaded `.as3studio` file, then press **⌘R**. Edit the hidden messages under **Classes & interfaces → Routes**.
+Choose **Examples → Interactive → Petal Post → Test Movie** or open the downloaded `.as3studio` file and press **⌘R** on Mac or **Ctrl+R** on Windows. Edit the hidden messages under **Classes & interfaces → Routes**.
 
 ### Cutroom
 
@@ -82,7 +92,7 @@ Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloa
 
 To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
 
-To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on Windows, in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The public Mac DMG (build 1010) predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on either platform. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The public Mac DMG (build 1010) predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
 
 ### More interactive demos
 
@@ -107,7 +117,7 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 ### Clockbloom
 
-**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. On Windows, in the current source build or on Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (Ctrl+R on Windows or ⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. Choose **Examples → Interactive → Clockbloom → Test Movie** (Ctrl+R on Windows or ⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
 
 ![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
 
@@ -133,7 +143,7 @@ In **Library**, click **+** or press **⌘F8** (**Ctrl+F8** on Windows). Enter a
 
 Enable **Auto-sort into type folders** in **Library** or **Organize…**. Existing and future items move into MovieClips, Symbols (graphics), Buttons, Images, Videos, Sounds, Text, Inputs or Components. Existing subfolders stay under the matching type. Expand a folder or search by name or path. Turning sorting off keeps the current folders. Choose **Undo** immediately after enabling it to restore the previous layout. [More on symbols and folders](apps/desktop/README.md#work-with-symbols).
 
-On Windows and Mac build 1011 or later, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
+On Windows and Mac, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
 
 ### Draw and edit gradients
 
@@ -158,11 +168,11 @@ Video exports capture authored animation and supported timeline audio. For live 
 
 - **Vector animation** with drawing tools, reusable symbols, masks, custom easing, frame-by-frame editing, and motion paths.
 - **Character rigs** with linked joints, pose controls, IK and FK.
-- **Interactive projects** with named MovieClips, nested timelines, mouse and keyboard events, sound, and AS3 frame scripts.
+- **Interactive projects** with named MovieClips, nested timelines, mouse and keyboard events, sound, and AS1, AS2 or AS3 frame scripts.
 - **Production assets** including SVGs, PNG sequences, packed sprite sheets, WAV audio and video.
 - **Recovered projects** from supported XFL and FLA content. Recovery is experimental. Keep the originals and work from copies.
 
-This release candidate implements a subset of Flash and ActionScript 3. Review the [compatibility notes](docs/compatibility.md) before planning a migration.
+This release candidate implements a subset of Flash and all three ActionScript generations. Review the [compatibility notes](docs/compatibility.md) before planning a migration.
 
 ## Run locally
 
@@ -264,7 +274,7 @@ The player supports nested timelines, named children, library class instances, t
 | WebM | VP8 timeline capture with stage background and optional stereo Opus audio. Requires browser encoding support. |
 | Animated GIF | Export a looping or single-play frame range with optional transparent background, up to 50 fps. No sound. |
 | SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
-| XFL / FLA beta | Recover nested artwork, frame animation, selected classic and shape tweens, masks, effects and local media from XFL folders and ZIP archives. Export supports named scenes with shared rectangular layers, frame labels, comments, anchors, locks, guides and sampled transforms. Adobe CS6 round trips remain unverified. |
+| XFL / FLA beta | Recover supported AS1 and AS2 frame and instance actions, nested artwork, frame animation, selected classic and shape tweens, masks, effects and local media from XFL folders and ZIP archives. Export supports named scenes with shared rectangular layers, frame labels, comments, anchors, locks, guides and sampled transforms. Adobe CS6 round trips remain unverified. |
 
 For a movie with a specific run time, choose **Duration in seconds** in [Video export options](apps/desktop/README.md#set-the-length-of-a-movie-or-sound-export). For a legacy project, review the [media recovery limits](apps/desktop/README.md#recover-xfl-media-and-shape-animation) and keep the original archive.
 
@@ -320,11 +330,14 @@ For a full local pass, run the main suite and the additional browser workflows f
 
 ```sh
 npm test
+npm run test:languages
 node tests/browser/interactive.js
 npm run test:clockbloom
 npm run test:cutroom
 npm run test:petal-post
 ```
+
+The language suite imports synthetic binary and ZIP FLAs, runs the scripts, checks class and instance edits, saves and reopens a project, and exercises standalone HTML and AS3 switching. See [testing with an original FLA](docs/classic-actionscript.md#run-the-checks) for the optional click-through test.
 
 Petal Post checks the editor and offline controls, then completes all 25 levels with mouse events and again with keyboard events. Set `WEBKIT_BIN` to a Playwright WebKit launcher to repeat the run in WebKit.
 

@@ -98,6 +98,23 @@ for (const extended of [false, true]) {
     ),
   );
 }
+// A compacted file may retain more than 16 spare FAT pages. Make them
+// distinct and physically present, just as in older resaved binary FLAs.
+{
+  const { bytes } = fixture();
+  const spare = 35;
+  const saved = Buffer.concat([bytes, Buffer.alloc(spare * 512, 255)]);
+  saved.writeUInt32LE(spare + 1, 44);
+  for (let index = 0; index < spare; index++) {
+    const id = bytes.length / 512 - 1 + index;
+    saved.writeUInt32LE(id, 80 + index * 4);
+    saved.writeUInt32LE(FAT, 512 + id * 4);
+  }
+  assert.equal(streams(saved.buffer).get("Page 1").length, 4096);
+  saved.writeUInt32LE(1000, 44);
+  assert.throws(() => streams(saved.buffer), /Damaged or unsupported/);
+}
+
 // Opt in to reserve a full GiB of address space. Only FAT pages, directory
 // entries and the last eight sectors need physical backing.
 if (process.env.AS3_TEST_GIB === "1") {

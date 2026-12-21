@@ -286,6 +286,9 @@ const timelineTracks = () =>
   );
 
 function refresh(mode) {
+  const version = session.doc.actionScriptVersion ?? 3;
+  $("ask").disabled = version !== 3;
+  $("actions").title = "Edit ActionScript " + version + ".0";
   if (session.drag?.pull) choose("select");
   cancelBone();
   if (

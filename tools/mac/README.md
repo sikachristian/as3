@@ -4,7 +4,9 @@ The Swift launcher hosts the local editor in a WKWebView. It starts the bundled 
 
 **Window → Reload Editor…** works independently of the web editor. Save before reloading when possible. Confirming returns to Projects and can discard unsaved changes. If the WebKit content process exits, the launcher reopens Projects using the same local server.
 
-## Build 1015
+## Build 1017
+
+Choose **New Project** to select AS1, AS2 or AS3. **Open Project** recovers supported classic FLA actions. See the [language guide](../../docs/classic-actionscript.md). To repeat the import, editing and offline export checks against WebKit, set `WEBKIT_BIN` to the Playwright WebKit launcher and run `npm run test:languages`. The package includes the shared classic interpreter, so it needs no Flash Player.
 
 Cutroom waits for WebKit to present the first video frame before drawing each thumbnail. Check both thumbnails in the media bin, then seek past the four-second marker. Source should show Clockbloom and Program should show Orbit Mixer.
 

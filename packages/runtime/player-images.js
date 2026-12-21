@@ -69,7 +69,14 @@ function gifBlocks(bytes, at) {
     at += length;
   }
 }
-function checkedBitmapSize(w, h) {
+function checkedBitmapSize(w, h, embedded) {
+  // Older FLAs often use one long panning background. Match the binary
+  // reader's narrower pixel budget for these embedded stills. Direct image
+  // imports, video frames and animated GIFs retain the regular side limit.
+  if (embedded && Math.max(w, h) > maxBitmapSide) {
+    if (w && h && Math.max(w, h) <= 16384 && w * h <= 16777216) return [w, h];
+    throw Error("Wide project images must fit within 16,384 px per side and 16,777,216 pixels.");
+  }
   if (!w || !h || Math.max(w, h) > maxBitmapSide || w * h > maxBitmapPixels)
     throw Error("Choose an image under 8,192 px per side and 32 megapixels.");
   return [w, h];
@@ -110,10 +117,13 @@ function gifBitmapSize(bytes, view) {
   return [w, h];
 }
 export function bitmapSize(source) {
+  return imageSize(source, false);
+}
+function imageSize(source, embedded) {
   const bytes = bitmapBytes(source);
   if (bytes.length < 10) invalidBitmap();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint16(0) === 0xffd8) return checkedBitmapSize(...jpegBitmapSize(bytes));
+  if (view.getUint16(0) === 0xffd8) return checkedBitmapSize(...jpegBitmapSize(bytes), embedded);
   if (
     bytes.length >= 24 &&
     view.getUint32(0) === 0x89504e47 &&
@@ -121,7 +131,7 @@ export function bitmapSize(source) {
     view.getUint32(8) === 13 &&
     view.getUint32(12) === 0x49484452
   )
-    return checkedBitmapSize(view.getUint32(16), view.getUint32(20));
+    return checkedBitmapSize(view.getUint32(16), view.getUint32(20), embedded);
   return gifBitmapSize(bytes, view);
 }
 // Validate the entire library before the editor or player starts decoding.
@@ -130,7 +140,7 @@ export function projectBitmaps(symbols) {
   const unique = new Set();
   let encoded = 0,
     pixels = 0;
-  function include(bitmap) {
+  function include(bitmap, still) {
     if (typeof bitmap !== "string" || !bitmap)
       throw Error("Invalid project image data.");
     if (unique.has(bitmap)) return;
@@ -140,13 +150,13 @@ export function projectBitmaps(symbols) {
       throw Error(
         "Project images exceed 1,200 assets or 64 MiB of embedded data.",
       );
-    const [w, h] = bitmapSize(bitmap);
+    const [w, h] = imageSize(bitmap, still);
     pixels += w * h;
     if (pixels > 128000000)
       throw Error("Project images exceed 128 megapixels.");
   }
   for (const def of Object.values(symbols)) {
-    if (def.bitmap) include(def.bitmap);
+    if (def.bitmap) include(def.bitmap, true);
     if (def.video) {
       if (!Array.isArray(def.video) || def.video.length > 1200)
         throw Error("A video may contain up to 1,200 frames.");
@@ -157,7 +167,7 @@ export function projectBitmaps(symbols) {
 }
 export function decodeBitmap(encoded) {
   const bytes = bitmapBytes(encoded);
-  bitmapSize(bytes);
+  imageSize(bytes, true);
   return createImageBitmap(new Blob([bytes]));
 }
 

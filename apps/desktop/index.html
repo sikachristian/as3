@@ -710,6 +710,11 @@
           <option value="1280x720">1280 × 720　 /　 24 fps</option>
           <option value="1920x1080">1920 × 1080　 /　 24 fps</option>
         </select>
+        <select id="newLanguage" aria-label="Project language">
+          <option value="3">ActionScript 3.0</option>
+          <option value="2">ActionScript 2.0</option>
+          <option value="1">ActionScript 1.0</option>
+        </select>
         <div class="dialogActions">
           <button type="button" data-close>Cancel</button
           ><button class="primary" id="confirmnew">Create</button>
@@ -1344,15 +1349,23 @@
     </dialog>
     <dialog id="code">
       <div class="bar">
-        <b>Actions · AS3</b
+        <b id="actionsTitle">Actions · AS3</b
         ><button class="closeWindow" data-close aria-label="Close">×</button>
       </div>
       <div class="codeTabs">
+        <select id="actionVersion" aria-label="Project language" title="Changes the entire project. Existing scripts are kept verbatim.">
+          <option value="3">ActionScript 3.0</option>
+          <option value="2">ActionScript 2.0</option>
+          <option value="1">ActionScript 1.0</option>
+        </select>
+        <button id="instanceSource" hidden aria-pressed="false">Selected instance</button>
         <button id="frameSource" aria-pressed="true">Current frame</button
         ><button id="mainSource" aria-pressed="false">Main.as</button>
         <button id="manageSources">Classes &amp; interfaces</button>
+        <button id="restoreFrame" hidden title="Load the original FLA action into the editor for review">Recovered frame</button>
         <button id="formatScript" title="Format the active ActionScript source">Format</button>
       </div>
+      <small id="classicHint" hidden></small>
       <div class="codeBody">
         <pre id="lineNumbers" aria-hidden="true"></pre>
         <textarea

@@ -27,7 +27,10 @@ function attribute(value) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
-function cell(index, content, label, marker) {
+function action(code) {
+  return code ? "<Actionscript><script>" + attribute(code) + "</script></Actionscript>" : "";
+}
+function cell(index, content, label, marker, code) {
   return (
     '<DOMFrame index="' +
     index +
@@ -39,7 +42,7 @@ function cell(index, content, label, marker) {
       : label
         ? '" name="' + attribute(label) + '" labelType="name'
         : "") +
-    '" duration="1" keyMode="9728"><elements>' +
+    '" duration="1" keyMode="9728">' + action(code) + "<elements>" +
     content +
     "</elements></DOMFrame>"
   );
@@ -58,10 +61,12 @@ export function writeXfl(doc, pose, matrix, scenes) {
     root = scene.symbols[scene.root],
     files = [],
     seen = new Map();
+  const classic = [1, 2].includes(doc.actionScriptVersion);
   supported(
     root.children.length &&
       root.children.length * root.frames <= 12000 &&
-      !Object.keys(doc.actions).length,
+      (classic || !Object.keys(doc.actions).length) &&
+      !Object.keys(doc.classicSources ?? {}).length,
   );
   const layers = scenes.map(() => "");
   let includes = "";
@@ -80,7 +85,12 @@ export function writeXfl(doc, pose, matrix, scenes) {
       );
     labelLayers.set(f, layer);
   }
+  // The writer emits a separate copy of each handler on every frame.
+  let handlerBudget = 8 * 1024 * 1024;
   for (const p of root.children) {
+    const handler = action(classic && p.instanceActions);
+    handlerBudget -= handler.length * root.frames;
+    supported(handlerBudget >= 0);
     const d = scene.symbols[p.symbol];
     supported(
       identifier(p.name) &&
@@ -118,7 +128,7 @@ export function writeXfl(doc, pose, matrix, scenes) {
           "DOMSymbolItem",
           { name, symbolType: "movie clip" },
           "<timeline>" +
-            timeline(name, frames("Art", cell(0, shape))) +
+            timeline(name, frames("Art", cell(0, shape, null, null, classic && d.actions?.[1]))) +
             "</timeline>",
         ),
       ]);
@@ -150,12 +160,13 @@ export function writeXfl(doc, pose, matrix, scenes) {
           m.f +
           '"/></matrix><color><Color alphaMultiplier="' +
           v.alpha +
-          '"/></color></DOMSymbolInstance>';
+          '"/></color>' + handler + "</DOMSymbolInstance>";
         keys += cell(
           index,
           v.visible ? instance : "",
           p === labelLayers.get(frame) && labels.get(frame),
           p.frameMarkers?.[frame],
+          classic && p === root.children[0] && doc.actions[frame],
         );
       }
       layers[i] = frames(p.name, keys, p) + layers[i];
@@ -171,6 +182,7 @@ export function writeXfl(doc, pose, matrix, scenes) {
         frameRate: scene.fps,
         backgroundColor: root.art[0][5],
         xflVersion: "2.2",
+        ...(classic && { asVersion: doc.actionScriptVersion }),
       },
       "<symbols>" +
         includes +

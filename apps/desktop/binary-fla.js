@@ -1,3 +1,4 @@
+import { recoverActions } from "./legacy-actions.js";
 import { check, matrix, geometry } from "./binary-geometry.js";
 import { readLegacyBitmaps } from "./binary-bitmap.js";
 import { view, checkFlaSize, streams } from "./binary-container.js";
@@ -24,6 +25,7 @@ export async function recoverStreams(files, filename, main, limits = {}) {
     symbols = {},
     index = new Map(),
     scripts = [],
+    owners = [],
     warnings = [];
   const { images, skipped, references } = await readLegacyBitmaps(files);
   for (const [id, bitmap] of images) symbols["bitmap" + id] = bitmap;
@@ -50,6 +52,7 @@ export async function recoverStreams(files, filename, main, limits = {}) {
       blank: b.length >= 93 && b[88] === 5 && view(b).getUint32(89, true) === 0,
       layers: records(b, allowance, page ? "Scene 1" : title, scripts, id),
     });
+    while (owners.length < scripts.length) owners.push(id);
   }
   check(index.has("scene"));
   const linked = await companionSymbols(
@@ -137,7 +140,7 @@ export async function recoverStreams(files, filename, main, limits = {}) {
   } = recoverMedia({ files, limits, symbols, index, allowance, unresolved });
   const omitted = skippedSymbols + skippedMedia;
   warnings.push(
-    "Binary FLA recovery · approximate vectors and timing. Text uses the first run style and local fonts. Scripts are inactive. Some media and effects excluded.",
+    "Binary FLA recovery · approximate vectors and timing. Text uses the first run style and local fonts. Some media and effects excluded.",
   );
 
   if (videos.length)
@@ -180,7 +183,7 @@ export async function recoverStreams(files, filename, main, limits = {}) {
     }
     if (score >= 8) break;
   }
-  return {
+  return recoverActions({
     name,
     main,
     actions: {},
@@ -221,7 +224,7 @@ export async function recoverStreams(files, filename, main, limits = {}) {
         omitted: omitted + allowance.skips,
       },
     },
-  };
+  }, meta.actionScriptVersion, owners);
 }
 
 export {

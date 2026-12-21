@@ -125,24 +125,34 @@ export function createInstanceControls(
           refresh();
         }).className = "wide";
     }
-    if (!d.button && !d.field && !d.bitmap && !d.bitmapFill && !d.video)
-      field("AS3 class", d.linkage ?? "", (value) => {
+    const version = session.doc.actionScriptVersion ?? 3;
+    const classKey = version === 2 ? "classicClass" : "linkage";
+    if (version !== 3)
+      field("Linkage ID", d.classicLinkage ?? "", (value) => {
+        const id = value.trim();
+        if (id && Object.values(session.scene.symbols).some(other => other !== d && other.classicLinkage === id))
+          return note("Use a unique Library linkage ID.");
+        if (id) d.classicLinkage = id;
+        else delete d.classicLinkage;
+      });
+    if (version !== 1 && !d.button && !d.field && !d.bitmap && !d.bitmapFill && !d.video)
+      field("AS" + version + " class", d[classKey] ?? "", (value) => {
         const name = value.trim();
         if (!name) {
-          delete d.linkage;
+          delete d[classKey];
           return;
         }
         if (
           !/^[A-Z][A-Za-z0-9_]*$/.test(name) ||
-          Object.hasOwn(session.doc.sources ?? {}, name) ||
+          (version === 3 && Object.hasOwn(session.doc.sources ?? {}, name)) ||
           Object.values(session.scene.symbols).some(
-            (def) => def !== d && def.linkage === name,
+            (def) => def !== d && def[classKey] === name,
           )
         )
           return note(
-            "Choose a unique AS3 class starting with a capital letter.",
+            "Choose a unique AS" + version + " class starting with a capital letter.",
           );
-        d.linkage = name;
+        d[classKey] = name;
       });
     const choices = {};
     for (const [id, def] of Object.entries(session.scene.symbols)) {

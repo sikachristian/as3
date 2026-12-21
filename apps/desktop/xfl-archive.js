@@ -11,6 +11,14 @@ const imageMember = /^LIBRARY\/.*\.(png|jpe?g|gif)$/i;
 // Index local media caches without inflating unreferenced members.
 const cacheMember = /^bin\/[^/\\]+\.dat$/i;
 const audioMember = /^LIBRARY\/.*\.(wav|mp3)$/i;
+// PublishSettings is optional and has no XFL namespace. It may also be
+// missing or malformed in third-party exports. Read only the language flag.
+function readSettings(docs, bytes) {
+  const text = new TextDecoder().decode(bytes);
+  if (/<!DOCTYPE/i.test(text)) return;
+  const xml = new DOMParser().parseFromString(text, "application/xml");
+  docs.actionScriptVersion = Number(xml.querySelector("ActionScriptVersion")?.textContent);
+}
 function parseMember(bytes) {
   const text = new TextDecoder().decode(bytes);
   supported(!/<!DOCTYPE/i.test(text));
@@ -36,6 +44,10 @@ export async function folderMembers(files) {
           size: file.size,
           read: async () => new Uint8Array(await file.arrayBuffer()),
         });
+      continue;
+    }
+    if (path === "PublishSettings.xml" && file.size <= 1048576) {
+      readSettings(docs, await file.arrayBuffer());
       continue;
     }
     const image = imageMember.test(path);
@@ -131,6 +143,10 @@ export async function unpack(file) {
     }
     if (cacheMember.test(name)) {
       (docs.mediaData ??= new Map()).set(name, { size, read });
+      continue;
+    }
+    if (name === "PublishSettings.xml" && size <= 1048576) {
+      readSettings(docs, await read());
       continue;
     }
     const image = imageMember.test(name);

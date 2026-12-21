@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { validateScene } from "../../packages/scene/validate.js";
+import { classicBundle } from "../../packages/compiler/classic.js";
 
 function example(name) {
   const dir = "examples/" + name;
@@ -26,14 +27,25 @@ function example(name) {
   return { name, scene, actions, main: read("src/Main.as") };
 }
 
+function encodePlayer(scene, player) {
+  const fonts = embeddedFonts(scene);
+  const bundle = fonts
+    ? Buffer.from("await Promise.all([...document.fonts].map(face=>face.load()));\n" + player).toString("base64")
+    : player.toString("base64");
+  return { fonts, bundle };
+}
+
 // Standalone exports and the interactive proof of concept use the same player.
-export async function compilePlayer({ scene, main, actions, sources = {}, debug, audioProfiles }) {
+export async function compilePlayer({ scene, main, actions, sources = {}, debug, audioProfiles, actionScriptVersion = 3, classicSources }) {
   const folder = fs.mkdtempSync(join(tmpdir(), "flashERAS-job-"));
   try {
     const root = scene.symbols[scene.root];
     root.scripts = {};
     validateScene(scene);
     if (audioProfiles) await publishAudio(scene, audioProfiles, folder);
+    assert([1, 2, 3].includes(actionScriptVersion), "Unknown ActionScript version");
+    if (actionScriptVersion !== 3)
+      return encodePlayer(scene, await classicBundle(scene, actions, actionScriptVersion, classicSources));
     for (const src of [main, ...Object.values(actions)])
       assert(
         typeof src === "string" && !/\binclude\b|\[\s*Embed\b/i.test(src),
@@ -67,12 +79,7 @@ export async function compilePlayer({ scene, main, actions, sources = {}, debug,
       [resolve("packages/compiler/build.js"), "project", "--studio"],
       { cwd: folder, env, timeout: 45000, windowsHide: true },
     );
-    const fonts = embeddedFonts(scene);
-    const player = fs.readFileSync(folder + "/dist/bundle.js");
-    const bundle = fonts
-      ? Buffer.from("await Promise.all([...document.fonts].map(face=>face.load()));\n" + player).toString("base64")
-      : player.toString("base64");
-    return { fonts, bundle };
+    return encodePlayer(scene, fs.readFileSync(folder + "/dist/bundle.js"));
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
@@ -249,6 +256,7 @@ const files = {
   "/binary-text.js": "apps/desktop/binary-text.js",
   "/binary-bitmap.js": "apps/desktop/binary-bitmap.js",
   "/binary-fla.js": "apps/desktop/binary-fla.js",
+  "/legacy-actions.js": "apps/desktop/legacy-actions.js",
   "/xfl.js": "apps/desktop/xfl.js",
   "/xfl-timeline.js": "apps/desktop/xfl-timeline.js",
   "/ag-psd.js": "node_modules/ag-psd/dist/bundle.js",
