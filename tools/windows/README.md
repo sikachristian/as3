@@ -1,5 +1,7 @@
 # flashERAS for Windows x64
 
+**1.0 RC · Build 1016** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1016`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
+
 The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared desktop package](../desktop.py) supplies the same editor, AS3 compiler and player, examples, Cutroom sample and menu commands as the Mac build. The host starts its bundled Node server on a private loopback address. Its input pipe closes when the window exits. AS3 compilation uses a separate temporary directory per request and needs no npm installation or symlink privilege.
 
 ## Build the installer

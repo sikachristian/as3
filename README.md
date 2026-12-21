@@ -4,13 +4,52 @@
 
 flashERAS is a free, open-source animation and interactive app editor. It brings the Flash authoring workflow to modern browsers. Draw a scene, turn artwork into reusable symbols, and use ActionScript 3 to decide what happens when somebody clicks, drags, or plays a sound. The compiler turns supported AS3 into JavaScript. Your audience needs no Flash Player.
 
-**[Download flashERAS 1.0 RC for Mac](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg)** · Apple silicon · macOS 14 or later · Signed and notarized
+## Get flashERAS 1.0 RC
 
-**[Windows x64 installer](#install-on-windows)** · Windows 10 and 11 · Preview build · Unsigned
+| Platform | Build | How to get it |
+| --- | --- | --- |
+| Windows 10 and Windows 11 · x64 | 1016 · Unsigned preview | [Build and install the Windows EXE](#install-on-windows) |
+| macOS 14 or later · Apple silicon | 1010 · Signed and notarized | [Download the Mac DMG](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) · [Install on Mac](#install-on-mac) |
 
-[Mac release notes and checksum](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Run from source](#run-locally) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
+The [public release](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) currently offers the Mac DMG and its checksum only. For the latest editor and examples on either platform, [run from source](#run-locally).
+
+[Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
 
 ![Orbit Mixer’s Flux preset on the Stage with the Library open and all 180 frames fitted to the timeline](docs/images/flasheras-editor.png)
+
+## Install on Windows
+
+**Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1016 passed [limited tests under Wine](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
+
+### Get the installer
+
+Use the [Windows build guide](tools/windows/README.md#build-the-installer) to create `artifacts/windows/flashERAS-1.0-RC-Setup-x64.exe` and `SHA256.txt` from the current source. If a [Windows installer workflow](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22) has passed for your commit, sign in to GitHub and download **flashERAS-Windows-x64** under **Artifacts** on that run.
+
+### Install and launch
+
+1. Check that [Microsoft .NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) or later is installed. Setup downloads the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if it is missing. For an offline installation, run Microsoft’s x64 Evergreen Standalone Installer first.
+2. If you received a ZIP, extract it. In the folder containing the EXE, run `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe -Algorithm SHA256` in PowerShell. Compare the hash with `SHA256.txt` before running Setup. The preview is unsigned, so Windows may show an unknown publisher warning.
+3. Run **flashERAS-1.0-RC-Setup-x64.exe**. Setup installs in `%LOCALAPPDATA%\Programs\flashERAS` for your account and adds a Start menu shortcut. You can also select **Create a desktop shortcut**.
+4. Open **Start → flashERAS**. Check **Help → About flashERAS** for the build number. Open **Orbit Mixer** and press **Ctrl+R** to try the interactive controls.
+
+The installer includes Node.js, Java 17, Apache Royale and the AS3 formatter. For timeline conversion, add FFmpeg and ffprobe to your `PATH`, then restart flashERAS. The optional background renderer requires Chrome.
+
+### Windows shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| New project / Open project | **Ctrl+N** / **Ctrl+O** |
+| Save / Save As | **Ctrl+S** / **Ctrl+Shift+S** |
+| Create a Library symbol | **Ctrl+F8** |
+| Test Movie | **Ctrl+R** |
+| Export an editable `.as3studio` project | **Ctrl+Shift+E** |
+| Publish HTML or a web app | **Ctrl+Shift+P** |
+| Open video export settings | **Ctrl+Shift+M** |
+| Open Edge DevTools | **F12** |
+
+**Moving between computers?** The Save command keeps projects in `%USERPROFILE%\.as3-studio`. Use **File → Export Project** to make a portable copy, then **Open Project** on the other computer.
+
+**Updating or removing flashERAS?** Close the editor before running a newer installer. To uninstall, find **flashERAS** under **Settings → Apps** and choose **Uninstall**. The local project archive stays in your profile.
 
 ## Install on Mac
 
@@ -18,20 +57,9 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 2. Choose a demo and click **Test Movie** to run the interactive project. Use **Play** to preview the timeline without running scripts.
 3. Use **File → Save** for the local [project archive](docs/project-archive.md) or **File → Export Project** for a portable `.as3studio` file.
 
-The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Java and Apache Royale. Chrome is optional for background rendering. Install FFmpeg and ffprobe separately for MP4, MOV, GIF and media conversion.
+The [public DMG](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) is build 1010. The [Mac packaging guide](tools/mac/README.md) covers build 1015 with Cutroom. The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Java and Apache Royale. The optional background renderer requires Chrome. Install FFmpeg and ffprobe separately for MP4, MOV, GIF and media conversion.
 
 **Upgrading from the browser launcher?** Save browser-only drafts to Saved Projects or export a project file before switching. The local archive is shared. Browser storage is separate. You’ll still see the earlier name AS3 Studio in some developer tools, paths and documents.
-
-## Install on Windows
-
-1. Follow the [Windows build guide](tools/windows/README.md) to create the installer locally. When a [Windows installer build](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22) succeeds, signed-in GitHub users can also download **flashERAS-Windows-x64** under **Artifacts** for that run.
-2. Extract the ZIP if you downloaded one. In the installer folder, compare the result of `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe` in PowerShell with `SHA256.txt`. This preview is unsigned. Windows may show an unknown publisher warning.
-3. Run **flashERAS-1.0-RC-Setup-x64.exe**. Setup installs for your Windows account. It requires .NET Framework 4.8 and installs Microsoft Edge WebView2 if missing, which needs an internet connection. Node.js, the Java 17 runtime, Apache Royale and the AS3 formatter are included.
-4. Launch **flashERAS** from Start. Choose **Orbit Mixer** and press **Ctrl+R** to test the controls. Try **Examples → Interactive → Cutroom → Test Movie → Open sample** to edit the bundled video sequence.
-
-**Ctrl+S** saves to the local archive in `%USERPROFILE%\.as3-studio`. Use **Ctrl+Shift+E** to export an editable `.as3studio` project for Mac or Windows. **Ctrl+Shift+P** opens Publish. **Ctrl+Shift+M** opens video export settings. For timeline conversion install FFmpeg and ffprobe on your PATH, then restart flashERAS. The background renderer also requires Chrome.
-
-Close the editor before updating. Use **Settings → Apps → flashERAS → Uninstall** to remove the program. Saved projects stay in your profile.
 
 ## Try the demos
 
@@ -82,7 +110,7 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 ### Clockbloom
 
-**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. On Windows, in the current source build or on Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. On Windows, in the current source build or on Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (Ctrl+R on Windows or ⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
 
 ![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
 
@@ -176,7 +204,7 @@ See the [Mac packaging guide](tools/mac/README.md) and the [Windows installer gu
 | Text and controls | Break text into characters and editable outlines, set typography and alignment, build input fields and buttons, handle text changes and selection, and wire keyboard and pointer events to actions. |
 | Video | Place video on the stage, in the Library or on a tracing guide. Sample FLV and browser video, extract an editable stereo track, resize, relink, trim synchronized instances, add playback controls, scrub and trigger custom and embedded FLV cues. |
 | Accessibility | Set names, descriptions, tab order and keyboard navigation inside containers. Hide decorative objects from the published accessibility tree. |
-| AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Chrome DevTools. Simulate keys, motion, location and two-finger input. |
+| AS3 development | Edit default-package classes and interfaces. Debug mapped frame scripts in Edge DevTools on Windows, Web Inspector on Mac or Chrome DevTools in the browser. Simulate keys, motion, location and two-finger input. |
 | Sound | Drop WAV or MP3 clips on the stage or timeline, mix independent layers on the same frame, trigger sounds on button state changes, loop sounds, split and move streams, replace shared sources, drag stereo envelope points and trim markers, audition the mix, set pan and repeat count, and choose Event, Start, Stop or Stream cues. |
 | Figma | Import selected frames or components from plugin JSON, preserve supported nested groups and layer order, then place editable parts or linked MovieClips. See the [supported subset](apps/figma/README.md). |
 
@@ -286,6 +314,8 @@ Start with a small reproducible project and the expected result. For compatibili
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
 ### Run the tests
+
+For the Windows preview, see [Verify a build](tools/windows/README.md#verify-a-build). The installer test uses a clean Windows account to install the app, exercise the editor and WebView2, then check updating and uninstalling.
 
 After [local setup](#run-locally), install Chrome, unzip, FFmpeg with libx264 and AAC, and ffprobe. Set `CHROME_BIN` for a custom Chromium executable. Run `npm test` before opening a pull request. It includes the Orbit Mixer and Pulse Grid offline export tests. Run those alone with `node tests/browser/mac-exports.js`.
 
