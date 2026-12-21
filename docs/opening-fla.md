@@ -59,19 +59,32 @@ node tests/ending-import.js "/path/to/Ending P1.fla"
 
 ## CandyBar Adventure verification
 
-The [original FLA and SWF](https://bfdi.tv/assets/) are separate files. Open the FLA for editing and use the SWF for the original game. The source is unfinished.
+The [BFDI source archive](https://bfdi.tv/assets/) provides separate files for Firey’s Candy Bar Adventure. The source is unfinished. Keep both files so you can compare the imported project with the original game.
+
+- **Original game.** Choose **Projects → Play SWF** and select `CandyBarAdventure.swf`. Click **Play** and look for **Eat!** and **Unwrap**. The bundled Ruffle player runs the compiled movie locally with network access disabled.
+- **Editable source.** Choose **Open project…** and select `CandyBarAdventure.fla`. The import status should read **AS2 · 18 of 18 actions linked**. Use **Fit** to see the full timeline. Check **Actions → Current frame** at frame 46, then close Actions. **Test Movie** and **Publish → Standalone HTML** run the recovered scripts through the flashERAS interpreter.
+
+In one Mac build 1018 check, **Test Movie** stalled at **Compiling ActionScript…** for this FLA. If that happens, save first if possible. **Window → Reload Editor…** returns to Projects and can discard unsaved edits. Use **Play SWF** to play the original.
+
+### Check the imported timeline
 
 - Stage size is 550 × 400 at 18 fps. The document has 26 layers, 1,040 frames and 1,396 layer keyframes including blank exposures.
 - Frame 1 shows the sky. Check the title at 41, the character holding the wrapper at 135, and the ending at 1,040.
 - Groozy masks Foozy, Roozy and Kabloozy. The two Poozy rows are distinct source layers.
 - Sound markers fall on frames 78, 149, 213, 393 and 456. The imported previews are mono at 11,025 Hz. The source retains full-quality audio.
 
-Run the regression check from the repository root with Node and a local copy of the source.
+### Repeat the playback checks
+
+After [local setup](../README.md#run-locally), run these commands from the repository root in a POSIX shell. Use trusted local copies. You can omit either environment variable to skip that file’s browser check.
 
 ```sh
 node tests/candybar-import.js "/path/to/CandyBarAdventure.fla"
-CANDY_FLA="/path/to/CandyBarAdventure.fla" npm run test:languages
+CANDY_FLA="/path/to/CandyBarAdventure.fla" \
+ORIGINAL_SWF="/path/to/CandyBarAdventure.swf" \
+npm run test:languages
 ```
+
+The FLA check fits the timeline and follows the same five clicks in Test Movie and in the offline HTML export. It waits for the title at frame 46, then checks that the movie stops at frames 148, 392, 212, 392 and 455 in order. The separate SWF check starts the player, waits for its canvas, pauses and closes it. Try the [first choice](../README.md#play-an-original-as2-game) yourself to check the SWF controls.
 
 ## Resaved files and detailed vector exports
 

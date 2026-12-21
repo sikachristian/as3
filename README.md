@@ -77,6 +77,15 @@ Both [desktop installers](#get-flasheras-10-rc) include local SWF playback and e
 
 Try the [AS1 frame action](docs/classic-actionscript.md#try-a-frame-action) or the [clickable AS2 clip](docs/classic-actionscript.md#make-a-clickable-clip-in-as2). The [compatibility guide](docs/classic-actionscript.md#compatibility-by-feature) lists tested operations and remaining limits. Some Flash APIs, component libraries and external services remain unavailable.
 
+### Play an original AS2 game
+
+Try **Firey’s Candy Bar Adventure** with your own copy of the [original files](docs/opening-fla.md#candybar-adventure-verification). The game files stay outside this repository.
+
+1. **Play the original.** From **Projects → Play SWF**, select `CandyBarAdventure.swf`. Click **Play** on the wrapper, then choose **Eat!** or **Unwrap**. Use **Restart** to try the other choice.
+2. **Explore the source.** Close the player and use **Open project…** to select `CandyBarAdventure.fla`. Check for **AS2 · 18 of 18 actions linked**. Click **Fit** on the timeline to see all 1,040 frames.
+3. **Find the first decision.** Enter `46` in **Frame**, press **Tab** and open **Actions → Current frame**. The `stop()` call holds the title screen until you click **Play**. On frame 148 another `stop()` waits for your choice.
+4. **Run the source.** Close Actions and choose **Test Movie** to run the imported scripts or **Publish → Standalone HTML** to play offline in a browser. Keep your edits in a separate copy with **File → Export Project**.
+
 ## Try the demos
 
 ### Petal Post
@@ -101,7 +110,7 @@ Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloa
 
 To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
 
-To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on either platform. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The public Mac DMG (build 1010) predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on either platform. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
 
 ### More interactive demos
 
@@ -346,7 +355,7 @@ npm run test:cutroom
 npm run test:petal-post
 ```
 
-The language suite imports synthetic binary and ZIP FLAs, checks local classes, includes and instance edits, then tests saved projects, offline rendering, controls, AS3 switching and generated AVM1 movies. Run `npm run test:fla -- "/path/to/folder"` for a read-only import and compile report on your own files. See [testing with an original FLA](docs/classic-actionscript.md#run-the-checks) for the optional click-through test.
+The language suite imports synthetic binary and ZIP FLAs, checks local classes, includes and instance edits, then tests saved projects, offline rendering, controls, AS3 switching and generated AVM1 movies. Run `npm run test:fla -- "/path/to/folder"` for a read-only import and compile report on your own files. The optional [CandyBar Adventure checks](docs/opening-fla.md#repeat-the-playback-checks) run five clicks in both Test Movie and the offline HTML export. They also check local SWF playback separately.
 
 In the [build 1018 checks](docs/classic-actionscript.md#build-1018-checks), 92 local FLAs imported and all 52 projects identified as AS2 compiled. The collection check leaves scripts inactive. Separate playback tests cover AS1 and AS2.
 

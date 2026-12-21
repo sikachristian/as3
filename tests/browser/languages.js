@@ -16,6 +16,35 @@ import { checkClassicRender } from "./classic-render.js";
 import { checkLocalFiles } from "./local-files.js";
 import { checkSwf } from "./swf-preview.js";
 
+async function loadPlayer() {
+  window.player = (await import(document.querySelector("script").src)).player;
+}
+
+async function checkAdventure(movie, mouse) {
+  const stopAt = (frame) =>
+    movie.waitForFunction(
+      (n) => player.root.currentFrame === n && !player.root.isPlaying,
+      frame,
+      { timeout: 35000 },
+    );
+  await stopAt(46);
+  // Test Movie centers the 550 × 400 Stage inside a resizable iframe.
+  const stage = await movie.locator("canvas").first().boundingBox();
+  for (const [x, y, frame] of [
+    [282, 328, 148],
+    [427, 243, 392],
+    [471, 31, 212],
+    [436, 248, 392],
+    [471, 95, 455],
+  ]) {
+    await mouse.click(
+      stage.x + (x * stage.width) / 550,
+      stage.y + (y * stage.height) / 400,
+    );
+    await stopAt(frame);
+  }
+}
+
 function verifyArchive() {
   const empty = { scene: {}, legacy: { scripts: [] } };
   assert.equal(recoverActions(empty, 2, []), empty);
@@ -253,11 +282,7 @@ export async function checkLanguages(map, instrument, remote) {
     await q.context().setOffline(true);
     await q.goto(pathToFileURL(file).href);
     await q.locator("canvas").first().waitFor();
-    await q.evaluate(async () => {
-      window.player = (
-        await import(document.querySelector("script").src)
-      ).player;
-    });
+    await q.evaluate(loadPlayer);
     return q;
   };
   try {
@@ -502,30 +527,20 @@ export async function checkLanguages(map, instrument, remote) {
     if (process.env.CANDY_FLA) {
       await click("projects");
       await open(process.env.CANDY_FLA);
-      assert.match(await p.innerText("#note"), /18 of 18 actions linked/);
+      assert.match(await p.innerText("#note"), /AS2 · 18 of 18 actions linked/);
+      await click("fitTimeline");
+      await run();
+      const preview = await (
+        await p.waitForSelector("#movie iframe")
+      ).contentFrame();
+      await preview.evaluate(loadPlayer);
+      await checkAdventure(preview, p.mouse);
+      await close();
+      console.log("Original AS2 adventure passed five clicks in Test Movie");
       const movie = await published();
-      const stopAt = (f) =>
-        movie.waitForFunction(
-          (frame) =>
-            player.root.currentFrame === frame && !player.root.isPlaying,
-          f,
-          { timeout: 35000 },
-        );
-      await stopAt(46);
-      await movie.mouse.click(282, 328);
-      await stopAt(148);
-      await movie.mouse.click(427, 243);
-      await stopAt(392);
-      await movie.mouse.click(471, 31);
-      await stopAt(212);
-      await movie.mouse.click(436, 248);
-      await stopAt(392);
-      await movie.mouse.click(471, 95);
-      await stopAt(455);
+      await checkAdventure(movie, movie.mouse);
       await movie.close();
-      console.log(
-        "Original binary adventure reached all five stops using real mouse clicks",
-      );
+      console.log("Original AS2 adventure passed five clicks in offline HTML");
     }
     assert.deepEqual(errors, []);
   } finally {
