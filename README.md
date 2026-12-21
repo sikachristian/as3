@@ -6,14 +6,13 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 
 ## Get flashERAS 1.0 RC
 
-| Platform | Build | How to get it |
-| --- | --- | --- |
-| Windows 10 and Windows 11 · x64 | 1016 · Unsigned preview | [Build and install the Windows EXE](#install-on-windows) |
-| macOS 14 or later · Apple silicon | 1010 · Signed and notarized | [Download the Mac DMG](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) · [Install on Mac](#install-on-mac) |
+| [Download for Windows (.exe)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) | [Download for Mac (.dmg)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) |
+| --- | --- |
+| Windows 10 and 11 · x64 | macOS 14 or later · Apple silicon |
+| Build 1016 · Unsigned preview | Build 1010 · Signed and notarized |
+| [Install on Windows](#install-on-windows) · [Windows SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt) | [Install on Mac](#install-on-mac) · [Mac SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256.txt) |
 
-The [public release](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) currently offers the Mac DMG and its checksum only. For the latest editor and examples on either platform, [run from source](#run-locally).
-
-[Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
+[Release notes](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Run from source](#run-locally) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
 
 ![Orbit Mixer’s Flux preset on the Stage with the Library open and all 180 frames fitted to the timeline](docs/images/flasheras-editor.png)
 
@@ -21,14 +20,12 @@ The [public release](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc
 
 **Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1016 passed [limited tests under Wine](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
 
-### Get the installer
-
-Use the [Windows build guide](tools/windows/README.md#build-the-installer) to create `artifacts/windows/flashERAS-1.0-RC-Setup-x64.exe` and `SHA256.txt` from the current source. If a [Windows installer workflow](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22) has passed for your commit, sign in to GitHub and download **flashERAS-Windows-x64** under **Artifacts** on that run.
+[Download the Windows installer](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) and its [SHA-256 checksum](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt). To build the installer yourself, follow the [Windows build guide](tools/windows/README.md#build-the-installer).
 
 ### Install and launch
 
 1. Check that [Microsoft .NET Framework 4.8](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48) or later is installed. Setup downloads the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) if it is missing. For an offline installation, run Microsoft’s x64 Evergreen Standalone Installer first.
-2. If you received a ZIP, extract it. In the folder containing the EXE, run `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe -Algorithm SHA256` in PowerShell. Compare the hash with `SHA256.txt` before running Setup. The preview is unsigned, so Windows may show an unknown publisher warning.
+2. In the folder containing the EXE, run `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe -Algorithm SHA256` in PowerShell. Compare the hash with `SHA256-Windows-x64.txt` before running Setup. The preview is unsigned, so Windows may show an unknown publisher warning.
 3. Run **flashERAS-1.0-RC-Setup-x64.exe**. Setup installs in `%LOCALAPPDATA%\Programs\flashERAS` for your account and adds a Start menu shortcut. You can also select **Create a desktop shortcut**.
 4. Open **Start → flashERAS**. Check **Help → About flashERAS** for the build number. Open **Orbit Mixer** and press **Ctrl+R** to try the interactive controls.
 
@@ -85,7 +82,7 @@ Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloa
 
 To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
 
-To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on Windows, in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The earlier public RC predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on Windows, in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The public Mac DMG (build 1010) predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
 
 ### More interactive demos
 
