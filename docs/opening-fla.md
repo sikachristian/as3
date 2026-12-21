@@ -1,6 +1,6 @@
 # Opening an FLA in flashERAS
 
-**flashERAS 1.0 RC · Build 1018**
+**flashERAS 1.0 RC · Build 1018 and newer source builds**
 
 Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** per file, including each file in a companion pair. Large documents need additional memory for decoded media and timelines. Limits on decoded content and unsupported records still apply.
 
@@ -64,7 +64,15 @@ The [BFDI source archive](https://bfdi.tv/assets/) provides separate files for F
 - **Original game.** Choose **Projects → Play SWF** and select `CandyBarAdventure.swf`. Click **Play** and look for **Eat!** and **Unwrap**. The bundled Ruffle player runs the compiled movie locally with network access disabled.
 - **Editable source.** Choose **Open project…** and select `CandyBarAdventure.fla`. The import status should read **AS2 · 18 of 18 actions linked**. Use **Fit** to see the full timeline. Check **Actions → Current frame** at frame 46, then close Actions. **Test Movie** and **Publish → Standalone HTML** run the recovered scripts through the flashERAS interpreter.
 
-In one Mac build 1018 check, **Test Movie** stalled at **Compiling ActionScript…** for this FLA. If that happens, save first if possible. **Window → Reload Editor…** returns to Projects and can discard unsaved edits. Use **Play SWF** to play the original.
+### Test Movie on Mac
+
+The [updated source build](../README.md#run-locally) hides the inactive editor while Actions, Publish or Test Movie is open. This prevents WebKit from getting stuck checking thousands of timeline buttons behind the dialog.
+
+1. With the timeline fitted, select frame 46. Open **Actions → Current frame**, look for `stop()` and press **Escape**.
+2. Press **⌘R** to run **Test Movie**. Click **Play** on the wrapper and wait for **Eat!** and **Unwrap** to appear.
+3. Click **×** to close the preview. The editor should still show frame 46 with **Fit** selected.
+
+The Mac download for build 1018 can stall at **Compiling ActionScript…**. Save any edits before testing on that build. If the editor stops responding, **Window → Reload Editor…** returns to Projects and can discard unsaved edits.
 
 ### Check the imported timeline
 
@@ -84,7 +92,9 @@ ORIGINAL_SWF="/path/to/CandyBarAdventure.swf" \
 npm run test:languages
 ```
 
-The FLA check fits the timeline and follows the same five clicks in Test Movie and in the offline HTML export. It waits for the title at frame 46, then checks that the movie stops at frames 148, 392, 212, 392 and 455 in order. The separate SWF check starts the player, waits for its canvas, pauses and closes it. Try the [first choice](../README.md#play-an-original-as2-game) yourself to check the SWF controls.
+Even without the original files, `npm run test:languages` opens a generated 1,040-frame AS2 project, checks Actions and Publish, simulates a failed compile, then retries Test Movie and verifies the frame and zoom after closing it.
+
+With `CANDY_FLA` set, the test checks the script at frame 46 and follows the same five clicks in Test Movie and in the offline HTML export. It waits for the title at frame 46, then checks that the movie stops at frames 148, 392, 212, 392 and 455 in order. The separate SWF check starts the player, waits for its canvas, pauses and closes it. Try the [first choice](../README.md#play-an-original-as2-game) yourself to check the SWF controls.
 
 ## Resaved files and detailed vector exports
 

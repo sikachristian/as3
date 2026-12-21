@@ -190,6 +190,12 @@ dialog .closeWindow,
   background: var(--field);
   border-radius: 12px;
 }
+/* Mac WebKit can stall checking thousands of background frame buttons
+   for accessibility while a modal is open. Keep the project mounted,
+   but remove it from layout until the last script/preview dialog closes. */
+#work:has(~ :is(#code, #publishDialog, #movie)[open]) {
+  display: none;
+}
 #movie {
   width: min(896px, 96vw);
   min-height: min(470px, 90dvh);

@@ -84,7 +84,10 @@ Try **Firey’s Candy Bar Adventure** with your own copy of the [original files]
 1. **Play the original.** From **Projects → Play SWF**, select `CandyBarAdventure.swf`. Click **Play** on the wrapper, then choose **Eat!** or **Unwrap**. Use **Restart** to try the other choice.
 2. **Explore the source.** Close the player and use **Open project…** to select `CandyBarAdventure.fla`. Check for **AS2 · 18 of 18 actions linked**. Click **Fit** on the timeline to see all 1,040 frames.
 3. **Find the first decision.** Enter `46` in **Frame**, press **Tab** and open **Actions → Current frame**. The `stop()` call holds the title screen until you click **Play**. On frame 148 another `stop()` waits for your choice.
-4. **Run the source.** Close Actions and choose **Test Movie** to run the imported scripts or **Publish → Standalone HTML** to play offline in a browser. Keep your edits in a separate copy with **File → Export Project**.
+4. **Run the source.** Close Actions and choose **Test Movie** (**⌘R** on Mac or **Ctrl+R** on Windows). Click **Play** on the wrapper and choose **Eat!** or **Unwrap**. Close the preview with **×** to return to the same frame and timeline zoom.
+5. **Keep a copy.** Use **File → Export Project** to save your edits or **Publish → Standalone HTML** to play offline in a browser.
+
+**Mac preview fix.** The [source build](#run-locally) hides the editor while Actions, Publish or Test Movie is open. This keeps WebKit responsive on long timelines. The Mac download for build 1018 predates this fix.
 
 ## Try the demos
 

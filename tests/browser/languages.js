@@ -45,6 +45,62 @@ async function checkAdventure(movie, mouse) {
   }
 }
 
+// Exercise the Mac preview path even when the original game is unavailable.
+// Keep compilation pending so the test also covers the busy dialog.
+async function checkLongPreview({ p, open, click, run, output, close }) {
+  const xml = classicXml();
+  xml[0][1] = xml[0][1].replace(
+    'name="target"',
+    'name="target" duration="1039"',
+  );
+  await open("Long.fla", pack(xml));
+  assert.equal(await p.getAttribute("#frame", "max"), "1040");
+  await click("fitTimeline");
+  await p.fill("#frame", "130");
+  await p.press("#frame", "Tab");
+  const rows = p.locator("#rows");
+  assert(await rows.isVisible());
+  for (const id of ["actions", "publish"]) {
+    await click(id);
+    assert(await rows.isHidden());
+    await p.keyboard.press("Escape");
+    await rows.waitFor();
+  }
+  const pending = Promise.withResolvers();
+  await p.route(
+    "**/compile",
+    (route) =>
+      pending.promise.then(() =>
+        route.fulfill({ status: 400, body: "Preview error" }),
+      ),
+    { times: 1 },
+  );
+  const sent = p.waitForRequest("**/compile");
+  await click("test");
+  await sent;
+  assert.match(await p.innerText("#result"), /Compiling/);
+  assert(
+    await rows.isHidden(),
+    "The inactive timeline must leave the render tree",
+  );
+  pending.resolve();
+  await p.locator("#error").filter({ hasText: "Preview error" }).waitFor();
+  await p.keyboard.press("Escape");
+  await rows.waitFor();
+  await run();
+  await output("frame ready");
+  assert(await rows.isHidden());
+  await close();
+  await rows.waitFor();
+  assert.equal(await p.inputValue("#frame"), "130");
+  assert.equal(await p.inputValue("#frameWidth"), "fit");
+  await click("fitTimeline");
+  await click("projects");
+  console.log(
+    "Long AS2 timeline, failed compile, Escape, retry and close passed",
+  );
+}
+
 function verifyArchive() {
   const empty = { scene: {}, legacy: { scripts: [] } };
   assert.equal(recoverActions(empty, 2, []), empty);
@@ -325,6 +381,7 @@ export async function checkLanguages(map, instrument, remote) {
     }
     await p.goto(url);
     await p.waitForFunction(() => !document.body.inert);
+    await checkLongPreview({ p, open, click, run, output, close });
     await checkSwf(p);
     await verifyXml(p);
     await checkClassicRender(p);
@@ -529,13 +586,24 @@ export async function checkLanguages(map, instrument, remote) {
       await open(process.env.CANDY_FLA);
       assert.match(await p.innerText("#note"), /AS2 · 18 of 18 actions linked/);
       await click("fitTimeline");
+      assert.equal(await input("frameWidth"), "fit");
+      await p.fill("#frame", "46");
+      await p.press("#frame", "Tab");
+      await click("actions");
+      assert.match(await input("script"), /stop\(\)/);
+      assert(await p.isHidden("#rows"));
+      await p.keyboard.press("Escape");
       await run();
+      assert(await p.isHidden("#rows"));
       const preview = await (
         await p.waitForSelector("#movie iframe")
       ).contentFrame();
       await preview.evaluate(loadPlayer);
       await checkAdventure(preview, p.mouse);
       await close();
+      await p.locator("#rows").waitFor();
+      assert.equal(await input("frame"), "46");
+      assert.equal(await input("frameWidth"), "fit");
       console.log("Original AS2 adventure passed five clicks in Test Movie");
       const movie = await published();
       await checkAdventure(movie, movie.mouse);
