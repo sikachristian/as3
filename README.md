@@ -24,8 +24,8 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 ## Install on Windows
 
-1. Open [Windows installer builds](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22). Sign in to GitHub, select a successful run for the branch you want and download **flashERAS-Windows-x64** under **Artifacts**. The [Windows build guide](tools/windows/README.md) also explains how to make an installer locally.
-2. Extract the ZIP. Compare the result of `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe` in PowerShell with `SHA256.txt`. This preview is unsigned. Windows may show an unknown publisher warning.
+1. Follow the [Windows build guide](tools/windows/README.md) to create the installer locally. When a [Windows installer build](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22) succeeds, signed-in GitHub users can also download **flashERAS-Windows-x64** under **Artifacts** for that run.
+2. Extract the ZIP if you downloaded one. In the installer folder, compare the result of `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe` in PowerShell with `SHA256.txt`. This preview is unsigned. Windows may show an unknown publisher warning.
 3. Run **flashERAS-1.0-RC-Setup-x64.exe**. Setup installs for your Windows account. It requires .NET Framework 4.8 and installs Microsoft Edge WebView2 if missing, which needs an internet connection. Node.js, the Java 17 runtime, Apache Royale and the AS3 formatter are included.
 4. Launch **flashERAS** from Start. Choose **Orbit Mixer** and press **Ctrl+R** to test the controls. Try **Examples → Interactive → Cutroom → Test Movie → Open sample** to edit the bundled video sequence.
 

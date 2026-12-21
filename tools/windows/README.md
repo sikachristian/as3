@@ -6,17 +6,23 @@ The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared deskt
 
 Use a clean checkout, Node 24, npm 11, Python 3.9 or newer, curl, tar and NSIS 3. On Windows use .NET Framework 4.8 and the 64-bit framework C# compiler. On macOS install Mono and NSIS with `brew install mono makensis`. Java 17 is required for running the source editor or its tests. Setup can provision it on Apple silicon.
 
-Run these commands at the repository root.
+Run these commands at the repository root. On macOS use `python3` for the last command.
 
 ```sh
 npm ci --ignore-scripts
 npm run setup
-python3 tools/windows/package.py
+python tools/windows/package.py
 ```
 
 The package script checks pinned SHA-256 digests for Windows Node, Temurin 17, esbuild, the WebView2 SDK and the Microsoft Evergreen bootstrapper. It caches them under `.tools/windows`. If an upstream download changes, verify the new release and update its URL and digest together. Keep the esbuild executable version in step with the JavaScript dependency. The ICO contains the PNGs from the existing flashERAS Mac icon.
 
 The result is `artifacts/windows/flashERAS-1.0-RC-Setup-x64.exe` with a matching `SHA256.txt`. Treat this unsigned preview as a test build. Keep Windows signing keys outside the repository. The installer uses the [Evergreen deployment procedure](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) and requests internet access only when WebView2 needs installation.
+
+## Preview test scope
+
+The x64 preview was packaged on macOS. In an isolated Wine 11 test, the installer rejected missing prerequisites. With the .NET and WebView2 presence checks simulated, silent installation, reinstallation and removal preserved the saved project database and a separate user file. The installed Windows Node, Java, Royale and esbuild tools served the editor to Chrome on macOS. Symbol creation, AS3 formatting, playback, save and reopen, project transfer, offline HTML and the Cutroom sample passed.
+
+Native Windows startup, WebView2 rendering, native dialogs and prerequisite installation still need a Windows run. The checks below cover a separate Windows environment.
 
 ## Verify a build
 
