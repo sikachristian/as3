@@ -6,11 +6,11 @@ SetCompressorDictSize 32
 Name "flashERAS"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\flashERAS"
-VIProductVersion "1.0.0.1018"
+VIProductVersion "1.0.0.1019"
 VIAddVersionKey "ProductName" "flashERAS"
 VIAddVersionKey "CompanyName" "sikahaus"
 VIAddVersionKey "FileDescription" "flashERAS Setup (Windows x64)"
-VIAddVersionKey "FileVersion" "1.0.0.1018"
+VIAddVersionKey "FileVersion" "1.0.0.1019"
 VIAddVersionKey "LegalCopyright" "sikahaus"
 
 !include "MUI2.nsh"
@@ -104,7 +104,7 @@ Section "flashERAS" Main
   CreateShortcut "$SMPROGRAMS\flashERAS.lnk" "$INSTDIR\flashERAS.exe"
   SetRegView 64
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "flashERAS"
-  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "1.0 RC (1018)"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "1.0 RC (1019)"
   WriteRegStr HKCU "${UNINSTALL}" "Publisher" "sikahaus"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\flashERAS.exe"

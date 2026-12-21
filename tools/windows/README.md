@@ -1,10 +1,10 @@
 # flashERAS for Windows x64
 
-**1.0 RC · Build 1018** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1018`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
+**1.0 RC · Build 1019** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1019`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
 
 The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared desktop package](../desktop.py) supplies the same editor, [AS1 and AS2 interpreter](../../docs/classic-actionscript.md), AS3 compiler and player, examples, Cutroom sample and menu commands as the Mac build. The host starts its bundled Node server on a private loopback address. Its input pipe closes when the window exits. AS3 compilation uses a separate temporary directory per request and needs no npm installation or symlink privilege.
 
-Build 1018 adds **Projects → Play SWF** and **Actions → Local files** for AS1 and AS2 projects. The installer includes Ruffle and its licenses.
+Build 1019 includes the shared fix for long FLA timelines. Press **Ctrl+R** to run **Test Movie** and close it with **×** to return to the selected frame and zoom. **Projects → Play SWF** and **Actions → Local files** remain available for AS1 and AS2 projects. The installer includes Ruffle and its licenses.
 
 ## Build the installer
 
@@ -24,7 +24,7 @@ The result is `artifacts/windows/flashERAS-1.0-RC-Setup-x64.exe` with a matching
 
 ## Preview test scope
 
-Build 1018 was packaged on macOS. The package tests used Chrome on macOS with the editor files extracted from the Windows installer. They covered AS1 and AS2 imports, AS3 playback, local SWF playback, project save and reopen, standalone exports and the Cutroom sample.
+Build 1019 was packaged on macOS. The package tests used Chrome on macOS with the editor files extracted from the Windows installer. They covered AS1 and AS2 imports, AS3 playback, local SWF playback, project save and reopen, standalone exports and the Cutroom sample.
 
 In an isolated Wine 11 test, the build 1017 installer rejected missing prerequisites. With the .NET and WebView2 presence checks simulated, silent installation, reinstallation and removal preserved the saved project database and a separate user file. The installed Windows Node, Java, Royale and esbuild tools served the editor to Chrome on macOS. The package checks cover symbol creation, AS3 formatting, playback, save and reopen, project transfer, offline HTML and Cutroom. Build 1017 also passed the AS1 binary and AS2 ZIP import tests, class and instance edits, an original AS2 FLA click-through, and switching back to AS3 with the installed Windows tools.
 
