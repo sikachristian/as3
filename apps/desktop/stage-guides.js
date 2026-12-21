@@ -47,8 +47,9 @@ export function createStageGuides(
     $("zoomFit").textContent = Math.round(scale * 100) + "%";
     gridSettings(scale);
   }
-  new ResizeObserver(() => {
-    if (!$("work").hidden) layout();
+  new ResizeObserver(([entry]) => {
+    // Projects and Test Movie both hide the stage. Fit only a visible mat.
+    if (entry.contentRect.width) layout();
   }).observe($("mat"));
   const guideDefaults = {
     rulers: false,
