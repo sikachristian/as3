@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { delimiter, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import * as fs from "node:fs/promises";
 
 export async function formatAS3(source) {
@@ -14,7 +15,7 @@ export async function formatAS3(source) {
   const home =
     process.env.JAVA_HOME ||
     (await fs.readFile(".tools/java-home", "utf8")).trim();
-  const cwd = await fs.mkdtemp(".tools/format-");
+  const cwd = await fs.mkdtemp(join(tmpdir(), "flashERAS-format-"));
   const file = cwd + "/Source.as";
   try {
     await fs.writeFile(file, source);
@@ -34,7 +35,7 @@ export async function formatAS3(source) {
         "-write-files=true",
         "Source.as",
       ],
-      { cwd, timeout: 15000 },
+      { cwd, timeout: 15000, windowsHide: true },
     );
     // Royale can report syntax errors even when the CLI exits successfully.
     const diagnostics = (stderr + stdout).trim();

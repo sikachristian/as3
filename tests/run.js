@@ -562,7 +562,7 @@ assert.equal(
 assert.equal(exportedScene.symbols.emblem.children.length, 1);
 assert.equal(exportedScene.symbols.studioTexture.w, 10);
 await (await import("./browser/nested.js")).nested(map);
-build(["examples/form"]);
+build(["examples/form", "--studio"]);
 await (await import("./browser/form.js")).form(map);
 build();
 const digest = hash();

@@ -2,12 +2,17 @@ import { frameLabels, publishedCues } from "../runtime/index.js";
 import { validateScene } from "../scene/validate.js";
 import * as fs from "node:fs";
 import { resolve } from "node:path";
-import { spawnSync, execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import { npm } from "../../tools/npm.js";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { debugProject } from "./debug.js";
 
 const dir = process.argv[2] || "examples/station";
+// The editor compiles in a private writable job directory. Read the toolchain
+// directly from the installation, even on Windows without symlink privileges.
+const studio = process.argv[3] === "--studio";
+const installation = resolve(import.meta.dirname, "../..");
 const read = (p) => fs.readFileSync(p, "utf8");
 const write = fs.writeFileSync;
 const scene = JSON.parse(read(dir + "/project.json"));
@@ -45,7 +50,7 @@ for (const id of guideSounds)
   if (!audible.has(id)) delete scene.sounds[id];
 fs.rmSync("build", { recursive: true, force: true });
 fs.mkdirSync("build/src", { recursive: true });
-fs.cpSync("packages/compiler/api", "build/src", { recursive: true });
+fs.cpSync(resolve(import.meta.dirname, "api"), "build/src", { recursive: true });
 for (const name of "Object Class String Number Boolean Function int uint".split(
   " ",
 ))
@@ -178,18 +183,17 @@ write(
   helpers + "/Language.js",
   "goog.provide('org.apache.royale.utils.Language');\n",
 );
-const sdk = resolve(".tools/royale");
-const local = ".tools/java-home";
-const java = process.env.JAVA_HOME
-  ? process.env.JAVA_HOME + "/bin/java"
-  : read(local).trim() + "/bin/java";
+const sdk = resolve(installation, ".tools/royale");
+const home = process.env.JAVA_HOME || read(resolve(installation, ".tools/java-home")).trim();
+const java = resolve(installation, home, "bin/java");
 const result = spawnSync(
   java,
   [
-    "-Droyalelib=" + sdk + "/frameworks",
+    "-Dfile.encoding=UTF-8",
+    "-Droyalelib=" + resolve(sdk, "frameworks"),
     "-jar",
-    sdk + "/js/lib/mxmlc.jar",
-    "-load-config=packages/compiler/compiler.xml",
+    resolve(sdk, "js/lib/mxmlc.jar"),
+    "-load-config=" + resolve(import.meta.dirname, "compiler.xml"),
     "-theme=",
     "-compiler.external-library-path=",
     "-compiler.library-path=",
@@ -199,7 +203,7 @@ const result = spawnSync(
     "-output=build/js",
     "build/src/Main.as",
   ],
-  { encoding: "utf8" },
+  { encoding: "utf8", windowsHide: true },
 );
 if (result.error) throw result.error;
 const log = result.stdout + result.stderr;
@@ -349,29 +353,24 @@ write(
     "});return Main;}};\n" +
     suffix,
 );
-const npm = (...args) => execFileSync("npm", args, { encoding: "utf8" }).trim();
-const archive = npm(
-  "pack",
-  "./packages/runtime",
-  "--ignore-scripts",
-  "--silent",
-  "--pack-destination",
-  "build",
-);
 const consumer = resolve("build/consumer");
 fs.mkdirSync(consumer);
 write(consumer + "/package.json", '{"private":true,"type":"module"}');
-npm(
-  "install",
-  "--prefix",
-  consumer,
-  "--offline",
-  "--no-audit",
-  "--no-fund",
-  "--ignore-scripts",
-  resolve("build", archive),
-);
-const runtime = consumer + "/node_modules/@sikahaus/runtime/";
+// Keep the CLI's package-consumption check. Desktop builds already ship the
+// runtime and must work offline on machines with no npm or development tools.
+let runtime = resolve(installation, "packages/runtime") + "/";
+if (!studio) {
+  const archive = npm(
+    "pack", "./packages/runtime", "--ignore-scripts", "--silent",
+    "--pack-destination", "build",
+  );
+  npm(
+    "install", "--prefix", consumer, "--offline", "--no-audit",
+    "--no-fund", "--ignore-scripts", resolve("build", archive),
+  );
+  runtime = consumer + "/node_modules/@sikahaus/runtime/";
+  console.log("Packed build/" + archive);
+}
 for (const file of fs.readdirSync(runtime).filter(name => name.endsWith(".js")))
   fs.copyFileSync(runtime + file, "build/site/" + (file === "index.js" ? "player.js" : file));
 const entry =
@@ -379,7 +378,8 @@ const entry =
 write("build/site/app.js", entry.replace("@sikahaus/runtime", "./player.js"));
 write(
   consumer + "/entry.js",
-  entry.replace("./project.js", "../site/project.js"),
+  entry.replace("./project.js", "../site/project.js")
+    .replace("@sikahaus/runtime", studio ? "../site/player.js" : "@sikahaus/runtime"),
 );
 await build({
   entryPoints: [consumer + "/entry.js"],
@@ -394,4 +394,4 @@ write("build/site/index.html", html);
 write("build/site/bundled.html", html.replace("app.js", "bundle.js"));
 fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("build/site", "dist", { recursive: true });
-console.log("Built dist and build/" + archive);
+console.log("Built dist");

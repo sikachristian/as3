@@ -25,7 +25,7 @@ async function compress(bytes, profile, dir) {
     "-f", wav ? "wav" : "mp3", "-i", "sound.bin", "-map", "0:a:0",
     "-map_metadata", "-1", "-vn", "-c:a", "libmp3lame", "-ar", rate, "-ac", channels,
     "-b:a", bitrate, "-fs", "67108864", "-f", "mp3", "encoded.mp3",
-  ], {cwd:dir, timeout:60000, killSignal:"SIGKILL", maxBuffer:65536});
+  ], {cwd:dir, windowsHide:true, timeout:60000, killSignal:"SIGKILL", maxBuffer:65536});
   const data=await readFile(join(dir,"encoded.mp3"));
   assert(data.length > 0 && data.length < 67108864, "Published sound too large");
   return data.toString("base64");

@@ -11,7 +11,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { validateScene } from "../../packages/scene/validate.js";
 
@@ -27,7 +28,7 @@ function example(name) {
 
 // Standalone exports and the interactive proof of concept use the same player.
 export async function compilePlayer({ scene, main, actions, sources = {}, debug, audioProfiles }) {
-  const folder = fs.mkdtempSync(".tools/job-");
+  const folder = fs.mkdtempSync(join(tmpdir(), "flashERAS-job-"));
   try {
     const root = scene.symbols[scene.root];
     root.scripts = {};
@@ -60,13 +61,11 @@ export async function compilePlayer({ scene, main, actions, sources = {}, debug,
       });
     }
     fs.writeFileSync(folder + "/project/src/Main.as", main);
-    for (const path of ["packages", ".tools"])
-      fs.symlinkSync(resolve(path), folder + "/" + path);
     const { OPENAI_API_KEY, ...env } = process.env;
     await promisify(execFile)(
       process.execPath,
-      [resolve("packages/compiler/build.js"), "project"],
-      { cwd: folder, env, timeout: 45000 },
+      [resolve("packages/compiler/build.js"), "project", "--studio"],
+      { cwd: folder, env, timeout: 45000, windowsHide: true },
     );
     const fonts = embeddedFonts(scene);
     const player = fs.readFileSync(folder + "/dist/bundle.js");
@@ -106,6 +105,7 @@ const files = {
   "/switchboard": "examples/Switchboard.as3studio",
   "/cutroom": "examples/Cutroom.as3studio",
   "/cutroom-sample": "demos/cutroom/Studio.cutroom",
+  "/petalpost": "examples/Petal Post.as3studio",
   "/clockbloom": "examples/Clockbloom.as3studio",
   "/airtime": "examples/Air Time.as3studio",
   "/posing": "examples/Pose Lab.as3studio",

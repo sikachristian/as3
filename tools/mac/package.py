@@ -1,5 +1,8 @@
 """Run from the repo root after npm ci and setup. Pass the Developer ID identity as argument."""
 import hashlib, pathlib, plistlib, shutil, subprocess, sys, tempfile, urllib.request
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from desktop import copy, stage_studio
 P = pathlib.Path
 identity = sys.argv[1]
 tmp = P(tempfile.mkdtemp(prefix='flashERAS-build-'))
@@ -9,40 +12,10 @@ r = app/'Contents/Resources'
 d = r/'Studio'
 def run(*args):
     subprocess.run(args, check=True)
-def copy(src, dest):
-    dest.parent.mkdir(exist_ok=True,parents=True)
-    if P(src).is_dir(): shutil.copytree(src,dest,symlinks=True,ignore=shutil.ignore_patterns('.DS_Store','.env*'))
-    else: shutil.copyfile(src,dest)
 def sign(path):
     run('codesign','--force','--timestamp','--options','runtime','--sign',identity,path)
-def edit(p,a,b):
-    p=d/p
-    s=p.read_text()
-    assert a in s
-    p.write_text(s.replace(a,b))
-for p in ['apps/desktop','apps/archive','packages/compiler','packages/runtime','packages/scene','examples','LICENSE','package.json','.tools/royale','.tools/formatter-0.9.12.jar','tools/studio.js','tools/export-mp4.js','tools/flv-cues.js','tools/import-video.js','tools/publish-audio.js']:
-    copy(p,d/p)
-for dep in ['playwright-core','esbuild/lib','esbuild/LICENSE.md','esbuild/package.json','@babel/parser','@jridgewell/sourcemap-codec','ag-psd/dist/bundle.js','ag-psd/LICENSE','base64-js/LICENSE','pako/LICENSE','easeljs/lib/easeljs.min.js','easeljs/LICENSE.txt']:
-    copy('node_modules/'+dep,d/'node_modules'/dep)
-copy('tools/mac/start-mac.mjs',d/'tools/start-mac.mjs')
-copy('demos/cutroom/Studio.cutroom',d/'demos/cutroom/Studio.cutroom')
+stage_studio(d, 'Web Inspector')
 copy('assets/flash-eras/flashERAS.icns',r/'flashERAS.icns')
-for logo in ['Logo-Dark.svg', 'Icon.svg']:
-    path=P('assets/flash-eras')/logo
-    copy(path,d/path)
-for file in ['apps/desktop/index.html','apps/desktop/actions.js']:
-    edit(file,'Chrome DevTools','Web Inspector')
-edit('apps/desktop/actions.js','open.textContent = "Open in browser";','open.textContent = "Test Movie"; open.onclick = e => { e.preventDefault(); compile(false); };')
-edit('apps/desktop/index.html','class="classicExamples"','class="classicExamples" hidden')
-# The packaged runtime is already present. Compile each movie offline without npm.
-p=d/'packages/compiler/build.js'
-s=p.read_text()
-p.write_text(s[:s.index('const npm =')] + '''const consumer = resolve("build/consumer");
-fs.mkdirSync(consumer);
-const runtime = "packages/runtime/";
-for (const file of fs.readdirSync(runtime).filter(name => name.endsWith(".js")))
-  fs.copyFileSync(runtime + file, "build/site/" + (file === "index.js" ? "player.js" : file));
-''' + s[s.index('const entry =\n  "import {createPlayer}'):].replace('entry.replace("./project.js", "../site/project.js")','entry.replace("./project.js", "../site/project.js").replace("@sikahaus/runtime","../site/player.js")').replace('console.log("Built dist and build/" + archive);',''))
 copy(P(P('.tools/java-home').read_text().strip()).parents[1],r/'Java')
 run('lipo',shutil.which('node'),'-thin','arm64','-output',r/'node')
 run('codesign','--verify','--strict',r/'node')

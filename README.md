@@ -6,7 +6,9 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 
 **[Download flashERAS 1.0 RC for Mac](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg)** · Apple silicon · macOS 14 or later · Signed and notarized
 
-[Release notes and checksum](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Run from source](#run-locally) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
+**[Windows x64 installer](#install-on-windows)** · Windows 10 and 11 · Preview build · Unsigned
+
+[Mac release notes and checksum](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Run from source](#run-locally) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
 
 ![Orbit Mixer’s Flux preset on the Stage with the Library open and all 180 frames fitted to the timeline](docs/images/flasheras-editor.png)
 
@@ -20,7 +22,30 @@ The app uses AppKit and Apple WebKit in its own window. It includes Node.js, Jav
 
 **Upgrading from the browser launcher?** Save browser-only drafts to Saved Projects or export a project file before switching. The local archive is shared. Browser storage is separate. You’ll still see the earlier name AS3 Studio in some developer tools, paths and documents.
 
+## Install on Windows
+
+1. Follow the [Windows build guide](tools/windows/README.md) to create the installer locally. When a [Windows installer build](https://github.com/sikachristian/as3/actions?query=workflow%3A%22Windows+installer%22) succeeds, signed-in GitHub users can also download **flashERAS-Windows-x64** under **Artifacts** for that run.
+2. Extract the ZIP if you downloaded one. In the installer folder, compare the result of `Get-FileHash .\flashERAS-1.0-RC-Setup-x64.exe` in PowerShell with `SHA256.txt`. This preview is unsigned. Windows may show an unknown publisher warning.
+3. Run **flashERAS-1.0-RC-Setup-x64.exe**. Setup installs for your Windows account. It requires .NET Framework 4.8 and installs Microsoft Edge WebView2 if missing, which needs an internet connection. Node.js, the Java 17 runtime, Apache Royale and the AS3 formatter are included.
+4. Launch **flashERAS** from Start. Choose **Orbit Mixer** and press **Ctrl+R** to test the controls. Try **Examples → Interactive → Cutroom → Test Movie → Open sample** to edit the bundled video sequence.
+
+**Ctrl+S** saves to the local archive in `%USERPROFILE%\.as3-studio`. Use **Ctrl+Shift+E** to export an editable `.as3studio` project for Mac or Windows. **Ctrl+Shift+P** opens Publish. **Ctrl+Shift+M** opens video export settings. For timeline conversion install FFmpeg and ffprobe on your PATH, then restart flashERAS. The background renderer also requires Chrome.
+
+Close the editor before updating. Use **Settings → Apps → flashERAS → Uninstall** to remove the program. Saved projects stay in your profile.
+
 ## Try the demos
+
+### Petal Post
+
+**[Download the offline game](demos/Petal-Post.html?raw=1)** · [Editable flashERAS project](examples/Petal%20Post.as3studio) · [Controls and AS3 source](examples/petal-post)
+
+Briar the rabbit courier has a letter for Princess Poppy. Cross 25 floating gardens, collect hidden notes and challenge five guardians. Each garden has a mailbox checkpoint and unlimited retries.
+
+[![Petal Post with Briar and Princess Poppy on two floating islands](docs/images/petal-post.png)](examples/petal-post)
+
+Open the downloaded HTML in a browser and choose **Play**. Point to either side of Briar to walk, click to jump and double-click to run. Hit the gold box from below. Press **P** for a four-digit route code. Use **Route Map → Enter Route Code** to return to that level later.
+
+On Windows or in the current source build, choose **Examples → Interactive → Petal Post → Test Movie**. In Mac build 1015, choose **Open Project** and select the downloaded `.as3studio` file, then press **⌘R**. Edit the hidden messages under **Classes & interfaces → Routes**.
 
 ### Cutroom
 
@@ -32,7 +57,7 @@ Cutroom is a video editor built as a one-frame flashERAS movie. Open the downloa
 
 To edit your own footage, import local files, set **In** and **Out** in Source and drag shots to V1 or V2. Put music on A1 or A2. Use **Blade**, **Ripple** and **+ Marker** to shape the cut. Select a clip and click **Cut** to cycle transitions. Set levels and pan in the mixer. **Save project** includes your original files in a portable `.cutroom`. Use **MP4** or **WebM** to render the sequence in real time.
 
-To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The earlier public RC predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
+To edit Cutroom itself, open **Examples → Interactive → Cutroom → Test Movie** on Windows, in the current source build or Mac build 1015. Click **Open sample** above the empty Stage to load the bundled edit without a file picker. For your own files, click **Open / Import** or **+ Import**, or drag them onto the Stage. Click **Save Sequence…** above the Stage to save each result. The earlier public RC predates the media runtime. The [tutorial](examples/cutroom/README.md) covers the editable [project](examples/Cutroom.as3studio), named symbols, runtime API, sample footage, [subtitles](demos/cutroom/Tutorial.srt) and codec and memory limits. After local setup use `npm run demo:cutroom` to rebuild it and `npm run test:cutroom` to verify the workflow with Chrome, FFmpeg and FFprobe.
 
 ### More interactive demos
 
@@ -57,7 +82,7 @@ Pulse Grid uses the [Clipabay Free Drum Kit](https://clipabay.com/free-drum-kit)
 
 ### Clockbloom
 
-**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. In the current source build or Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
+**[Clockbloom](examples/Clockbloom.as3studio)** is a playable flashERAS proof of concept. On Windows, in the current source build or on Mac build 1011 and later, choose **Examples → Interactive → Clockbloom → Test Movie** (⌘R on Mac). The timeline's Play button previews the artwork. Test Movie runs the ActionScript.
 
 ![Clockbloom’s Brass Queen and her guards approaching the clockwork flower](docs/images/clockbloom.png)
 
@@ -83,7 +108,7 @@ In **Library**, click **+** or press **⌘F8** (**Ctrl+F8** on Windows). Enter a
 
 Enable **Auto-sort into type folders** in **Library** or **Organize…**. Existing and future items move into MovieClips, Symbols (graphics), Buttons, Images, Videos, Sounds, Text, Inputs or Components. Existing subfolders stay under the matching type. Expand a folder or search by name or path. Turning sorting off keeps the current folders. Choose **Undo** immediately after enabling it to restore the previous layout. [More on symbols and folders](apps/desktop/README.md#work-with-symbols).
 
-On Mac build 1011 and later, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
+On Windows and Mac build 1011 or later, **Window → Reload Editor…** can return to Projects if the editor stops responding. Save first if possible. Reloading can discard unsaved edits and interrupt exports.
 
 ### Draw and edit gradients
 
@@ -99,7 +124,7 @@ Choose **Finish gradient** to hide the handles. **Reset gradient transform** rec
 | --- | --- |
 | Share one interactive file | **Publish → Standalone HTML** bundles the player, artwork, scripts and media. |
 | Make an installable web app | **Publish → Installable PWA · ZIP** creates the player, manifest, icons and offline service worker. Extract the ZIP into its own directory on an HTTPS site or localhost. Open it online once, then use the browser’s Install or Add to Home Screen command. |
-| Render a timeline | On Mac, choose **File → Export Video**. In either edition, right-click **Export MP4** for range, duration, audio and format options. |
+| Render a timeline | On the desktop, choose **File → Export Video**. In any edition, right-click **Export MP4** for range, duration, audio and format options. |
 | Render in the background with Chrome | Check **Render in headless Chrome** for MP4, MOV, GIF or WebM. This uses a separate local Chrome session. Leave it unchecked to use the editor’s renderer. |
 
 Video exports capture authored animation and supported timeline audio. For live controls, frame scripts, or the drum sequencer’s interactive sound, choose HTML or PWA. A PWA needs a web server for installation. Opening its ZIP or double-clicking the extracted index file won’t register the service worker.
@@ -132,7 +157,7 @@ The project chooser loads first. Open a saved project, create a new one or choos
 
 To check performance, run `node tools/benchmark.js`. The benchmarks start a private, temporary Studio server by default. It opens a separate Chrome profile and measures startup transfer, the time from selecting Station to its first stage canvas, and frame changes on a generated 30-layer project. Run `node tools/benchmark-playback.js` to measure editor and standalone rendering on five animated projects. Add `--paint` to include a sixth project with 32 moving copies of a brush stroke. Add `--motion` to test 240 instances that move and scale with custom cubic easing. Add `--all-frames` to hash every measured frame in each player. The default run covers 36 frames per project. Add `--full-airtime` to measure all 90 frames of Air Time, or `--full-loops` to measure one complete root timeline for each project. To benchmark an existing Studio instance, pass its port number and set `AS3_STUDIO_CAPABILITY` in your environment to the private fragment from its launch link. Each JSON line includes frame times in milliseconds, canvas replacements and five pixel hashes by default. Compare `submit` and `submitP95` for the median and 95th percentile through frame submission. The corresponding `median` and `p95` include copying and reading back the finished pixels. All timings exclude the first four frames. By default the benchmark copies the stage to a separate canvas before reading it, preserving the historical comparison. Add `--direct-readback` to measure the native-size sprite capture path. The `readback` field names the method, `copyP95` measures the staging copy (zero in direct mode) and `readP95` measures the pixel read, which may include deferred raster work. See the [performance review](docs/performance.md) for the test setup, Lighthouse results and remaining work.
 
-For a signed Mac build, see the [Mac packaging guide](tools/mac/README.md).
+See the [Mac packaging guide](tools/mac/README.md) and the [Windows installer guide](tools/windows/README.md) for desktop builds.
 
 ## Editor features
 
@@ -264,14 +289,17 @@ Start with a small reproducible project and the expected result. For compatibili
 
 After [local setup](#run-locally), install Chrome, unzip, FFmpeg with libx264 and AAC, and ffprobe. Set `CHROME_BIN` for a custom Chromium executable. Run `npm test` before opening a pull request. It includes the Orbit Mixer and Pulse Grid offline export tests. Run those alone with `node tests/browser/mac-exports.js`.
 
-For a full local pass, run the main suite and the three additional browser workflows from the repository root.
+For a full local pass, run the main suite and the additional browser workflows from the repository root.
 
 ```sh
 npm test
 node tests/browser/interactive.js
 npm run test:clockbloom
 npm run test:cutroom
+npm run test:petal-post
 ```
+
+Petal Post checks the editor and offline controls, then completes all 25 levels with mouse events and again with keyboard events. Set `WEBKIT_BIN` to a Playwright WebKit launcher to repeat the run in WebKit.
 
 Cutroom checks both media thumbnails and both monitors against decoded sample frames, then verifies the MP4 and WebM exports. To repeat it in WebKit, set `WEBKIT_BIN` to a Playwright WebKit executable and run `npm run test:cutroom` again. The [optional FLA import tests](docs/opening-fla.md) require local copies of the original files.
 

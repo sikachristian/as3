@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
+import { npm } from "./npm.js";
 
 mkdirSync(".tools", { recursive: true });
 process.chdir(".tools");
@@ -44,12 +45,12 @@ if (
 // Verify the upstream archive, then extract only the JS compiler's classpath and Closure sources.
 const archive = "apache-royale-royale-js-0.9.12.tgz";
 if (!existsSync(archive))
-  run("npm", [
+  npm(
     "pack",
     "@apache-royale/royale-js@0.9.12",
     "--ignore-scripts",
     "--silent",
-  ]);
+  );
 verify(
   archive,
   "sha512",

@@ -117,6 +117,7 @@ export async function importVideo(bytes, fps, audio) {
       (
         await run("ffmpeg", [...args, ...options, "pipe:1"], {
           cwd: dir,
+          windowsHide: true,
           encoding: "buffer",
           timeout: 60000,
           killSignal: "SIGKILL",

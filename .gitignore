@@ -20,3 +20,5 @@ coverage/
 
 # Machine-local design inspection sessions
 /.impeccable/
+
+/artifacts/windows/
