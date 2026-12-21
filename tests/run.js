@@ -14,6 +14,7 @@ await import("./import-video.js");
 await import("./flv-cues.js");
 const { instrument } = await import("./collect.js");
 await import("./classic.js");
+await import("./project-files.js");
 await import("./media-deck.js");
 await import("./air-time.js");
 await (await import("./format.js")).checkFormat();

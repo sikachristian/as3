@@ -92,6 +92,12 @@ $("newForm").onsubmit = async () => {
     },
   });
 };
+$("playSwf").onclick = () => $("swfFile").click();
+$("swfFile").onchange = async (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (file) (await import("./swf-preview.js")).preview(file);
+};
 async function importMovie(file) {
   const { bitmapSize, decodeBitmap } = await import("./player.js");
   const { swfImages } = await import("./swf.js");

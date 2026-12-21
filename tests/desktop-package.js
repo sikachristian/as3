@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
+import { checkSwf } from "./browser/swf-preview.js";
 import { binaryAS1, zippedAS2 } from "./language-fixtures.js";
 
 const windows = process.platform === "win32";
@@ -39,6 +40,8 @@ async function exercise(page, native) {
   await page.waitForFunction(
     () => !document.body.inert && !!window.flashERASCommand,
   );
+  // The native WebView2 shell uses the real Windows file-selection dialog.
+  if (!native) await checkSwf(page);
   const command = (id) =>
     page.evaluate((id) => window.flashERASCommand(id), id);
   const click = (id) => page.click("#" + id);

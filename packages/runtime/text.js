@@ -15,6 +15,100 @@ export function extendingWidth(def, text) {
     );
   return Math.ceil(Math.max(8, width + padding + 2));
 }
+// Runs use ActionScript string offsets, in UTF-16 code units. Fill unstyled
+// gaps from the field definition and preserve explicit line breaks.
+function segments(clip, visit) {
+  const { text, def } = clip;
+  let offset = 0;
+  for (const run of clip._textRuns) {
+    if (run.start > offset) visit(text.slice(offset, run.start), def);
+    visit(text.slice(run.start, run.end), { ...def, ...run });
+    offset = run.end;
+  }
+  if (offset < text.length) visit(text.slice(offset), def);
+}
+
+function drawRuns(ctx, clip) {
+  const { w, h, align } = clip.def;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, w, h);
+  ctx.clip();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.letterSpacing = (clip.def.spacing ?? 0) + "px";
+  const lines = [[]];
+  segments(clip, (value, style) => {
+    const { size, weight, font, italic, ink, underline } = style;
+    const face =
+      (italic ? "italic " : "") +
+      weight +
+      " " +
+      size +
+      "px " +
+      (font ?? "system-ui");
+    ctx.font = face;
+    for (const [i, word] of value.split(/\r\n?|\n/).entries()) {
+      if (i) lines.push([]);
+      if (word)
+        lines
+          .at(-1)
+          .push({
+            word,
+            face,
+            ink,
+            size,
+            underline,
+            width: ctx.measureText(word).width,
+          });
+    }
+  });
+  for (const [i, line] of lines.entries()) {
+    const width = line.reduce((n, piece) => n + piece.width, 0);
+    let x =
+      align === "center" ? (w - width) / 2 : align === "right" ? w - width : 0;
+    const y = (h * (i + 0.5)) / lines.length;
+    for (const item of line) {
+      ctx.font = item.face;
+      ctx.fillStyle = item.ink;
+      ctx.fillText(item.word, x, y);
+      if (item.underline)
+        ctx.fillRect(
+          x,
+          y + item.size * 0.46,
+          item.width,
+          Math.max(1, item.size / 16),
+        );
+      x += item.width;
+    }
+  }
+  ctx.restore();
+}
+
+// Keep native output selectable. Assign only plain text and individual
+// style properties, even for an HTML-formatted field from an old movie.
+export function styleOutput(clip, width) {
+  if (clip._renderedRuns === clip._textRuns) return;
+  clip._renderedRuns = clip._textRuns;
+  if (!clip._textRuns?.length) {
+    clip.button.textContent = clip.text;
+    return;
+  }
+  const content = document.createElement("span");
+  segments(clip, (text, style) => {
+    const part = document.createElement("span");
+    part.textContent = text;
+    part.style.color = style.ink;
+    part.style.fontWeight = style.weight;
+    part.style.fontSize = (100 * style.size) / width + "cqw";
+    part.style.fontFamily = style.font;
+    if (style.italic) part.style.fontStyle = "italic";
+    if (style.underline) part.style.textDecoration = "underline";
+    content.append(part);
+  });
+  clip.button.replaceChildren(content);
+}
+
 // Classic bitmap text is rasterized at stage resolution, then transformed
 // with nearest-neighbor sampling. Keep the live string on the field.
 function classicText(ctx, clip, bitmap) {
@@ -55,11 +149,12 @@ function classicText(ctx, clip, bitmap) {
   });
 }
 function drawClassicText(ctx, clip) {
+  if (clip._textRuns?.length) return drawRuns(ctx, clip);
   const d = clip.def,
     w = Math.ceil(d.w),
     h = Math.ceil(d.h);
   if (!d.bitmapText || w * h > 1048576) return classicText(ctx, clip, false);
-  if (clip._bitmapLabel?.text !== clip.text) {
+  if (clip._bitmapLabel?.text !== clip.text || clip._bitmapLabel.def !== d) {
     const canvas = new OffscreenCanvas(w, h);
     const g = canvas.getContext("2d");
     classicText(g, clip, true);
@@ -70,7 +165,7 @@ function drawClassicText(ctx, clip) {
     // Restore exact ink after unpremultiplying the original mask.
     g.globalCompositeOperation = "source-in";
     g.fillRect(0, 0, w, h);
-    clip._bitmapLabel = { text: clip.text, canvas };
+    clip._bitmapLabel = { text: clip.text, def: d, canvas };
   }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(clip._bitmapLabel.canvas, 0, 0);

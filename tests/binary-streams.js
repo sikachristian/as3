@@ -103,7 +103,10 @@ for (const extended of [false, true]) {
 {
   const { bytes } = fixture();
   const spare = 35;
-  const saved = Buffer.concat([bytes, Buffer.alloc(spare * 512, 255)]);
+  // The reader takes an entire ArrayBuffer. Buffer.concat can share a pool
+  // with unrelated bytes before the CFB header on recent Node versions.
+  const saved = Buffer.alloc(bytes.length + spare * 512, 255);
+  saved.set(bytes);
   saved.writeUInt32LE(spare + 1, 44);
   for (let index = 0; index < spare; index++) {
     const id = bytes.length / 512 - 1 + index;

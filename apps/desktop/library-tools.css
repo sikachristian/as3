@@ -143,11 +143,9 @@
   gap: 6px;
 }
 .importChoices {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 108px;
   gap: 6px;
-}
-.importChoices button {
-  flex: auto;
 }
 .xflAudioOption {
   display: flex;

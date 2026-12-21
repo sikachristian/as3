@@ -9,13 +9,19 @@ import {
 import { classicProject } from "../packages/compiler/classic-player.js";
 import {
   MovieClip,
+  Graphics,
   Event,
   Point,
   Rectangle,
 } from "../packages/runtime/index.js";
 import { applyFrame } from "../packages/runtime/clip-timeline.js";
 import "./classic-storage.js";
+import "./classic-filters.js";
+import "./classic-bitmap.js";
+import "./classic-video.js";
+import "./classic-text.js";
 import "./classic-vm.js";
+import "./classic-vm-tween.js";
 import "./classic-library.js";
 import "./classic-environment.js";
 
@@ -118,10 +124,13 @@ function movie(
   defs = {},
   version = 2,
   sources,
+  assets,
+  images,
 ) {
   const scene = fixture(children, defs),
     logs = [],
     draw = [];
+  scene.classicAssets = assets;
   const scripts = classicScripts(scene, actions, version);
   const project = classicProject({
     scene,
@@ -136,6 +145,7 @@ function movie(
     const def = scene.symbols[symbol];
     Object.assign(clip, {
       def,
+      _fps: scene.fps,
       placement,
       name: placement.name,
       x: placement.x ?? 0,
@@ -166,6 +176,31 @@ function movie(
   root._stage = root;
   root._pointer = new Point(25, 30);
   project.link({
+    fl: {
+      controls: {
+        ComboBox: class extends MovieClip {
+          button = {};
+          selectedIndex = 0;
+          get length() {
+            return this.dataProvider.items.length;
+          }
+          get selectedLabel() {
+            return this.dataProvider.items[this.selectedIndex].label;
+          }
+          setSize(w, h) {
+            this.def.w = w;
+            this.def.h = h;
+          }
+        },
+      },
+      data: {
+        DataProvider: class {
+          constructor(items) {
+            this.items = items;
+          }
+        },
+      },
+    },
     trace: (...args) => logs.push(args.join(" ")),
     flash: {
       display: { MovieClip },
@@ -181,7 +216,7 @@ function movie(
         }
       },
   });
-  project.initialize(root, clips);
+  project.initialize(root, clips, images);
   for (const clip of clips.slice().reverse()) clip.enter(1);
   return { root, logs, draw };
 }
@@ -542,12 +577,28 @@ function fire(c, type, fields = {}) {
   );
 }
 {
+  const { root, logs } = movie({
+    1:
+      'trace(box.transform.matrix.tx);box.blendMode="multiply";' +
+      "var f=new flash.filters.BlurFilter(10,12);box.filters=[f];" +
+      "trace(box.blendMode,box.filters[0].blurX, f instanceof BitmapFilter);",
+  });
+  assert.deepEqual(logs, ["10", "multiply 10 true"]);
+  assert.equal(root.box.placement.effect[0].radiusY, 6);
+}
+{
   const previous = globalThis.OffscreenCanvas;
   globalThis.OffscreenCanvas = class {
     getContext() {
       return {
         createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
         putImageData() {},
+        createPattern: (image, mode) => ({
+          mode,
+          setTransform(m) {
+            this.matrix = m;
+          },
+        }),
       };
     }
   };
@@ -560,10 +611,13 @@ function fire(c, type, fields = {}) {
         "var copy=b.clone();copy.scroll(1,0);trace(copy.getPixel(1,0).toString(16));" +
         "var o=new BitmapData(1,1,false,0);o.fillRect(new Rectangle(0,0,1,1),123);trace(o.getPixel(0,0));" +
         "var p=new Point(0,0);o.copyPixels(copy,new Rectangle(-1,-1,2,2),p);trace(o.getPixel(0,0));" +
-        'o.dispose();o.dispose();attachBitmap(b,10,"auto",true);',
+        "box.beginBitmapFill(b);box.beginBitmapFill(b,new Matrix(1,0,0,1,6,0),false);" +
+        'box.filters=[new DisplacementMapFilter(b)];o.dispose();o.dispose();attachBitmap(b,10,"auto",true);',
     });
-    assert.deepEqual(logs, ["88112233 112233 0", "112233", "123", "0"]);
+    assert.deepEqual(logs, ["88112233 112233 0", "112233", "123", "123"]);
     assert.equal(root.children[1].def.w, 3);
+    assert.equal(root.box.graphics.fill.mode, "no-repeat");
+    assert.equal(root.box.graphics.fill.matrix.e, 6);
     assert.throws(
       () =>
         movie({ 1: "var b=new BitmapData(1,1);b.dispose();b.getPixel(0,0);" }),
@@ -577,6 +631,390 @@ function fire(c, type, fields = {}) {
     if (previous === undefined) delete globalThis.OffscreenCanvas;
     else globalThis.OffscreenCanvas = previous;
   }
+}
+{
+  const data = btoa("photo"),
+    images = new Map([[data, { width: 12, height: 6 }]]);
+  const assets = {
+    "sprite.png": { mime: "image/png", data },
+    "status.txt": { mime: "text/plain", data: btoa("score=7&label=Level+2") },
+    "bad.txt": { mime: "text/plain", data: btoa("v=x&".repeat(4100)) },
+  };
+  const build = (actions, version = 2) =>
+    movie(
+      actions,
+      [{ ...child }],
+      {
+        b: { ...shape, children: [{ symbol: "i", name: "icon" }] },
+        i: { ...shape, bitmap: data, classicLinkage: "Icon" },
+      },
+      version,
+      undefined,
+      assets,
+      images,
+    );
+  const { root, logs } = build({
+    1:
+      "var loader=new MovieClipLoader();var listener={};" +
+      'listener.onLoadStart=function(mc){trace("start",mc._name);};' +
+      "listener.onLoadProgress=function(mc,a,b){trace(a,b);};" +
+      'listener.onLoadComplete=function(mc){trace("done",mc._width);};' +
+      'listener.onLoadInit=function(mc){trace("init",mc._height);};' +
+      "listener.onLoadError=function(mc,error){trace(error);};" +
+      'box.onData=function(){trace("data");};box.onUnload=function(){trace("unloaded");};' +
+      'loader.addListener(listener);trace(loader.getProgress(box).bytesTotal,loader.loadClip("sprite.png",box));',
+    2:
+      'trace(loader.getProgress("box").bytesLoaded,box.getBytesTotal(),box.getBytesLoaded());' +
+      'trace(loader.unloadClip(box),loader.unloadClip(box));loader.loadClip("https://remote",box);',
+    3: 'box.loadVariables("status.txt");loadVariablesNum("status.txt",0);',
+    4: "trace(score,label,box.score,box.label);",
+  });
+  const tick = () => fire(root, "enterFrame");
+  assert.deepEqual(logs, ["0 true"]);
+  tick();
+  assert.deepEqual(logs.splice(0), [
+    "0 true",
+    "start box",
+    "5 5",
+    "done 12",
+    "data",
+    "init 6",
+  ]);
+  assert.equal(root.box.bitmap, images.get(data));
+  assert.equal(root.box.children.length, 0);
+  root.enter(2);
+  tick();
+  assert.deepEqual(logs.splice(0), [
+    "5 5 5",
+    "unloaded",
+    "true false",
+    "start box",
+    "URLNotFound",
+  ]);
+  root.enter(3);
+  tick();
+  root.enter(4);
+  assert.deepEqual(logs, ["data", "7 Level 2 7 Level 2"]);
+  const legacy = build(
+    {
+      1:
+        'trace(loadMovie("sprite.png","box"),unloadMovie("box"),unloadMovieNum(7));' +
+        'trace(loadMovieNum("sprite.png",0),loadMovie("sprite.png","none"));' +
+        'loadMovieNum("sprite.png",2);box.loadMovie("sprite.png");',
+      2:
+        "trace(_level2._width,box._height,unloadMovieNum(2));" +
+        'var loader=new MovieClipLoader();loader.loadClip("sprite.png",2);box.loadVariables("missing");',
+      3: "trace(loader.unloadClip(2),unloadMovieNum(0));",
+    },
+    1,
+  );
+  fire(legacy.root, "enterFrame");
+  legacy.root.enter(2);
+  fire(legacy.root, "enterFrame");
+  legacy.root.enter(3);
+  assert.deepEqual(legacy.logs, [
+    "true true false",
+    "false false",
+    "12 6 true",
+    "true false",
+  ]);
+  const cancel = build({
+    1:
+      'box.onData=function(){unloadMovieNum(2);};box.loadMovie("sprite.png");loadMovieNum("sprite.png",2);' +
+      'var gone=createEmptyMovieClip("gone",8);gone.loadMovie("sprite.png");gone.removeMovieClip();',
+  });
+  fire(cancel.root, "enterFrame");
+  assert.equal(cancel.root.children[1].bitmap, undefined);
+  const huge = build({ 1: 'box.loadVariables("bad.txt");' });
+  assert.throws(
+    () => fire(huge.root, "enterFrame"),
+    /Too many loaded variables/,
+  );
+  assert.throws(
+    () => build({ 1: 'for(var i=1;i<131;i++)loadMovieNum("sprite.png",i);' }),
+    /Too many pending/,
+  );
+}
+
+{
+  const { root, logs } = movie(
+    {
+      1: 'Set Variable: "score" = 12\nSet Property ("/box", X Position) = /:score + 1\nStop',
+      2:
+        'trace(box._x,eval("score"));setVariable("/box:hp",3);trace(getVariable("box.hp"));' +
+        'setVariable("none:hp",1);setProperty("box",1,11);trace(getProperty("box",1));' +
+        'call("/box:bonus");call("last");call("missing:2");call(3);trace(_currentframe);',
+      4: 'trace("called");',
+    },
+    [{ ...child }],
+    {
+      b: {
+        ...shape,
+        labels: { bonus: 1 },
+        actions: { 1: "if(hp) trace(hp+4);" },
+      },
+    },
+    1,
+  );
+  assert.equal(root.playing, false);
+  root.enter(2);
+  assert.deepEqual(logs, ["13 12", "3", "11", "7", "called", "2"]);
+}
+{
+  const { root } = movie({
+    1: 'var t=new mx.transitions.Tween(box,"_x",mx.transitions.easing.Regular.easeIn,0,100,2,false);',
+  });
+  fire(root, "enterFrame");
+  assert.equal(root.box.x, 25);
+  fire(root, "enterFrame");
+  assert.equal(root.box.x, 100);
+}
+
+{
+  const images = new Map([
+    ["YQ==", { pixel: 1 }],
+    ["Yg==", { pixel: 2 }],
+  ]);
+  const { root, logs } = movie(
+    {
+      1:
+        "var c=new NetConnection();c.connect(null);var ns=new NetStream(c);" +
+        'var video=createEmptyMovieClip("screen",9);video.attachVideo(ns);ns.play("movie.flv");trace(video._width,ns.currentFps);',
+    },
+    [],
+    {
+      movie: {
+        frames: 2,
+        w: 20,
+        h: 10,
+        video: ["YQ==", "Yg=="],
+        title: "movie.flv",
+      },
+    },
+    2,
+    undefined,
+    undefined,
+    images,
+  );
+  assert.deepEqual(logs, ["20 24"]);
+  fire(root, "enterFrame");
+  assert.equal(root.children[0].bitmap.pixel, 2);
+}
+
+{
+  const { root, logs } = movie(
+    {
+      1:
+        'var t=createTextField("caption",5,0,0,200,24);t.htmlText="<b>Title</b><i>note</i>";' +
+        "trace(t.text,t.getTextFormat(0,5).bold,t.getTextFormat(5,9).italic);" +
+        't.variable="_root.note";note="Result";trace(t.variable,t.text,t.htmlText);',
+    },
+    [],
+  );
+  assert.deepEqual(logs, ["Titlenote true true", "_root.note Result Result"]);
+  assert.equal(root.children[0]._textRuns, undefined);
+}
+
+{
+  const { logs } = movie(
+    {
+      1:
+        'var a=createTextField("f1",1,0,0,40,20);var b=createTextField("f2",2,0,0,40,20);' +
+        'total=3;a.variable="_root.total";b.variable="/:total";trace(a.text,b.text);a.text="four";trace(total,b.text);' +
+        'a.variable="other";total=5;trace(a.text,b.text);b.variable="";a.removeTextField();trace(total,other);',
+    },
+    [],
+  );
+  assert.deepEqual(logs, ["3 3", "four four", "four 5", "5 four"]);
+}
+
+{
+  const { root, logs } = movie({
+    1:
+      "MovieClip.prototype.shift=function(dx){this._x+=dx;};box.shift(7);trace(box._x);" +
+      'var b=createClassObject(mx.controls.Button,"save",4,{label:"Save",toggle:true});' +
+      "b.move(5,10);b.setSize(80,40);trace(b._x,b.width,b.height,b.label,b.toggle,b instanceof Button);" +
+      'b.addEventListener("click",function(e){trace(e.target.selected,e.type);});' +
+      'attachMovie("CheckBox","check",5,{label:"Yes",selected:true});' +
+      'createClassObject(Label,"title",6,{label:"Name"});',
+    2: "save.enabled=false;",
+  });
+  fire(root.children[1], "click");
+  fire(root.children[2], "click");
+  assert.equal(root.children[2].text, "☐ Yes");
+  root.enter(2);
+  fire(root.children[1], "click");
+  assert.deepEqual(logs, ["17", "5 80 40 Save true true", "true click"]);
+  assert.throws(() => movie({ 1: "new Button();" }), /createClassObject/);
+  assert.throws(
+    () => movie({ 1: 'createClassObject(Object,"item",3);' }),
+    /Unknown component/,
+  );
+}
+{
+  const { root, logs } = movie({
+    1:
+      'var a=createClassObject(ComboBox,"names",2);var b=createClassObject(mx.controls.List,"labels",3);' +
+      'a.dataProvider=[{label:"one",data:1}];a.addItem({label:"two",data:2});a.addItemAt(0,"start");' +
+      "a.selectedIndex=2;trace(a.selectedItem.label,a.value,a.selectedLabel,a.length,a.dataProvider.length);" +
+      "a.selectedItem=a.getItemAt(1);trace(a.selectedIndex,a.getItemIndex(a.selectedItem));" +
+      'a.replaceItemAt(0,{title:"first"});a.labelField="title";trace(a.removeItemAt(1).data,a.labelField);' +
+      'a.removeAll();trace(a.length);b.addEventListener("change",function(e){trace(e.type);});',
+  });
+  fire(root.children[2], "change");
+  assert.deepEqual(logs, ["two 2 two 3 3", "1 1", "1 title", "0", "change"]);
+  for (const action of [
+    "a.dataProvider=2;",
+    "a.dataProvider=new Array(1025);",
+    "a.getItemAt(-1);",
+    "a.getItemAt(9);",
+    "a.dataProvider=new Array(1024);a.addItem(1);",
+  ]) {
+    assert.throws(
+      () => movie({ 1: 'var a=createClassObject(List,"items",2);' + action }),
+      /list items|component index/,
+    );
+  }
+}
+
+{
+  const { root, logs } = movie(
+    {
+      1:
+        "MovieClip.prototype.onRelease=function(){trace(this._name);};" +
+        'var f=createTextField("field",1,2,3,80,20);trace(f instanceof TextField,TextField(f)===f,TextField(box));' +
+        'f.onChanged=function(mc){trace("field",mc.text);};' +
+        'f.addListener({onChanged:function(mc){trace("listener",mc._name);}});',
+      2: 'MovieClip.prototype.onRelease=function(){trace("new",this._name);};',
+    },
+    [{ ...child }, { ...child, name: "second", show: [2, 2] }],
+  );
+  fire(root.box, "click");
+  root.children[2].text = "Edited";
+  fire(root.children[2], "change");
+  root.enter(2);
+  fire(root.second, "click");
+  assert.deepEqual(logs, [
+    "true true null",
+    "box",
+    "listener field",
+    "field Edited",
+    "new second",
+  ]);
+  const repeated = movie({ 1: "stop();" }, [{ ...child, show: [1, 1] }], {
+    b: { ...shape, canvasText: true },
+  });
+  repeated.root.enter(2);
+  repeated.root.enter(1);
+}
+
+{
+  const { root } = movie(
+    { 1: 'stop();username="first";' },
+    [
+      { ...child, name: "one", asVariable: "_root.username" },
+      { ...child, name: "two", asVariable: "/:username" },
+    ],
+    { b: { ...shape, field: "input" } },
+    1,
+  );
+  root.one.text = "second";
+  fire(root.one, "change");
+  assert.equal(root.two.text, "second");
+}
+
+{
+  const previous = globalThis.Path2D;
+  globalThis.Path2D = class {
+    moveTo() {}
+    lineTo() {}
+    quadraticCurveTo() {}
+  };
+  try {
+    const { root, logs } = movie(
+      {
+        1: "stop();",
+        2:
+          "box.beginFill(0xff0000);box.moveTo(0,0);box.lineTo(18,0);box.lineTo(18,12);box.lineTo(0,12);box.endFill();" +
+          "var area=box.getBounds(_root);trace(area.xMin,area.yMin,area.xMax,area.yMax,box._width,box._height,box.hitTest(overlap));" +
+          "box.clear();box.lineStyle(2,0xff0000);box.moveTo(2,2);box.curveTo(12,22,22,2);trace(box._width,box._height);" +
+          "box._width=44;trace(box._xscale);box.clear();trace(box._width,box._height);",
+      },
+      [
+        { ...child },
+        { ...child, name: "overlap", symbol: "small", x: 14, y: 22 },
+      ],
+      { b: { frames: 1 }, small: shape },
+    );
+    root.box.graphics = new Graphics();
+    root.enter(2);
+    assert.deepEqual(logs, ["10 20 28 32 18 12 true", "22 12", "200", "0 0"]);
+  } finally {
+    if (previous === undefined) delete globalThis.Path2D;
+    else globalThis.Path2D = previous;
+  }
+}
+{
+  const payload = btoa("pic"),
+    photo = { width: 4, height: 7 },
+    images = new Map([[payload, photo]]);
+  const { root, logs } = movie(
+    {
+      1:
+        'var h=attachMovie("Photo","hero",2);createEmptyMovieClip("layer",3);h.swapDepths(5);' +
+        'trace(getInstanceAtDepth(5)._name);layer.loadMovie("img.png","GET");' +
+        'attachMovie("Composite","set",8);',
+    },
+    [],
+    {
+      art: { frames: 1, w: 4, h: 7, bitmap: payload, classicLinkage: "Photo" },
+      group: {
+        frames: 1,
+        classicLinkage: "Composite",
+        children: [
+          { symbol: "texture", name: "tile" },
+          { symbol: "film", name: "reel" },
+        ],
+      },
+      texture: { frames: 1, bitmapFill: { source: "art" } },
+      film: { frames: 1, video: [payload] },
+    },
+    2,
+    undefined,
+    { "img.png": { mime: "image/png", data: payload } },
+    images,
+  );
+  fire(root, "enterFrame");
+  assert.deepEqual(logs, ["hero"]);
+  assert.deepEqual(
+    root.children.map((c) => c.name),
+    ["layer", "hero", "set"],
+  );
+  assert.equal(root.children[0].bitmap, photo);
+  assert.equal(root.children[1].bitmap, photo);
+  assert.equal(root.children[2].tile._tile, photo);
+  assert.equal(root.children[2].reel.bitmap, photo);
+}
+{
+  const { root, logs } = movie({
+    1:
+      'var a=createTextField("one",3,0,0,40,20);var b=createTextField("two",4,0,0,40,20);' +
+      'score="A";a.variable="score";b.variable="score";a.replaceText(0,1,"B");a.replaceSel("!");trace(b.text);' +
+      "MovieClip.prototype={onRelease:function(){trace(this._name);}};",
+  });
+  fire(root.box, "click");
+  assert.deepEqual(logs, ["B!", "box"]);
+}
+{
+  const { root } = movie(
+    {
+      1: 'tellTarget(eval("bo"+"x")){stop();} ifFrameLoaded(int(2.5)){stop();}',
+    },
+    [{ ...child }],
+    {},
+    1,
+  );
+  assert(!root.playing && !root.box.playing);
 }
 console.log(
   "Classic AS1/AS2 parser, Library linkage, timeline control, handlers, nested clips, drawing and depth tests passed",

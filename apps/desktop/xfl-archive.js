@@ -1,4 +1,5 @@
 import { ns, supported } from "./xfl-common.js";
+import { format } from "./project-files.js";
 import { checksum } from "./zip.js";
 
 // Read project XML and supported local media in memory. Bound both
@@ -37,6 +38,10 @@ export async function folderMembers(files) {
     videoBytes = 0;
   for (const file of files) {
     const path = file.webkitRelativePath.split("/").slice(1).join("/");
+    if (format(path) === "source") {
+      (docs.sources ??= []).push([path, file.size, () => file.arrayBuffer()]);
+      continue;
+    }
     if (cacheMember.test(path)) {
       const data = (docs.mediaData ??= new Map());
       if (data.size < 512)
@@ -140,6 +145,10 @@ export async function unpack(file) {
       }
       supported(i === size && checksum(bytes) === expected);
       return bytes;
+    }
+    if (format(name) === "source") {
+      (docs.sources ??= []).push([name, size, read]);
+      continue;
     }
     if (cacheMember.test(name)) {
       (docs.mediaData ??= new Map()).set(name, { size, read });

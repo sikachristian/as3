@@ -2,7 +2,7 @@ import { ComboBox } from "./list-controls.js";
 import { SimpleButton, moveDrag, hit } from "./display-list.js";
 import { KeyboardEvent, MouseEvent } from "./events.js";
 import { Point } from "./graphics.js";
-import { extendingWidth } from "./text.js";
+import { extendingWidth, styleOutput } from "./text.js";
 import { filterChain } from "./canvas-filters.js";
 
 export function attachInput({
@@ -99,7 +99,7 @@ export function attachInput({
       if (e.detail && origin && target !== origin) return;
     }
     if (!e.buttons) pressed = null;
-    canvas.style.cursor =
+    canvas.style.cursor = root._mouseHidden ? "none" :
       (target instanceof SimpleButton ||
         target?.def.stateButton ||
         target?.buttonMode) &&
@@ -222,6 +222,7 @@ export function attachInput({
       "cqw " +
       (clip.def.font ?? "system-ui");
     if (clip.def.field) {
+      if (clip.def.field === "output") styleOutput(clip, scene.width);
       style.textAlign = clip.def.align ?? "start";
       style.fontKerning = clip.def.kerning === false ? "none" : "auto";
       style.justifyContent = style.textAlign;

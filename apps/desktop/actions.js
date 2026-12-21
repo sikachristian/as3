@@ -232,6 +232,14 @@ export function setupActions(session, {
     refresh();
   };
 
+  $("manageLocal").onclick = async () => {
+    const { editFiles } = await import("./project-files.js");
+    editFiles(session.doc, files => {
+      checkpoint("Edit local files");
+      session.doc.classicFiles = files;
+      refresh();
+    });
+  };
   let mainSource = false;
   let instanceSource = false;
   const language = $("actionVersion");
@@ -240,6 +248,7 @@ export function setupActions(session, {
     $("actionsTitle").textContent = "Actions · AS" + language.value;
     $("mainSource").hidden = $("formatScript").hidden = $("debugMovie").hidden = classic;
     $("manageSources").hidden = language.value === "1";
+    $("manageLocal").hidden = !classic;
     $("manageSources").textContent = classic ? "AS2 classes" : "Classes & interfaces";
     $("instanceSource").hidden = !classic || !current();
     language.disabled = mainSource || instanceSource || $("frameSource").disabled;
@@ -380,6 +389,7 @@ export function setupActions(session, {
   function savedFrame() {
     const archive = session.doc.legacy;
     if (!archive?.frameOwners) return "";
+    if (instanceSource) return archive.instanceSources?.[current().archivedAction];
     return archive.scripts
       .filter((s, i) => archive.frameOwners[i] === session.path.at(-1) &&
         s.frame === session.frame && s.kind !== "instance")
@@ -402,7 +412,9 @@ export function setupActions(session, {
     mainSource = main;
     instanceSource = instance;
     updateLanguage();
-    $("restoreFrame").hidden = main || instance || !savedFrame();
+    $("restoreFrame").hidden = main || !savedFrame();
+    $("restoreFrame").textContent = instance ? "Recovered instance" : "Recovered frame";
+    $("restoreFrame").title = "Review the original FLA " + (instance ? "handler" : "frame action");
     $("instanceSource").setAttribute("aria-pressed", String(instance));
     $("frameSource").setAttribute("aria-pressed", String(!main && !instance));
     $("mainSource").setAttribute("aria-pressed", String(main));
@@ -576,6 +588,7 @@ export function setupActions(session, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...session.doc, legacy: undefined, debug,
+        classicFiles: session.doc.actionScriptVersion < 3 ? session.doc.classicFiles : undefined,
         classicSources: session.doc.actionScriptVersion === 2 ? session.doc.classicSources : undefined,
         audioProfiles: publish ? session.doc.audioProfiles : undefined }),
     });

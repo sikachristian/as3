@@ -179,6 +179,7 @@ export function createControls({
     });
   }
   function mountControl(clip, p, def) {
+    if (def.textRuns) clip._textRuns = def.textRuns;
     if (def.canvasText) clip.text = def.text;
     else if (def.field) {
       const input = def.field === "input";

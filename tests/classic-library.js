@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { parseExpression } from "@babel/parser";
 import {
+  flash4,
+  normalizeLegacy,
+} from "../packages/compiler/classic-env-flash4.js";
+import {
   classicLibrary,
   normalizeAS1,
   rewriteAS1,
@@ -12,6 +16,102 @@ import {
 
 const original =
   "var add = 12; box.add(1); // a eq b\n/* lt */ trace(\"x ne y\" ADD '!' );";
+assert.equal(
+  normalizeLegacy(
+    'tellTarget(eval("box"+i)){stop();} ifFrameLoaded(int(2.5)){play();}',
+  ),
+  'with(__target(eval("box"+i))){stop();} if(true){play();}',
+);
+assert.equal(
+  normalizeLegacy(
+    'on(keyPress "<Space>", release){ stop(); } onClipEvent(load){ play(); }',
+  ),
+  'on("<Space>", release);{ stop(); } onClipEvent(load);{ play(); }',
+);
+assert.equal(
+  normalizeLegacy('tellTarget /* ignored ) */ ("(") // preserved\n{stop();}'),
+  'with(__target /* ignored ) */ ("(")) // preserved\n{stop();}',
+);
+assert.equal(normalizeLegacy("stop();"), "stop();");
+const ordinary =
+  'on("literal"); trace("on(load) {"); // tellTarget(x){\n/* ifFrameLoaded(a){ */';
+assert.equal(normalizeLegacy(ordinary), ordinary);
+assert.equal(
+  normalizeLegacy(
+    'ifFrameLoaded((function(){tellTarget("a"){play();}})()){stop();}',
+  ),
+  "if(true){stop();}",
+);
+assert.equal(
+  flash4('Go to and Play (Scene 2, 3)\nGo to and Stop ("Scene 1", 1)'),
+  'gotoAndPlay("Scene 2", 3);\ngotoAndStop("Scene 1", 1);',
+);
+assert.equal(
+  normalizeAS1("Add(2); IF (TrUE) { VAR a = FALSE; THIS.Do(a); }"),
+  "Add(2); if (true) { var a = false; this.Do(a); }",
+);
+for (const code of [
+  original,
+  "/*\nGo to and Stop\n*/\ntrace(5 & 3);",
+  "Stop\n\0",
+])
+  assert.equal(flash4(code), code);
+assert.equal(
+  flash4(
+    [
+      "On (Release)",
+      "Comment: go",
+      'Set Variable: "score" = 3',
+      'Set Property ("/box", X Position) = /:score + 1',
+      'Set Property ("/box", _alpha) = 80',
+      'Begin Tell Target ("/box")',
+      "Loop While (n < 3)",
+      "n++;",
+      "End Loop",
+      "If (/:score = 3)",
+      'Trace ("A&B" & /:score)',
+      "Else If (n <> 2)",
+      'Go to and Play ("later")',
+      "Else",
+      "Stop",
+      "End If",
+      "End Tell Target",
+      "If Frame Is Loaded (2)",
+      "Play",
+      "End Frame Loaded",
+      "End On",
+    ].join("\r\n"),
+  ),
+  [
+    "on(Release){",
+    "",
+    'setVariable("score",3);',
+    'setProperty("/box",_x,getVariable("/:score") + 1);',
+    'setProperty("/box",_alpha,80);',
+    'tellTarget("/box"){',
+    "while(n < 3){",
+    "n++;",
+    "}",
+    'if(getVariable("/:score") == 3){',
+    'trace("A&B"  add  getVariable("/:score"));',
+    "}else if(n != 2){",
+    'gotoAndPlay("later");',
+    "}else{",
+    "stop();",
+    "}",
+    "}",
+    "ifFrameLoaded(2){",
+    "play();",
+    "}",
+    "}",
+  ].join("\n"),
+);
+assert.equal(
+  flash4(
+    "On Clip Event (Load)\nStop All Sounds\ncustom() // preserve\nEnd On Clip Event",
+  ),
+  "onClipEvent(Load){\nstopAllSounds();\ncustom()\n}",
+);
 assert.equal(normalizeAS1(original), original.replace("ADD", "+  "));
 assert.equal(
   normalizeAS1("if (NOT foo AND bar OR baz) ok();"),
@@ -52,6 +152,10 @@ assert(!nativeInstance(new Map(), ctor));
 const handle = new Map();
 nativeText(handle, () => "Point");
 assert.equal(text(handle), "Point");
+nativeText(handle, () => text(handle));
+assert.throws(() => text(handle), /Recursive ActionScript text/);
+nativeText(handle, () => "OK");
+assert.equal(text(handle), "OK");
 const values = as1.globals.get("array")(3);
 assert.equal(as1.get(values, "Length"), 3);
 as1.set(values, "Label", "test");
@@ -63,6 +167,9 @@ assert.equal(as1.remove(values, "lAbel"), true);
 assert.equal(as1.get(as1.globals.get("math"), "Pi"), Math.PI);
 const { get, set, has, remove, keys, globals } = classicLibrary(2);
 const global = (k) => globals.get(k);
+const localError = global("Error")("issue");
+assert(nativeInstance(localError, global("Error")));
+assert.equal(text(localError), "issue");
 assert.equal(global("math"), undefined);
 assert.equal(global("Math").get("sqrt")(64), 8);
 assert.equal(global("Math").get("atan2")(1, 0), Math.PI / 2);
@@ -83,7 +190,44 @@ assert.equal(get(obj, "propertyIsEnumerable")("__proto__"), true);
 assert.equal(get(obj, "toString")(), "[object Object]");
 assert.equal(remove(obj, "__proto__"), true);
 assert.equal(has(obj, "__proto__"), false);
-assert.equal(get(global("Object"), "prototype"), undefined);
+const locked = new Map([
+  ["one", 1],
+  ["two", 2],
+]);
+global("ASSetPropFlags")(locked, "one,absent", 7);
+assert.deepEqual(keys(locked), ["two"]);
+assert(!get(locked, "propertyIsEnumerable")("one"));
+assert(get(locked, "hasOwnProperty")("one"));
+set(locked, "one", 12);
+assert.equal(get(locked, "one"), 1);
+assert(!remove(locked, "one"));
+global("ASSetPropFlags")(locked, ["two"], 1);
+assert.deepEqual(keys(locked), []);
+global("ASSetPropFlags")(locked, null, 0, 7);
+assert.deepEqual(keys(locked), ["one", "two"]);
+assert(remove(locked, "one"));
+for (const name of ["Object", "Array", "Error"]) {
+  const ctor = global(name);
+  const prototype = get(ctor, "prototype");
+  assert(prototype instanceof Map);
+  assert.equal(prototype.size, 0);
+  assert.equal(get(prototype, "constructor"), undefined);
+  assert.equal(get(prototype, "__proto__"), undefined);
+  assert(!keys(ctor).includes("prototype"));
+  assert(!remove(ctor, "prototype"));
+  set(prototype, "local", name);
+  assert.equal(get(prototype, "local"), name);
+  const separate = classicLibrary(2);
+  const other = separate.get(separate.globals, name);
+  assert.notEqual(ctor, other);
+  assert.notEqual(prototype, separate.get(other, "prototype"));
+  assert.equal(
+    separate.get(separate.get(other, "prototype"), "local"),
+    undefined,
+  );
+  const legacy = as1.get(as1.globals, name);
+  assert(as1.get(legacy, "PROTOTYPE") instanceof Map);
+}
 set(global("Object"), "prototype", obj);
 assert.equal(get(global("Object"), "prototype"), obj);
 assert.equal(get(global("Number"), "toString")(), "[type Function]");

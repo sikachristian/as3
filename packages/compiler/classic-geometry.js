@@ -11,7 +11,76 @@ const channels = ["red", "green", "blue", "alpha"];
 const colorFields = ["Multiplier", "Offset"].flatMap((part) =>
   channels.map((c) => c + part),
 );
-export function geometry({ get, set, addProperty }, table) {
+// Reconstruct the same registration-point transform as placementMatrix.
+// This also works outside the browser, where DOMMatrix is unavailable.
+function localMatrix(clip) {
+  const { placement: p } = clip;
+  const x = p.pivotX ?? 0,
+    y = p.pivotY ?? 0;
+  const angle = (clip.rotation * Math.PI) / 180;
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  const sx = clip.shearX ?? p.shearX ?? 0;
+  const sy = clip.shearY ?? p.shearY ?? 0;
+  let a = cos * clip.scaleX,
+    b = sin * clip.scaleX;
+  const c = a * sx - sin * clip.scaleY;
+  const d = b * sx + cos * clip.scaleY;
+  a += c * sy;
+  b += d * sy;
+  return new Matrix(
+    a,
+    b,
+    c,
+    d,
+    clip.x + x - a * x - c * y,
+    clip.y + y - b * x - d * y,
+  );
+}
+function worldMatrix(clip) {
+  const world = localMatrix(clip);
+  for (let p = clip.parent; p; p = p.parent) world.concat(localMatrix(p));
+  return world;
+}
+function localColor(clip) {
+  const values = clip._colorEffect?.values ?? [100, 100, 100, 100, 0, 0, 0, 0];
+  const color = values.map((n, i) => (i < 4 ? n / 100 : n));
+  color[3] *= clip.alpha;
+  return color;
+}
+function combine(first, second) {
+  for (let i = 0; i < 4; i++) {
+    first[i + 4] = first[i + 4] * second[i] + second[i + 4];
+    first[i] *= second[i];
+  }
+}
+function bounds(clip) {
+  const { left = 0, top = 0, w = 0, h = 0 } = clip._drawingBounds ?? clip.def;
+  const m = worldMatrix(clip);
+  const pts = [
+    [left, top],
+    [left + w, top],
+    [left, top + h],
+    [left + w, top + h],
+  ].map(([x, y]) => m.transformPoint({ x, y }));
+  const xs = pts.map((p) => p.x),
+    ys = pts.map((p) => p.y);
+  const x = Math.floor(Math.min(...xs)),
+    y = Math.floor(Math.min(...ys));
+  return new Rectangle(
+    x,
+    y,
+    Math.ceil(Math.max(...xs)) - x,
+    Math.ceil(Math.max(...ys)) - y,
+  );
+}
+
+export function geometry(
+  { get, set, addProperty },
+  table,
+  byScope,
+  poseChanges,
+) {
   const read = (handle, fields) =>
     fields.map((key) => number(get(handle, key)));
   const point = (handle) => new Point(...read(handle, pointFields));
@@ -152,12 +221,11 @@ export function geometry({ get, set, addProperty }, table) {
     );
     set(handle, "concat", (other) => {
       // (value * m1 + b1) * m2 + b2 for each channel, including alpha.
-      const second = read(other, colorFields);
-      for (let i = 0; i < 4; i++) {
-        const offset = colorFields[i + 4];
-        values[offset] = values[offset] * second[i] + second[i + 4];
-        values[colorFields[i]] *= second[i];
-      }
+      const channels = read(handle, colorFields);
+      combine(channels, read(other, colorFields));
+      colorFields.forEach((field, i) => {
+        values[field] = channels[i];
+      });
     });
     set(
       handle,
@@ -171,11 +239,68 @@ export function geometry({ get, set, addProperty }, table) {
     return handle;
   }
 
+  function Transform(target) {
+    const clip = byScope.get(target);
+    if (!clip) throw TypeError("Transform requires a MovieClip");
+    const handle = nativeHandle(new Map(), Transform);
+    function apply(pose) {
+      Object.assign(clip, pose);
+      if (clip.placement.keys)
+        poseChanges.set(clip, { ...poseChanges.get(clip), ...pose });
+    }
+    addProperty(
+      handle,
+      "matrix",
+      () => wrap(localMatrix(clip)),
+      (next) => {
+        const { a, b, c, d, tx, ty } = matrix(next);
+        const p = clip.placement,
+          px = p.pivotX ?? 0,
+          py = p.pivotY ?? 0;
+        const sx = Math.hypot(a, b);
+        // Preserve reflection in the sign of Y scale and recover the rotation
+        // from the second column when the first axis has collapsed to zero.
+        apply({
+          x: tx + a * px + c * py - px,
+          y: ty + b * px + d * py - py,
+          rotation:
+            ((sx ? Math.atan2(b, a) : Math.atan2(-c, d)) * 180) / Math.PI,
+          scaleX: sx,
+          scaleY: sx ? (a * d - b * c) / sx : Math.hypot(c, d),
+          shearX: sx ? (a * c + b * d) / (sx * sx) : 0,
+          shearY: 0,
+        });
+      },
+    );
+    addProperty(handle, "concatenatedMatrix", () => wrap(worldMatrix(clip)));
+    addProperty(handle, "pixelBounds", () => wrap(bounds(clip)));
+    addProperty(
+      handle,
+      "colorTransform",
+      () => ColorTransform(...localColor(clip)),
+      (next) => {
+        const values = read(next, colorFields);
+        apply({ alpha: values[3] });
+        values[3] = 1;
+        const effect = { values: values.map((n, i) => (i < 4 ? n * 100 : n)) };
+        clip._colorEffect = effect;
+        clip.placement = { ...clip.placement, colorEffect: effect };
+      },
+    );
+    addProperty(handle, "concatenatedColorTransform", () => {
+      const color = localColor(clip);
+      for (let p = clip.parent; p; p = p.parent) combine(color, localColor(p));
+      return ColorTransform(...color);
+    });
+    return handle;
+  }
+
   const types = {
     Point: ASPoint,
     Rectangle: ASRectangle,
     Matrix: ASMatrix,
     ColorTransform,
+    Transform,
   };
   return { ...types, flash: table({ geom: table(types) }) };
 }

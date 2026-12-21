@@ -15,13 +15,34 @@ export function classicVM(
   version,
   { get, set, has, remove, keys, globals, isClip = () => false },
 ) {
-  const key = version === 1 ? (k) => text(k).toLowerCase() : text;
+  function boundedText(value) {
+    const result = text(value);
+    // Dynamic identifiers and numeric coercions can repeatedly scan the
+    // same large string or flattened array without allocating a new one.
+    if (result.length >= 128) tick(result.length >> 7);
+    return result;
+  }
+  const key = version === 1 ? (k) => boundedText(k).toLowerCase() : boundedText;
+  const movieKey = key("MovieClip");
+  const arrayType = globals.get(key("Array")),
+    objectType = globals.get(key("Object")),
+    errorType = globals.get(key("Error"));
+  const nativeBases = new WeakMap();
+  // Only values created as script Objects participate. Environment, global
+  // and lexical maps are implementation details, never Object instances.
+  const objects = new WeakSet([
+    get(arrayType, "prototype"),
+    get(errorType, "prototype"),
+  ]);
   const prototypes = new WeakMap(),
     accessors = new WeakMap();
   const functions = new WeakSet(),
     localFrames = new WeakSet();
   const classes = new WeakSet(),
     contracts = new WeakMap();
+  const staticFields = new WeakMap();
+  const declarations = new WeakMap();
+  let caller = null;
   let depth = 0,
     fuel;
   // Synchronous gotoAndPlay, recursive calls and callbacks from native array
@@ -51,26 +72,93 @@ export function classicVM(
   function owns(object, name) {
     return has(object, name) || accessors.get(object)?.has(name);
   }
+  function prototypeOf(object) {
+    const explicit = prototypes.get(object);
+    if (explicit) return explicit;
+    const ctor = Array.isArray(object)
+      ? arrayType
+      : nativeInstance(object, errorType)
+        ? errorType
+        : objects.has(object)
+          ? objectType
+          : null;
+    if (ctor) {
+      const candidate = get(ctor, "prototype");
+      if (
+        candidate instanceof Map &&
+        candidate !== object &&
+        !prototypes.has(candidate) &&
+        !isClip(candidate)
+      )
+        return candidate;
+    }
+    // MovieClips placed on the stage were created by the player, outside
+    // construct(). Keep their extensions local to this movie's constructor.
+    const movie = globals.get(movieKey);
+    if (movie && (isClip(object) || nativeInstance(object, movie))) {
+      const candidate = get(movie, "prototype");
+      if (
+        candidate instanceof Map &&
+        !isClip(candidate) &&
+        !nativeInstance(candidate, movie)
+      )
+        return candidate;
+    }
+  }
+  // Class files may be loaded in either order. Bind all class and package
+  // names first, then initialize dependencies when a field or constructor
+  // first needs them. Delete before entering to terminate cyclic references.
+  function prepare(type) {
+    const initialize = staticFields.get(type);
+    if (initialize) {
+      staticFields.delete(type);
+      enter(initialize);
+    }
+  }
   function holder(object, name) {
-    while (prototypes.has(object) && !owns(object, name)) {
+    prepare(object);
+    while (!owns(object, name)) {
+      const parent = prototypeOf(object);
+      if (!parent) break;
       tick();
-      object = prototypes.get(object);
+      object = parent;
     }
     return object;
   }
-  function lookup(object, property) {
+  function lookup(object, property, receiver = object) {
     const name = key(property),
       target = holder(object, name);
     const accessor = accessors.get(target)?.get(name);
-    return accessor ? accessor.get?.call(object) : get(target, name);
+    if (accessor) return accessor.get?.call(receiver);
+    if (name === "__proto__" && !has(object, name)) {
+      const explicit = prototypes.get(object);
+      if (explicit instanceof Map) return explicit;
+    }
+    if (name === key("isPrototypeOf") && receiver != null && !has(target, name))
+      return (value) => {
+        for (
+          let current = prototypeOf(value);
+          current;
+          current = prototypeOf(current)
+        ) {
+          tick();
+          if (current === receiver) return true;
+        }
+        return false;
+      };
+    // Instance fields live on the receiver even for a super.field access.
+    return get(
+      receiver !== target && !has(target, name) ? receiver : target,
+      name,
+    );
   }
-  function write(object, name, value) {
+  function write(object, name, value, receiver = object) {
     const accessor = accessors.get(holder(object, name))?.get(name);
-    const length = Array.isArray(object) ? object.length : null;
-    if (accessor) accessor.set?.call(object, value);
-    else set(object, name, value);
-    if (length !== null && object.length > length)
-      tick(1 + ((object.length - length) >> 4));
+    const length = Array.isArray(receiver) ? receiver.length : null;
+    if (accessor) accessor.set?.call(receiver, value);
+    else set(receiver, name, value);
+    if (length !== null && receiver.length > length)
+      tick(1 + ((receiver.length - length) >> 4));
     return value;
   }
   function local(ctx, name) {
@@ -84,20 +172,31 @@ export function classicVM(
     return [
       expr(node.object, ctx),
       key(node.computed ? expr(node.property, ctx) : node.property.name),
+      node.object.type === "Super" ? ctx.self : undefined,
     ];
   }
   function call(fn, scope, args) {
     if (typeof fn !== "function")
       throw TypeError("Expected an ActionScript function");
-    return charge(Reflect.apply(fn, scope, args));
+    const result = charge(Reflect.apply(fn, scope, args));
+    if (fn === objectType && result !== args[0]) objects.add(result);
+    return result;
   }
   function constructor(fn) {
     functions.add(fn);
-    set(fn, "prototype", new Map([["constructor", fn]]));
+    const proto = new Map([["constructor", fn]]);
+    objects.add(proto);
+    set(fn, "prototype", proto);
     return fn;
   }
   function construct(fn, scope, args = []) {
+    prepare(fn);
     if (!functions.has(fn)) return call(fn, scope, args);
+    // Allocate a true script array or error handle once, even through a
+    // chain of user classes. No host prototype is linked to a script object.
+    const native = nativeBases.get(fn);
+    if (native === arrayType) scope = [];
+    if (native === errorType) scope = call(errorType, null, []);
     const proto = get(fn, "prototype");
     if (proto instanceof Map) prototypes.set(scope, proto);
     const result = call(fn, scope, args);
@@ -109,7 +208,7 @@ export function classicVM(
     if (fn === globals.get(key("Array"))) return Array.isArray(object);
     if (fn === globals.get(key("Date"))) return object instanceof Date;
     if (fn === globals.get(key("Object"))) return object instanceof Object;
-    if (fn === globals.get(key("MovieClip")) && isClip(object)) return true;
+    if (fn === globals.get(movieKey) && isClip(object)) return true;
     const prototype = get(fn, "prototype"),
       layers = new Set([object]);
     // Resolve interfaces lazily so a project can list them after its classes.
@@ -133,6 +232,43 @@ export function classicVM(
     return false;
   }
 
+  // Function-scoped var bindings exist even before the declaration runs.
+  // Inspect statement children only; a nested function owns its own vars.
+  function localNames(body) {
+    if (declarations.has(body)) return declarations.get(body);
+    const names = new Set(),
+      pending = [body];
+    while (pending.length) {
+      tick();
+      const node = pending.pop();
+      if (node.type === "VariableDeclaration") {
+        for (const { id } of node.declarations) names.add(key(id.name));
+      } else if (
+        node.type !== "FunctionDeclaration" &&
+        node.type !== "FunctionExpression" &&
+        node.type !== "ClassDeclaration"
+      ) {
+        for (const field of [
+          "body",
+          "init",
+          "left",
+          "consequent",
+          "alternate",
+          "cases",
+          "block",
+          "handler",
+          "finalizer",
+        ]) {
+          const child = node[field];
+          if (Array.isArray(child)) {
+            for (const entry of child) pending.push(entry);
+          } else if (child) pending.push(child);
+        }
+      }
+    }
+    declarations.set(body, names);
+    return names;
+  }
   function closure(node, outer, method) {
     const fn = function (...args) {
       return enter(() => {
@@ -140,14 +276,26 @@ export function classicVM(
         const vars = new Map([["arguments", args]]);
         localFrames.add(vars);
         set(args, "callee", fn);
+        set(args, "caller", caller);
         if (node.id) vars.set(key(node.id.name), fn);
         node.params.forEach((p, i) => vars.set(key(p.name), args[i]));
+        const names = localNames(node.body);
+        tick(names.size);
+        for (const name of names)
+          if (!vars.has(name)) vars.set(name, undefined);
         const self = this ?? outer.scope;
         const chain = method
           ? [vars, self, method.type, ...outer.chain]
           : [vars, ...outer.chain];
         const inner = { vars, chain, self, scope: outer.scope, method };
-        return block(node.body.body, inner)?.value;
+        const previous = caller;
+        caller = fn;
+        try {
+          method?.initialize?.(inner);
+          return block(node.body.body, inner)?.value;
+        } finally {
+          caller = previous;
+        }
       });
     };
     return constructor(fn);
@@ -158,25 +306,52 @@ export function classicVM(
     const base = node.superClass && expr(node.superClass, ctx);
     if (node.superClass && typeof base !== "function")
       throw TypeError("Unknown base class " + node.id.name);
-    const fields = [];
+    const fields = [],
+      statics = [];
+    function initializeBase(owner, args) {
+      if (base === errorType)
+        set(
+          owner,
+          "message",
+          args[0] === undefined ? "" : boundedText(args[0]),
+        );
+      else if (base === arrayType) {
+        const array = call(arrayType, owner, args);
+        set(owner, "length", array.length);
+        for (const index of Object.keys(array)) set(owner, index, array[index]);
+      } else call(base, owner, args);
+    }
+    function initialize(owner, members) {
+      const inner = { ...ctx, chain: [owner, type, ...ctx.chain], self: owner };
+      for (const field of members) {
+        const name = key(field.key.name);
+        // A typed declaration in a linked MovieClip often refers to a
+        // child already placed on the timeline. Preserve its live handle.
+        if (field.value || !has(owner, name))
+          set(owner, name, expr(field.value, inner));
+      }
+    }
     let init;
     const type = constructor(function (...args) {
       return enter(() => {
         if (node.contract)
           throw TypeError("Cannot instantiate interface " + node.id.name);
-        if (base && !explicitSuper) call(base, this, args);
-        const inner = { ...ctx, chain: [this, type, ...ctx.chain], self: this };
-        for (const field of fields)
-          set(this, key(field.key.name), expr(field.value, inner));
         if (init) call(init, this, args);
+        else {
+          if (base) initializeBase(this, args);
+          initialize(this, fields);
+        }
       });
     });
     const proto = get(type, "prototype");
+    if (base === arrayType || base === errorType) nativeBases.set(type, base);
+    else if (nativeBases.has(base))
+      nativeBases.set(type, nativeBases.get(base));
     classes.add(type);
     if (node.interfaces?.length)
       contracts.set(proto, { scope: ctx.vars, names: node.interfaces });
     const inherited = base && get(base, "prototype");
-    if (inherited) prototypes.set(proto, inherited);
+    if (inherited instanceof Map) prototypes.set(proto, inherited);
     if (base) prototypes.set(type, base);
     set(ctx.vars, key(node.id.name), type);
     if (node.path?.length) {
@@ -189,34 +364,40 @@ export function classicVM(
       }
       set(namespace, node.id.name, type);
     }
-    let explicitSuper = false;
     for (const member of node.body.body) {
       const target = member.static ? type : proto;
       const name = key(member.key.name);
       if (member.type === "ClassProperty") {
-        if (member.static)
-          set(
-            type,
-            name,
-            expr(member.value, {
-              ...ctx,
-              chain: [type, ...ctx.chain],
-              self: type,
-            }),
-          );
-        else fields.push(member);
+        (member.static ? statics : fields).push(member);
         continue;
       }
-      const fn = closure(member, ctx, {
+      const method = {
         type,
-        base,
         parent: member.static ? base : inherited,
-      });
+      };
       if (member.kind === "constructor") {
-        init = fn;
-        explicitSuper =
-          member.body.body[0]?.expression?.callee?.type === "Super";
-      } else if (member.kind === "method") set(target, name, fn);
+        // Evaluate super arguments with constructor parameters in scope.
+        // Derived field initializers can then observe the fully built base.
+        const body = member.body.body;
+        const first = body[0]?.expression;
+        const args = first?.callee?.type === "Super" ? first.arguments : null;
+        method.initialize = (inner) => {
+          if (base)
+            initializeBase(
+              inner.self,
+              args ? args.map((a) => expr(a, inner)) : [],
+            );
+          initialize(inner.self, fields);
+        };
+        init = closure(
+          args ? { ...member, body: { body: body.slice(1) } } : member,
+          ctx,
+          method,
+        );
+        continue;
+      }
+      const fn = closure(member, ctx, method);
+      if (member.kind === "method") set(target, name, fn);
       else {
         if (!accessors.has(target)) accessors.set(target, new Map());
         const fields = accessors.get(target),
@@ -225,13 +406,23 @@ export function classicVM(
         fields.set(name, descriptor);
       }
     }
+    if (ctx.deferred) {
+      staticFields.set(type, () => {
+        prepare(base);
+        initialize(type, statics);
+      });
+      ctx.deferred.push(type);
+    } else initialize(type, statics);
   }
 
   // Keep references intact for identity comparisons. Other operators can
   // coerce an Array recursively, which requires the library's bounded join.
   const primitive = (v) =>
-    Array.isArray(v) || v instanceof Map || typeof v === "function"
-      ? text(v)
+    Array.isArray(v) ||
+    v instanceof Map ||
+    typeof v === "function" ||
+    typeof v === "string"
+      ? boundedText(v)
       : v;
   const operations = new Map(
     Object.entries({
@@ -302,12 +493,11 @@ export function classicVM(
     let self = ctx.scope,
       fn;
     if (target.type === "MemberExpression") {
-      const [owner, name] = reference(target, ctx);
-      self = target.object.type === "Super" ? ctx.self : owner;
-      fn = lookup(owner, name);
+      const [owner, name, receiver = owner] = reference(target, ctx);
+      self = receiver;
+      fn = lookup(owner, name, self);
     } else if (target.type === "Super") {
-      self = ctx.self;
-      fn = ctx.method.base;
+      throw TypeError("super() must be the first constructor statement");
     } else if (target.type === "Identifier") {
       const name = key(target.name),
         owner = local(ctx, name) ?? globals;
@@ -321,10 +511,7 @@ export function classicVM(
       );
     const args = node.arguments.map((arg) => expr(arg, ctx));
     if (node.type === "NewExpression") return construct(fn, new Map(), args);
-    if (
-      target.type !== "Super" &&
-      (classes.has(fn) || fn === globals.get(key("MovieClip")))
-    )
+    if (classes.has(fn) || fn === globals.get(movieKey))
       return instance(args[0], fn) ? args[0] : null;
     return call(fn, self, args);
   }
@@ -353,6 +540,7 @@ export function classicVM(
         return lookup(...reference(node, ctx));
       case "ObjectExpression": {
         const value = new Map();
+        objects.add(value);
         for (const p of node.properties) {
           const name = p.computed
             ? expr(p.key, ctx)
@@ -391,22 +579,27 @@ export function classicVM(
         return value;
       }
       case "UpdateExpression": {
-        const [o, k] = reference(node.argument, ctx);
-        const old = +primitive(lookup(o, k));
-        const next = write(o, k, old + (node.operator === "++" ? 1 : -1));
+        const [o, k, receiver] = reference(node.argument, ctx);
+        const old = +primitive(lookup(o, k, receiver));
+        const next = write(
+          o,
+          k,
+          old + (node.operator === "++" ? 1 : -1),
+          receiver,
+        );
         return node.prefix ? next : old;
       }
       case "AssignmentExpression": {
-        const [o, k] = reference(node.left, ctx);
+        const [o, k, receiver] = reference(node.left, ctx);
         const value =
           node.operator === "="
             ? expr(node.right, ctx)
             : binary(
                 node.operator.slice(0, -1),
-                lookup(o, k),
+                lookup(o, k, receiver),
                 expr(node.right, ctx),
               );
-        return write(o, k, value);
+        return write(o, k, value, receiver);
       }
       case "CallExpression":
       case "NewExpression":
@@ -428,23 +621,42 @@ export function classicVM(
       if (flow) return flow;
     }
   }
-  function loop(node, ctx) {
+  function iteration(body, ctx, labels) {
+    const flow = statement(body, ctx);
+    if (flow?.jump === CONTINUE && labels?.has(flow.name)) return CONTINUE;
+    return flow;
+  }
+  function loop(node, ctx, labels) {
     if (node.init) statement(node.init, ctx);
     let first = node.type === "DoWhileStatement";
     while (first || !node.test || expr(node.test, ctx)) {
       first = false;
-      const flow = statement(node.body, ctx);
+      const flow = iteration(node.body, ctx, labels);
       if (flow === BREAK) break;
       if (flow && flow !== CONTINUE) return flow;
       if (node.update) expr(node.update, ctx);
     }
   }
-  function forIn(node, ctx) {
-    for (const name of charge(keys(expr(node.right, ctx)))) {
+  function forIn(node, ctx, labels) {
+    const object = expr(node.right, ctx);
+    const names = new Set(charge(keys(object)));
+    // Include enumerable prototype properties once. An own, non-enumerable
+    // property also shadows an inherited name; don't expose it by accident.
+    for (let owner = prototypeOf(object); owner; owner = prototypeOf(owner)) {
+      tick();
+      for (const name of charge(keys(owner))) {
+        if (name !== "constructor" && holder(object, name) === owner)
+          names.add(name);
+      }
+    }
+    for (const name of names) {
       if (node.left.type === "VariableDeclaration")
         set(ctx.vars, key(node.left.declarations[0].id.name), name);
-      else write(...reference(node.left, ctx), name);
-      const flow = statement(node.body, ctx);
+      else {
+        const [owner, key, receiver] = reference(node.left, ctx);
+        write(owner, key, name, receiver);
+      }
+      const flow = iteration(node.body, ctx, labels);
       if (flow === BREAK) break;
       if (flow && flow !== CONTINUE) return flow;
     }
@@ -461,7 +673,16 @@ export function classicVM(
       if (flow) return flow;
     }
   }
-  function statement(node, ctx) {
+  function catches(value, type, ctx) {
+    tick();
+    if (!type || type === "*") return true;
+    if (type === "Object") return value != null;
+    if (type === "Boolean" || type === "String" || type === "Number")
+      return typeof value === type.toLowerCase();
+    const target = local(ctx, type) ?? globals;
+    return instance(value, lookup(target, type));
+  }
+  function statement(node, ctx, labels) {
     tick();
     switch (node.type) {
       case "BlockStatement":
@@ -484,19 +705,37 @@ export function classicVM(
         break;
       case "ReturnStatement":
         return { value: expr(node.argument, ctx) };
+      case "LabeledStatement": {
+        const targets = new Set();
+        let body = node;
+        while (body.type === "LabeledStatement") {
+          tick();
+          targets.add(body.label.name);
+          body = body.body;
+        }
+        const flow = statement(body, ctx, targets);
+        if (flow?.jump === BREAK && targets.has(flow.name)) break;
+        return flow;
+      }
       case "BreakStatement":
-        return BREAK;
-      case "ContinueStatement":
-        return CONTINUE;
+      case "ContinueStatement": {
+        const jump = node.type === "BreakStatement" ? BREAK : CONTINUE;
+        return node.label ? { jump, name: node.label.name } : jump;
+      }
       case "ThrowStatement":
         throw new Thrown(expr(node.argument, ctx));
       case "TryStatement": {
         try {
           return statement(node.block, ctx);
         } catch (err) {
-          if (!(err instanceof Thrown) || !node.handler) throw err;
-          const slot = new Map([[key(node.handler.param.name), err.value]]);
-          return statement(node.handler.body, {
+          if (!(err instanceof Thrown)) throw err;
+          let handler = node.handler;
+          while (handler && !catches(err.value, handler.catchType, ctx))
+            handler = handler.next;
+          if (!handler) throw err;
+          const slot = new Map();
+          if (handler.param) slot.set(key(handler.param.name), err.value);
+          return statement(handler.body, {
             ...ctx,
             chain: [slot, ...ctx.chain],
           });
@@ -511,17 +750,22 @@ export function classicVM(
         if (expr(node.test, ctx)) return statement(node.consequent, ctx);
         if (node.alternate) return statement(node.alternate, ctx);
         break;
-      case "WithStatement":
+      case "WithStatement": {
+        const target = expr(node.object, ctx);
+        const tell = node.object.callee?.name === "__target" && isClip(target);
         return statement(node.body, {
           ...ctx,
-          chain: [expr(node.object, ctx), ...ctx.chain],
+          self: tell ? target : ctx.self,
+          scope: tell ? target : ctx.scope,
+          chain: [target, ...ctx.chain],
         });
+      }
       case "ForInStatement":
-        return forIn(node, ctx);
+        return forIn(node, ctx, labels);
       case "ForStatement":
       case "WhileStatement":
       case "DoWhileStatement":
-        return loop(node, ctx);
+        return loop(node, ctx, labels);
       case "SwitchStatement":
         return select(node, ctx);
       default:
@@ -529,9 +773,20 @@ export function classicVM(
     }
   }
   function run(body, scope) {
-    return enter(() =>
-      block(body, { chain: [scope], self: scope, scope, vars: scope }),
-    );
+    return enter(() => {
+      const deferred = body.every((n) => n.type === "ClassDeclaration")
+        ? []
+        : null;
+      const flow = block(body, {
+        chain: [scope],
+        self: scope,
+        scope,
+        vars: scope,
+        deferred,
+      });
+      if (deferred) for (const type of deferred) prepare(type);
+      return flow;
+    });
   }
   // External event dispatch may look up or invoke methods long after a frame
   // script spent its last instruction. Each outer entry gets its own budget.
@@ -544,6 +799,9 @@ export function classicVM(
     call: external(call),
     construct: external(construct),
     lookup: external(lookup),
+    assign: external((object, property, value) =>
+      write(object, key(property), value),
+    ),
     charge: tick,
   };
 }

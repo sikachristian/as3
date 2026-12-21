@@ -3,8 +3,6 @@ import { Matrix } from "../runtime/graphics.js";
 
 const channels = ["ra", "ga", "ba", "aa", "rb", "gb", "bb", "ab"];
 const identity = [100, 100, 100, 100, 0, 0, 0, 0];
-const hex = (n) => "#" + (number(n) & 0xffffff).toString(16).padStart(6, "0");
-
 // A style mutation applies to this instance only. A second placement of the
 // same symbol keeps its authored format and transform.
 export function classicStyle({ lib, table, byScope }) {
@@ -41,42 +39,6 @@ export function classicStyle({ lib, table, byScope }) {
       getRGB: () =>
         ((values()[4] << 16) | (values()[5] << 8) | values()[6]) & 0xffffff,
     });
-  }
-  function TextFormat(...args) {
-    const out = new Map();
-    const fields =
-      "font size color bold italic underline url target align leftMargin rightMargin indent leading".split(
-        " ",
-      );
-    fields.forEach((key, i) => set(out, key, args[i]));
-    return out;
-  }
-  function readFormat(c) {
-    return table({
-      font: c.def.font,
-      size: c.def.size,
-      color: parseInt(c.def.ink?.slice(1), 16),
-      bold: +c.def.weight >= 600,
-      align: c.def.align,
-      letterSpacing: c.def.spacing,
-    });
-  }
-  function applyFormat(c, ...args) {
-    const fmt = args.at(-1);
-    const def = (c.def = { ...c.def });
-    const value = (k) => get(fmt, k);
-    if (value("color") != null) {
-      def.ink = hex(value("color"));
-      if (c.button) c.button.style.color = def.ink;
-    }
-    if (value("font") != null) def.font = text(value("font"));
-    if (value("bold") != null) def.weight = value("bold") ? 700 : 400;
-    if (value("size") != null)
-      def.size = Math.min(8192, Math.max(1, number(value("size"))));
-    if (value("letterSpacing") != null)
-      def.spacing = number(value("letterSpacing"));
-    if (["left", "center", "right"].includes(value("align")))
-      def.align = value("align");
   }
   function gradient(
     c,
@@ -115,19 +77,6 @@ export function classicStyle({ lib, table, byScope }) {
       number(focus ?? 0),
     );
   }
-  function replaceText(c, start, end, value) {
-    c.text = text(
-      c.text.slice(0, number(start)) + text(value) + c.text.slice(number(end)),
-    );
-  }
   set(lib.globals, "Color", Color);
-  set(lib.globals, "TextFormat", TextFormat);
-  return {
-    getTextFormat: readFormat,
-    setTextFormat: applyFormat,
-    getNewTextFormat: readFormat,
-    setNewTextFormat: applyFormat,
-    replaceText,
-    beginGradientFill: gradient,
-  };
+  return { beginGradientFill: gradient };
 }

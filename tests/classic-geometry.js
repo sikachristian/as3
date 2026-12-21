@@ -13,10 +13,10 @@ for (const version of [1, 2]) {
     for (const [key, value] of Object.entries(data)) set(out, key, value);
     return out;
   };
-  const { Point, Matrix, Rectangle, ColorTransform, flash } = geometry(
-    lib,
-    table,
-  );
+  const byScope = new WeakMap(),
+    poseChanges = new WeakMap();
+  const { Point, Matrix, Rectangle, ColorTransform, Transform, flash } =
+    geometry(lib, table, byScope, poseChanges);
   assert.equal(get(get(flash, "geom"), "Point"), Point);
   const call = (obj, k, ...args) => get(obj, k)(...args);
   const xy = (p) => [get(p, "x"), get(p, "y")];
@@ -120,6 +120,75 @@ for (const version of [1, 2]) {
   assert.equal(get(color, "alphaMultiplier"), 0.375);
   assert.equal(get(color, "rgb"), 0x0aa62e);
   assert.match(call(color, "toString"), /alphaOffset=7\)$/);
+  assert.throws(() => Transform(new Map()), /requires a MovieClip/);
+  const outer = {
+    x: 40,
+    y: 12,
+    scaleX: 2,
+    scaleY: 3,
+    rotation: 0,
+    alpha: 0.5,
+    placement: {},
+    def: {},
+  };
+  const clip = {
+    ...outer,
+    parent: outer,
+    x: 2,
+    y: 3,
+    scaleX: 1,
+    scaleY: 1,
+    def: { w: 20, h: 10, left: 2, top: -1 },
+    placement: { keys: {} },
+  };
+  const parent = new Map(),
+    child = new Map();
+  byScope.set(parent, outer);
+  byScope.set(child, clip);
+  const tf = Transform(child),
+    world = Transform(parent);
+  assert(nativeInstance(tf, Transform));
+  assert.equal(get(get(tf, "colorTransform"), "alphaMultiplier"), 0.5);
+  assert.deepEqual(dim(get(tf, "pixelBounds")), [48, 18, 40, 30]);
+  assert.deepEqual(dim(get(world, "pixelBounds")), [40, 12, 0, 0]);
+  clip._drawingBounds = { left: -1, top: 2, w: 50, h: 40 };
+  assert.deepEqual(dim(get(tf, "pixelBounds")), [42, 27, 100, 120]);
+  delete clip._drawingBounds;
+  assert.deepEqual(
+    xy(call(get(tf, "concatenatedMatrix"), "transformPoint", Point())),
+    [44, 21],
+  );
+  set(world, "colorTransform", ColorTransform(0.25, 1, 1, 0.75, 10, 12, 15, 0));
+  set(tf, "colorTransform", ColorTransform(0.5, 1, 1, 0.25, 4, 3, 2, 0));
+  assert.equal(get(get(tf, "colorTransform"), "redOffset"), 4);
+  assert.equal(get(get(tf, "concatenatedColorTransform"), "redOffset"), 11);
+  assert.equal(
+    get(get(tf, "concatenatedColorTransform"), "alphaMultiplier"),
+    0.1875,
+  );
+  assert.equal(clip.placement.colorEffect.values[0], 50);
+  assert.equal(clip.alpha, 0.25);
+  const matrixKeys = ["a", "b", "c", "d", "tx", "ty"];
+  for (const transform of [
+    Matrix(3, 0, 0, 2, 4, 6),
+    Matrix(0, 2, 3, 4, 10, 5),
+    Matrix(0, 0, -2, 2, 8, 6),
+    Matrix(1, 2, 3, 4, 6, 7),
+  ]) {
+    set(tf, "matrix", transform);
+    const saved = get(tf, "matrix");
+    for (const key of matrixKeys)
+      assert(Math.abs(get(saved, key) - get(transform, key)) < 1e-9);
+    clip.placement.pivotX = 3;
+    clip.placement.pivotY = 4;
+  }
+  assert.equal(poseChanges.get(clip).x, clip.x);
+  assert.equal(poseChanges.get(clip).alpha, 0.25);
+  delete clip.shearX;
+  delete clip.shearY;
+  clip.placement.shearX = 0.5;
+  clip.placement.shearY = 0.25;
+  assert(Number.isFinite(get(get(tf, "matrix"), "a")));
 }
 console.log(
   "AS1 / AS2 Point, Rectangle, Matrix and ColorTransform operations passed",
