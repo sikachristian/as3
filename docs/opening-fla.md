@@ -1,6 +1,6 @@
 # Opening an FLA in flashERAS
 
-**flashERAS 1.0 RC · Build 1018 and newer source builds**
+**flashERAS 1.0 RC · Build 1019**
 
 Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** per file, including each file in a companion pair. Large documents need additional memory for decoded media and timelines. Limits on decoded content and unsupported records still apply.
 
@@ -66,13 +66,13 @@ The [BFDI source archive](https://bfdi.tv/assets/) provides separate files for F
 
 ### Test Movie on Mac
 
-The [updated source build](../README.md#run-locally) hides the inactive editor while Actions, Publish or Test Movie is open. This prevents WebKit from getting stuck checking thousands of timeline buttons behind the dialog.
+Both [desktop installers](../README.md#get-flasheras-10-rc) include the preview fix in build 1019. The editor hides the inactive workspace while Actions, Publish or Test Movie is open. This prevents WebKit from getting stuck checking thousands of timeline buttons behind the dialog.
 
 1. With the timeline fitted, select frame 46. Open **Actions → Current frame**, look for `stop()` and press **Escape**.
 2. Press **⌘R** to run **Test Movie**. Click **Play** on the wrapper and wait for **Eat!** and **Unwrap** to appear.
-3. Click **×** to close the preview. The editor should still show frame 46 with **Fit** selected.
+3. Click **×** to close the preview. The editor should still show frame 46 with **Fit** selected. When the game has keyboard focus, it can receive **Escape** itself.
 
-The Mac download for build 1018 can stall at **Compiling ActionScript…**. Save any edits before testing on that build. If the editor stops responding, **Window → Reload Editor…** returns to Projects and can discard unsaved edits.
+If build 1018 stalls at **Compiling ActionScript…**, save any edits if possible. **Window → Reload Editor…** returns to Projects and can discard unsaved edits. Quit the app and install build 1019 before retrying.
 
 ### Check the imported timeline
 

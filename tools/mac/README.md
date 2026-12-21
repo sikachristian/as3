@@ -4,7 +4,9 @@ The Swift launcher hosts the local editor in a WKWebView. It starts the bundled 
 
 **Window → Reload Editor…** works independently of the web editor. Save before reloading when possible. Confirming returns to Projects and can discard unsaved changes. If the WebKit content process exits, the launcher reopens Projects using the same local server.
 
-## Build 1018
+## Build 1019
+
+Build 1019 fixes a WebKit freeze on large FLA timelines. Open a long FLA, choose **Fit**, then open and close **Actions**. Press **⌘R** for **Test Movie**. Close it with **×** and check that the frame and zoom stayed the same. See the [AS2 game walkthrough](../../docs/opening-fla.md#test-movie-on-mac).
 
 Choose **Projects → Play SWF** for local playback in the bundled Ruffle player. Choose **Actions → Local files** to include classic source and data files. To check your build, choose **flashERAS → About flashERAS**.
 

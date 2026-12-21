@@ -9,7 +9,7 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 | [Download for Windows (.exe)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) | [Download for Mac (.dmg)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) |
 | --- | --- |
 | Windows 10 and 11 · x64 | macOS 14 or later · Apple silicon |
-| Build 1018 · Unsigned preview | Build 1018 · Signed and notarized |
+| Build 1019 · Unsigned preview | Build 1019 · Signed and notarized |
 | [Install on Windows](#install-on-windows) · [Windows SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt) | [Install on Mac](#install-on-mac) · [Mac SHA-256](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256.txt) |
 
 [Release notes](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) · [Run from source](#run-locally) · [Demos](#try-the-demos) · [Export guide](#publish-an-app-or-render-a-movie) · [Editor guide](apps/desktop/README.md) · [Compatibility](docs/compatibility.md)
@@ -18,7 +18,7 @@ flashERAS is a free, open-source animation and interactive app editor. It brings
 
 ## Install on Windows
 
-**Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1018 passed [package checks on macOS](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
+**Windows 10 and 11 use the same x64 installer.** There are no native ARM64 or 32-bit packages. Build 1019 passed [package checks on macOS](tools/windows/README.md#preview-test-scope). Native Windows startup, WebView2 rendering and file dialogs still need verification.
 
 [Download the Windows installer](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) and its [SHA-256 checksum](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/SHA256-Windows-x64.txt). To build the installer yourself, follow the [Windows build guide](tools/windows/README.md#build-the-installer).
 
@@ -66,7 +66,7 @@ The [public DMG](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) 
 - **Older FLAs** open through **Open Project**. Use **Open XFL folder** for unpacked documents. Check the linked action count in **Actions**, then inspect the frames and instances. Hover over the status text for the full import report. [Reopen the original](docs/opening-fla.md#resaved-files-and-detailed-vector-exports) to retry resaved binary documents, [wide embedded backgrounds](docs/binary-recovery.md) and larger vector timelines. **Recovered frame** restores the imported text to the editor for review. Keep the original file and export an editable project copy.
 - **Play** previews artwork. **Test Movie** runs scripts. **Publish → Standalone HTML** produces an offline player. Only test or publish source you trust.
 
-### Classic projects in build 1018
+### Classic projects in build 1019
 
 Both [desktop installers](#get-flasheras-10-rc) include local SWF playback and expanded AS1 and AS2 support. If you have an earlier build, save your work, quit flashERAS and install the update. Your saved projects stay in the local archive.
 
@@ -87,7 +87,7 @@ Try **Firey’s Candy Bar Adventure** with your own copy of the [original files]
 4. **Run the source.** Close Actions and choose **Test Movie** (**⌘R** on Mac or **Ctrl+R** on Windows). Click **Play** on the wrapper and choose **Eat!** or **Unwrap**. Close the preview with **×** to return to the same frame and timeline zoom.
 5. **Keep a copy.** Use **File → Export Project** to save your edits or **Publish → Standalone HTML** to play offline in a browser.
 
-**Mac preview fix.** The [source build](#run-locally) hides the editor while Actions, Publish or Test Movie is open. This keeps WebKit responsive on long timelines. The Mac download for build 1018 predates this fix.
+**Mac preview fix.** Build 1019 fixes a freeze when opening Actions, Publish or Test Movie on long FLA timelines. If you see **Compiling ActionScript…** indefinitely in build 1018, [install the update](#get-flasheras-10-rc). Choose **flashERAS → About flashERAS** to check the build number.
 
 ## Try the demos
 
