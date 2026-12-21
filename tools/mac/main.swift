@@ -15,7 +15,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         let root = Bundle.main.resourceURL!
         server.executableURL = root.appendingPathComponent("node")
         server.currentDirectoryURL = root.appendingPathComponent("Studio")
-        server.arguments = ["tools/start-mac.mjs"]
+        server.arguments = ["tools/start-desktop.mjs"]
         server.environment = ["HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
             "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
             "JAVA_HOME": root.appendingPathComponent("Java/Contents/Home").path,
@@ -146,24 +146,7 @@ final class Launcher: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
 
     @objc func command(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
-        web.evaluateJavaScript("""
-        (() => {
-          if ('\(id)' === 'renderVideo' && !document.getElementById('work').hidden && !document.querySelector('dialog[open]')) {
-            document.dispatchEvent(new Event('flashERAS-export'));
-            return;
-          }
-          const target = document.getElementById('\(id)');
-          if (['undo','redo'].includes(target?.id) &&
-              document.activeElement?.matches('input,textarea,[contenteditable=true]')) {
-            document.execCommand(target.id);
-            return;
-          }
-          if (!target || document.querySelector('dialog[open]')) return;
-          if (document.getElementById('work').hidden && !['blank','open'].includes(target.id)) return;
-          document.activeElement?.blur();
-          target.click();
-        })()
-        """)
+        web.evaluateJavaScript("window.flashERASCommand?.('\(id)')")
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

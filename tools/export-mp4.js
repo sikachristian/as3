@@ -203,6 +203,7 @@ export async function encodeMP4(body, alpha = false, gif = null, milliseconds) {
       ],
       {
         cwd: dir,
+        windowsHide: true,
         timeout: 120000,
         killSignal: "SIGKILL",
         maxBuffer: 65536,
