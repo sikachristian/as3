@@ -232,6 +232,9 @@ await import("./binary-streams.js");
 await import("./binary-geometry.js");
 const standalone = bytes(0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128);
 const parse = (b) => records(b, allowance, "test", [], "test");
+const placed = parse(stage(ref(1), action));
+assert.match(placed[0].row[0].items[0].actionSource, /Preserve this/);
+assert.deepEqual(parse(stage(action)), []);
 const broken = shape();
 broken[17] = 0;
 parse(

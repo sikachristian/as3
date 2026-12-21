@@ -1,6 +1,6 @@
 # Recover an older FLA
 
-**AS3 Studio 1.0 RC**
+**flashERAS 1.0 RC · Build 1017**
 
 Choose **Open project** and select a copy of the original FLA. Studio recognizes the compound document header used by older Flash releases. This recovery path is separate from the ZIP and folder XFL importer. It was tested on nine local binary documents with Flash 8, CS3 and CS4 record layouts. Neither the originals nor their assets are included in the repository.
 
@@ -17,10 +17,10 @@ Choose **Open project** and select a copy of the original FLA. Studio recognizes
 | Library | Shared and unused symbols, blank clips, placement transforms, approximate bounds, names and layer flags | Some generated names are inferred. An empty placeholder can represent an absent library ID. Check unresolved placements in the report. |
 | Animation | Frame durations, holds, labels, simple motion interpolation, nested graphic timing, masks and hidden layers | The reader handles one source page and up to 2,000 frames. It cannot reconstruct every easing curve, morph, rig, filter or camera effect. Large nested movies may be slow in Test Movie. |
 | Text | Editable output fields and text content | The first run controls styling. Local fonts may change spacing. Links and script bindings stay inactive. |
-| Images | Embedded JPEG, lossless ARGB and indexed images | Compact libraries can require inferred media slot numbers. Check dimensions and registration. |
+| Images | Embedded JPEG, lossless ARGB and indexed images, including panoramic backgrounds up to 16,384 px on one side and 16,777,216 pixels overall | Compact libraries can require inferred media slot numbers. Check dimensions and registration. |
 | Sound | Recognized 44.1 kHz 16-bit PCM streams retain sample bytes and mono or stereo channel order. WAV files include unplaced library sounds. | Recovered cues default to event playback. The report keeps overlapping cue references. Only one cue per timeline frame can play. Verify stream sync, envelopes and loops. |
 | Video | Embedded VP6 packets are wrapped in a silent FLV with original timing. | Browsers need a conversion step for timeline playback. Other codecs and external links are outside this path. |
-| Scripts | Recognized frame and instance source is retained as inert text. | Recovered code never becomes a frame action. Interactivity requires separate restoration. |
+| Scripts | Original source is archived. Recognized AS1 and AS2 actions are copied to matching frames and instances for **Test Movie** and standalone HTML. | Inspect the linked count and review the [language limits](classic-actionscript.md) before testing. Ambiguous and unplaced records can remain inactive. |
 
 The report counts decoded streams, unresolved references and detected omissions separately. A zero omission count cannot establish that every record type was recognized. An unresolved owner stream can also be included under `unresolved/` as raw bytes. Studio never downloads linked assets. The original FLA remains the source for anything the reader cannot decode.
 

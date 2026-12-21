@@ -34,6 +34,7 @@ const deferredModules = [
   "stroke-tools.js",
   "binary-container.js",
   "binary-records.js",
+  "legacy-actions.js",
   "context-menus.js",
   "editor-commands.js",
   "inspector-appearance.js",

@@ -7,7 +7,7 @@ export { writeXfl } from "./xfl-write.js";
 export { checksum } from "./zip.js";
 
 // Experimental translation of a restricted vector timeline. Only write files
-// the reader can reconstruct. Never run ActionScript from imported archives.
+// the reader can reconstruct. Import and timeline preview must never execute the archived code.
 export async function readFolder(files, main, videoSound = false) {
   const docs = await folderMembers(files);
   return project(docs, files[0].webkitRelativePath.split("/")[0], main, videoSound);
@@ -34,9 +34,14 @@ function project(docs, name, main, videoSound) {
       fps >= 1 && fps <= 120 &&
       doc.querySelectorAll("timelines > DOMTimeline").length > 0,
   );
+  docs.actionScriptVersion = Number(stage.getAttribute("asVersion") ||
+    stage.getAttribute("actionScriptVersion")) || docs.actionScriptVersion;
   if (
+    [1, 2].includes(docs.actionScriptVersion) ||
     [...docs.values()].some((xml) =>
-      xml.querySelector("DOMFrame Actionscript,DOMFrame script,media,DOMOvalObject,DOMRectangleObject,DOMStaticText,DOMInputText,DOMGroup,DOMVideoInstance,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],DOMFrame[tweenType=shape][duration],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
+      // Some exports include auxiliary cubic handles without a drawable
+      // "edges" attribute. The timeline reader handles these separately.
+      xml.querySelector("Edge:not([edges]),DOMFrame Actionscript,DOMFrame script,media,DOMOvalObject,DOMRectangleObject,DOMStaticText,DOMInputText,DOMGroup,DOMVideoInstance,filters > *,DOMFrame[soundName],DOMLayer[layerType=mask],DOMFrame[tweenType=motion],DOMFrame[tweenType=shape][duration],Color[tintMultiplier],Color[brightness],Color[redMultiplier],Color[greenMultiplier],Color[blueMultiplier],Color[redOffset],Color[greenOffset],Color[blueOffset],Color[alphaOffset],DOMSymbolInstance[blendMode]"),
     )
   ) {
     return import("./xfl-timeline.js").then(({ timelineProject }) =>

@@ -201,6 +201,7 @@ export async function createPlayer({
         }
       }
       applyFrame(clip, linearExport);
+      project.runFrame?.(clip);
       if (
         !def.stateButton &&
         !p.sync &&
@@ -255,6 +256,7 @@ export async function createPlayer({
     audio,
   });
   // Attach all named children before running the first frame of any timeline.
+  project.initialize?.(root, clips);
   for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
   const renderStage = createRenderer({
     ctx,

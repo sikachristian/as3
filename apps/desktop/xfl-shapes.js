@@ -112,7 +112,9 @@ function rebase(p, v) {
 }
 
 export function createShapeReader(num, check) {
-  const limit = { segments: 800000 };
+  // Detailed multi-frame exports can exceed a million edge commands.
+  // Count commands across the entire document, including symbol timelines.
+  const limit = { segments: 1048576 };
   function color(node) {
     const c = node?.getAttribute("color") ?? "#000000",
       a = node ? num(node, "alpha", 1) : 1;

@@ -1,8 +1,8 @@
 # flashERAS for Windows x64
 
-**1.0 RC · Build 1016** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1016`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
+**1.0 RC · Build 1017** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1017`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
 
-The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared desktop package](../desktop.py) supplies the same editor, AS3 compiler and player, examples, Cutroom sample and menu commands as the Mac build. The host starts its bundled Node server on a private loopback address. Its input pipe closes when the window exits. AS3 compilation uses a separate temporary directory per request and needs no npm installation or symlink privilege.
+The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared desktop package](../desktop.py) supplies the same editor, [AS1 and AS2 interpreter](../../docs/classic-actionscript.md), AS3 compiler and player, examples, Cutroom sample and menu commands as the Mac build. The host starts its bundled Node server on a private loopback address. Its input pipe closes when the window exits. AS3 compilation uses a separate temporary directory per request and needs no npm installation or symlink privilege.
 
 ## Build the installer
 
@@ -22,7 +22,7 @@ The result is `artifacts/windows/flashERAS-1.0-RC-Setup-x64.exe` with a matching
 
 ## Preview test scope
 
-The x64 preview was packaged on macOS. In an isolated Wine 11 test, the installer rejected missing prerequisites. With the .NET and WebView2 presence checks simulated, silent installation, reinstallation and removal preserved the saved project database and a separate user file. The installed Windows Node, Java, Royale and esbuild tools served the editor to Chrome on macOS. Symbol creation, AS3 formatting, playback, save and reopen, project transfer, offline HTML and the Cutroom sample passed.
+The x64 preview was packaged on macOS. In an isolated Wine 11 test, the installer rejected missing prerequisites. With the .NET and WebView2 presence checks simulated, silent installation, reinstallation and removal preserved the saved project database and a separate user file. The installed Windows Node, Java, Royale and esbuild tools served the editor to Chrome on macOS. The package checks cover symbol creation, AS3 formatting, playback, save and reopen, project transfer, offline HTML and Cutroom. Build 1017 also passed the AS1 binary and AS2 ZIP import tests, class and instance edits, an original AS2 FLA click-through, and switching back to AS3 with the installed Windows tools.
 
 Native Windows startup, WebView2 rendering, native dialogs and prerequisite installation still need a Windows run. The checks below cover a separate Windows environment.
 
@@ -30,6 +30,6 @@ Native Windows startup, WebView2 rendering, native dialogs and prerequisite inst
 
 On a fresh Windows test account with Chrome installed, run `./tools/windows/test-install.ps1` in PowerShell 7. The script installs silently, verifies the Start menu shortcut and uninstall entry, tests the installed editor, reinstalls, then uninstalls and checks that an unrelated file survived. It refuses to replace an existing installation. The [Windows workflow](../../.github/workflows/windows.yml) performs these checks on a GitHub-hosted runner and saves the installer only on success.
 
-To test an already staged package without installing, run `node tests/desktop-package.js`. The test creates a temporary project archive, exercises Library symbol creation and AS3 formatting, saves and reopens the document, tests movie playback, exports and imports a project, publishes offline HTML and loads the Cutroom sample. On Windows it also starts the native WebView2 window for a separate pass using an isolated test profile. Only the test enables the temporary debugging port. On macOS it uses host Node, Java, esbuild and Chrome against the staged Studio directory. That pass checks the shared files and deliberately excludes the Windows binaries.
+To test an already staged package without installing, run `node tests/desktop-package.js`. The test creates a temporary project archive, exercises Library symbol creation and AS3 formatting, saves and reopens the document, tests AS1 binary and AS2 ZIP FLA playback, exports and imports a project, publishes offline HTML and loads the Cutroom sample. On Windows it also starts the native WebView2 window for a separate pass using an isolated test profile. Only the test enables the temporary debugging port. On macOS it uses host Node, Java, esbuild and Chrome against the staged Studio directory. That pass checks the shared files and deliberately excludes the Windows binaries.
 
 Before distributing a release, test the Windows file and folder pickers, cancel and overwrite in the native save dialog, keyboard shortcuts, reload and quit confirmations, WebView2 setup on a machine without it, and media conversion with FFmpeg on PATH. The archive is independent of the installation under `%LOCALAPPDATA%\Programs\flashERAS`. The WebView2 profile lives in `%LOCALAPPDATA%\flashERAS\WebView2`. See the [user guide](../../README.md#install-on-windows) for shortcuts and project locations.

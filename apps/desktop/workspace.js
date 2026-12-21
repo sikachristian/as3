@@ -412,7 +412,7 @@ const groups = [
   ["Transform", /^(X|Y|Rotation|Opacity %|Scale [XY] %|Free transform|Finish transform|Skew [XY] °|Transform point [XY]|Flip horizontal|Flip vertical|Reset transform|3D rotation|Rotate [XY] °|3D pivot [XY]|Translate Z|3D axes|Focal length|Distort|Envelope|Reset envelope)$/],
   ["Nine-slice", /nine-slice|^(Left|Top|Right|Bottom) slice$/i],
   ["Document", /^(Go to scene|Scene start|Duplicate scene|Move scene earlier|Move scene later|Frames|FPS|Background|Symbol name)$/],
-  ["Instance", /^(Instance|Library name|AS3 class|Swap symbol)$/],
+  ["Instance", /^(Instance|Library name|Linkage ID|AS[23] class|Swap symbol)$/],
 
   [
     "Pivot & motion",

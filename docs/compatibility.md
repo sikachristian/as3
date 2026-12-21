@@ -1,8 +1,8 @@
-# Compatibility profile for AS3 Studio 1.0 RC
+# Compatibility profile for flashERAS 1.0 RC
 
 The 1.0 RC review closed 145 checklist entries, including [98 authoring scenarios](flash-authoring.md) and 47 feature reviews. Each records a tested subset or a support decision. We also reviewed 19 proposed features separately. The [release test run](verification.txt) passed on Chrome 159.0.8154.107. Adobe playback equivalence remains unverified.
 
-[Binary FLA recovery](opening-fla.md) preserves supported text and media records. Imported action records remain inactive, and some effects and media can be missing. The [legacy warning test](../tests/browser/binary-text.js) reopens a saved document without a structured import report and checks that the original warning is visible.
+[Binary FLA recovery](opening-fla.md) preserves supported text and media records. Build 1017 adds [AS1 and AS2 source support](classic-actionscript.md). Recognized classic actions can run in Test Movie and exported HTML. Unmatched records stay inactive. Some effects and media can be missing. The following historical AS3 checks cover a separate compiler path. The [legacy warning test](../tests/browser/binary-text.js) reopens a saved document without a structured import report and checks that the original warning is visible.
 
 Verified here means observed for the stated operation on the Mac with Chrome 159.0.8154.59. Additional Playwright smoke tests are listed below. Native Safari, Windows, mobile and legacy runtime comparisons remain open. Tests are in tests/run.js and the tests/movieclip.js and tests/browser suites. The [AS3 reference](https://airsdk.dev/reference/actionscript/3.0/overview.html), [MovieClip](https://airsdk.dev/reference/actionscript/3.0/flash/display/MovieClip.html), [Event](https://airsdk.dev/reference/actionscript/3.0/flash/events/Event.html) define the reference targets. The station trace is an independent project expectation.
 

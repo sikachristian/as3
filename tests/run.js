@@ -12,7 +12,8 @@ await import("./pulse-audio.js");
 await import("./compare-movies.js");
 await import("./import-video.js");
 await import("./flv-cues.js");
-await import("./collect.js");
+const { instrument } = await import("./collect.js");
+await import("./classic.js");
 await import("./media-deck.js");
 await import("./air-time.js");
 await (await import("./format.js")).checkFormat();
@@ -602,6 +603,7 @@ for (const root of ["dist", "build", ".tools/royale"]) {
 }
 await import("./browser/ui-kit.js");
 map.merge((await import("./browser/mac-exports.js")).browserCoverage);
+await (await import("./browser/languages.js")).checkLanguages(map, instrument);
 await import("./browser/archive.js");
 await (await import("./browser/studio.js")).checkStudio(map);
 await (

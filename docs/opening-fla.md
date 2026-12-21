@@ -1,6 +1,6 @@
-# Opening an FLA in AS3 Studio
+# Opening an FLA in flashERAS
 
-**AS3 Studio 1.0 RC**
+**flashERAS 1.0 RC · Build 1017**
 
 Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** per file, including each file in a companion pair. Large documents need additional memory for decoded media and timelines. Limits on decoded content and unsupported records still apply.
 
@@ -10,7 +10,8 @@ Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** p
 2. On the welcome screen choose **Open project…** and select the original `.fla`. For an unpacked XFL project, choose **Open XFL folder…** and select the folder containing `DOMDocument.xml`. Resume autosave restores an earlier conversion and skips the importer.
 3. Read the import warning. Check the stage dimensions, FPS, frame count and layer names against the source. Use the **Frame** field to inspect the start, middle, end and transitions. Studio may open on a populated frame so artwork is immediately visible.
 4. Inspect the Library for missing symbols. For a long binary timeline, each main row controls a synchronized symbol. Open that symbol to edit the individual placements. Blank exposures, audio cues and script-only rows can have keys without visible art.
-5. Choose **Save** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. Open the original SWF separately in a compatible player to compare interaction and sound. Studio’s SWF image import cannot recover the authoring timeline.
+5. Check the language and the number of linked actions. Open **Actions → Current frame** or select a symbol and choose **Selected instance**. Review the source before running it. If a frame was archived without a language, select the correct language, click **Recovered frame** and **Apply**. See the [AS1 and AS2 guide](classic-actionscript.md).
+6. Choose **File → Export Project** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. Open the original SWF separately in a compatible player to compare interaction and sound. Studio’s SWF image import cannot recover the authoring timeline.
 
 ## Recover missing symbols with a companion FLA
 
@@ -69,11 +70,16 @@ Run the regression check from the repository root with Node and a local copy of 
 
 ```sh
 node tests/candybar-import.js "/path/to/CandyBarAdventure.fla"
+CANDY_FLA="/path/to/CandyBarAdventure.fla" npm run test:languages
 ```
+
+## Resaved files and detailed vector exports
+
+The binary reader accepts a bounded number of spare allocation table pages left by earlier saves. ZIP and folder imports handle auxiliary edge records without a drawable path, and the timeline reader allows 1,048,576 edge commands per document. Reopen the original file after upgrading so these improvements apply.
 
 ## Recovery limits
 
-Binary FLA recovery is approximate. Original scripts do not run automatically. The Frame Actions row preserves timing only. Text, effects, complex tweens, other media formats and additional scenes may be missing. The binary reader limits timeline recovery to the first page and 2,000 frames, with additional limits on artwork complexity and sound size. Keep the source if the import warning reports omissions. A converted Studio project cannot restore discarded records. Reopen the original after any importer fix.
+Binary FLA recovery is approximate. Original scripts do not run automatically. The Frame Actions row marks timing. Supported AS1 and AS2 scripts are linked to the actual frames or placements when the reader can resolve their owners. Text, effects, complex tweens, other media formats and additional scenes may be missing. The binary reader limits timeline recovery to the first page and 2,000 frames, with additional limits on artwork complexity and sound size. Keep the source if the import warning reports omissions. A converted Studio project cannot restore discarded records. Reopen the original after any importer fix.
 
 ## Checking nested artwork
 

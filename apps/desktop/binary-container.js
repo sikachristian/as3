@@ -31,7 +31,9 @@ function streams(buffer) {
   }
   // Each FAT page indexes 128 sectors. The header holds 109 page IDs,
   // then every additional DIFAT sector supplies another 127.
-  const maxFat = Math.ceil(limit / 128) + 16;
+  // Resaved FLAs can retain spare allocation pages from a larger revision.
+  // Allow up to 32 KiB of slack, still bounded by the physical sector count.
+  const maxFat = Math.min(limit, Math.ceil(limit / 128) + 64);
   check(
     u(44) <= maxFat && u(72) <= Math.max(0, Math.ceil((maxFat - 109) / 127)),
   );

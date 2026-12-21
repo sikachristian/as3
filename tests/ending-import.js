@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readXfl } from "../apps/desktop/xfl.js";
 import { nameImport } from "../apps/desktop/import-names.js";
+import { projectBitmaps } from "../packages/runtime/index.js";
 import { validateScene } from "../packages/scene/validate.js";
 import { bitmapMovie, swfImages } from "../apps/desktop/swf.js";
 
@@ -25,6 +26,9 @@ assert.deepEqual(
 );
 const images = Object.values(scene.symbols).filter((d) => d.bitmap);
 assert.equal(images.length, 14);
+// Two placements share the same bitmap payload in this document.
+assert.equal(projectBitmaps(scene.symbols).size, 13);
+assert.ok(images.some((d) => d.w === 10280 && d.h === 1320));
 for (const d of images) {
   const png = Buffer.from(d.bitmap, "base64");
   assert.equal(png.toString("ascii", 1, 4), "PNG");

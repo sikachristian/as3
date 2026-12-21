@@ -108,6 +108,15 @@ assert.throws(() => bitmapSize(overArea), /128 megapixels/);
 
 const png = (w, h, tag = 0) =>
   Buffer.from([...pngHeader(w, h), tag]).toString("base64");
+// The binary reader can recover wide backgrounds from legacy projects.
+// The player must accept these while retaining bounds on videos and imports.
+const panorama = png(10280, 1320);
+assert.throws(() => bitmapSize(panorama), /8,192/);
+assert.equal(projectBitmaps({ background: { bitmap: panorama } }).size, 1);
+assert.equal(projectBitmaps({ vertical: { bitmap: png(1024, 16384) } }).size, 1);
+assert.throws(() => projectBitmaps({ v: { video: [panorama] } }), /8,192/);
+for (const image of [png(16385, 1), png(16384, 1025), png(0, 10000), png(10000, 0)])
+  assert.throws(() => projectBitmaps({ still: { bitmap: image } }), /16,384/);
 const bitmap = png(8000, 4000);
 const video = Array.from({ length: 4 }, (_, n) => png(8000, 4000, n));
 assert.equal(projectBitmaps({ still: { bitmap }, clip: { video } }).size, 4);

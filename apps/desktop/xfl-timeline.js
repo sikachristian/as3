@@ -1,3 +1,4 @@
+import { recoverActions } from "./legacy-actions.js";
 import { libraryMedia, imageSize, readSoundData, soundAsset, readSoundCue, videoReader, videoCues } from "./xfl-media.js";
 import { readText } from "./xfl-text.js";
 import { frameMark, readLayer, readMatrix } from "./xfl-common.js";
@@ -7,11 +8,12 @@ import { createShapeReader, rebase } from "./xfl-shapes.js";
 import { shapeSpans, linkMasks, finalizeSymbols } from "./xfl-layers.js";
 
 // Timeline-oriented XFL import. XML is only used as data. Embedded scripts
-// are kept outside the compiler inputs, along with their original locations.
+// are archived separately from the editable copies used by Test Movie.
 export async function timelineProject(docs, project, num, check, videoSound) {
   const { scene } = project,
     { symbols } = scene,
     doc = docs.get("DOMDocument.xml");
+  const owners = [];
   const ids = new Map(),
     timelines = new Map(),
     warnings = new Set();
@@ -47,6 +49,11 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     check(title && !ids.has(title));
     ids.set(title, id);
     symbols[id] = { title, frames: 1, labels: {}, children: [], art: [] };
+    // Keep Flash linkage identifiers separate from AS3 class names.
+    for (const [key, attr] of [["classicLinkage", "linkageIdentifier"], ["classicClass", "linkageClassName"]]) {
+      const value = xml.documentElement.getAttribute(attr);
+      if (value) symbols[id][key] = value;
+    }
     timelines.set(id, xml);
   }
   const tracks = [], videos = new Map();
@@ -272,13 +279,30 @@ export async function timelineProject(docs, project, num, check, videoSound) {
   }
   for (const [id, xml] of timelines) {
     const timeline = xml.querySelectorAll("DOMTimeline");
-    check(timeline.length === 1);
+    check(timeline.length === 1 || id === scene.root);
     const def = symbols[id],
       used = new Set();
     if (xml.querySelector("DOMSymbolItem > filters > *, DOMDocument > filters > *")) warnings.add("Filters omitted");
+    // Keep the mask and parent layer indices local to each scene. Normalize
+    // offsets once so labels, actions, tweens, events and cues all agree.
+    for (const [index, section] of timeline.entries()) {
+      if (timeline.length > 1) {
+        const offset = index === 0 ? 0 : def.frames;
+        const name = section.getAttribute("name") || "Scene " + (index + 1);
+        (def.sceneStarts ??= {})[offset + 1] = name;
+        def.frames = offset + 1;
+        for (const frame of section.querySelectorAll("frames > DOMFrame"))
+          frame.setAttribute("index", String(num(frame, "index") + offset));
+      }
+      readSection(section, id, def, used);
+    }
+    if (videoSound) videoCues(def, scene, warnings);
+  }
+
+  function readSection(section, id, def, used) {
     let soundTrack = 0;
     const records = Array.from(
-      timeline[0].querySelectorAll("layers > DOMLayer"),
+      section.querySelectorAll("layers > DOMLayer"),
       (layer) => ({ layer, children: [] }),
     );
     for (const record of [...records].reverse()) {
@@ -314,17 +338,28 @@ export async function timelineProject(docs, project, num, check, videoSound) {
         }
         const key = frameMark(frame, record, start);
         if (key && !(key in def.labels)) def.labels[key] = start;
-        for (const script of frame.querySelectorAll("Actionscript > script"))
-          legacy.scripts.push({
-            symbol: def.title ?? "Scene 1",
-            layer: label,
-            frame: start,
-            source: script.textContent,
-          });
+        // A button script belongs to the placement, not its parent frame.
+        function archive(node, instance) {
+          const sources = [];
+          for (const script of node.querySelectorAll(
+            ":scope > Actionscript > script, :scope > ActionScript > script, :scope > script",
+          )) {
+            const source = script.textContent;
+            owners.push(id);
+            legacy.scripts.push({
+              symbol: def.title ?? "Scene 1", layer: label, frame: start, source,
+              ...(instance && { kind: "instance" }),
+            });
+            sources.push(source);
+          }
+          return sources.join("\n");
+        }
+        archive(frame, false);
         for (const [j, el] of [
           ...(frame.querySelector("elements")?.children ?? []),
         ].entries()) {
           const title = el.getAttribute("name") || label + " " + start;
+          const source = archive(el, true);
           const symbol = instance(el, title);
           if (!symbol) continue;
           let name = title.replace(/\W/g, "_");
@@ -335,6 +370,10 @@ export async function timelineProject(docs, project, num, check, videoSound) {
           used.add(name);
           const pos = transform(el),
             p = { symbol, name, show: [start, end], ...pos };
+          if (source) p.actionSource = source;
+          const variable = el.getAttribute("variableName");
+          if (variable) p.asVariable = variable;
+          if (el.hasAttribute("name") && name !== title) p.asName = title;
           readEffects(el, p, num, check, warnings);
           readLayer(layer, p);
           const video = symbols[symbol].kind === "video";
@@ -408,15 +447,12 @@ export async function timelineProject(docs, project, num, check, videoSound) {
       check(++placements < 6000);
       return "mask" + ++serial;
     }, warnings);
-    if (videoSound) videoCues(def, scene, warnings);
   }
   finalizeSymbols(symbols, root, warnings, check);
-  if (legacy.scripts.length)
-    warnings.add("ActionScript preserved as inactive source");
   legacy.importReport = {
     frames: root.frames, layers: root.children.length, symbols: ids.size,
     bitmaps: Object.values(symbols).filter(d => d.kind === "bitmap").length,
   };
   legacy.warnings = [...warnings];
-  return project;
+  return recoverActions(project, docs.actionScriptVersion, owners);
 }

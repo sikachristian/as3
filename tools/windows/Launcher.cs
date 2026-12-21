@@ -13,7 +13,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("flashERAS")]
 [assembly: AssemblyCompany("sikahaus")]
 [assembly: AssemblyProduct("flashERAS")]
-[assembly: AssemblyVersion("1.0.0.1016")]
+[assembly: AssemblyVersion("1.0.0.1017")]
 [assembly: AssemblyInformationalVersion("1.0 RC")]
 
 sealed class Launcher : Form
@@ -94,7 +94,7 @@ sealed class Launcher : Form
             if (web != null && web.CoreWebView2 != null) web.CoreWebView2.OpenDevToolsWindow();
         }, Keys.F12);
         Add(help, "&About flashERAS", () => MessageBox.Show(this,
-            "flashERAS 1.0 RC\r\nWindows x64  ·  Build 1016\r\nsikahaus", Text), Keys.None);
+            "flashERAS 1.0 RC\r\nWindows x64  ·  Build 1017\r\nsikahaus", Text), Keys.None);
     }
 
     ToolStripMenuItem AddMenu(string label)

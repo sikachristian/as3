@@ -11,6 +11,7 @@ const clone = structuredClone;
 let toastTimer;
 const note = (message) => {
   const status = $("note");
+  status.title = message;
   status.textContent = message;
   status.classList.toggle("hint", message.startsWith("Select a layer or drag"));
   clearTimeout(toastTimer);
@@ -70,6 +71,7 @@ $("newForm").onsubmit = async () => {
   const [width, height] = $("preset").value.split("x").map(Number);
   openProject({
     name: $("projectTitle").value.trim() || "Untitled",
+    actionScriptVersion: Number($("newLanguage").value),
     main: await mainSource(),
     actions: {},
     scene: {

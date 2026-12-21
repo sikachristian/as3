@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
+import { binaryAS1, zippedAS2 } from "./language-fixtures.js";
 
 const windows = process.platform === "win32";
 const root = resolve(process.argv[2] || ".tools/windows/payload");
@@ -130,6 +131,23 @@ async function exercise(page, native) {
     await player.goto(pathToFileURL(output).href);
     await player.waitForSelector("canvas");
     await player.close();
+  }
+
+  for (const [name, buffer, message] of [
+    ["Caption.fla", binaryAS1(), "AS1 binary"],
+    ["Buttons.fla", zippedAS2(), "frame ready"],
+  ]) {
+    console.log("Importing and running " + name);
+    await command("projects");
+    await page.setInputFiles("#file", {
+      name, buffer, mimeType: "application/octet-stream",
+    });
+    await editor();
+    await testMovie();
+    await page.locator("#outputLog")
+      .filter({ hasText: message })
+      .waitFor({ state: "attached" });
+    await page.click("#movie [data-close]");
   }
 
   console.log("Opening the bundled Cutroom sample");

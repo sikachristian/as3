@@ -51,6 +51,8 @@ function metadata(b) {
     }
     if (b[i] === 255 && b[i + 1] === 254 && b[i + 2] === 255) {
       const key = stringAt(b, i);
+      if (key === "Vector::ActionScriptVersion")
+        settings.set("language", +stringAt(b, i + 4 + 2 * b[i + 3]));
       if (/^PublishHtmlProperties::(Width|Height)$/.test(key))
         settings.set(key.split("::")[1], +stringAt(b, i + 4 + 2 * b[i + 3]));
     }
@@ -67,6 +69,7 @@ function metadata(b) {
   }
   return {
     names,
+    ...(settings.has("language") && { actionScriptVersion: settings.get("language") }),
     bg,
     fps,
     width: stage?.width || settings.get("Width") || 550,
@@ -126,6 +129,9 @@ function records(bytes, allowance, symbol, scripts, owner) {
     if (bytes[i] === 255 && bytes[i + 1] === 254) {
       const action = instanceAction(v, i);
       if (action) {
+        // Bind only to the immediately preceding symbol on this exposure.
+        const item = items.at(-1);
+        if (item?.ref) item.actionSource = action.text;
         pending.push({ frame, source: action.text, kind: "instance" });
         i = action.end - 1;
         continue;

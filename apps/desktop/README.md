@@ -6,9 +6,17 @@
 
 Choose **Orbit Mixer** or **Pulse Grid** and click **Test Movie** to try the interactive controls. Use **Publish → Installable PWA · ZIP** to package an offline-capable app, or **File → Export Video** on Mac for timeline rendering. See the [export guide](../../README.md#publish-an-app-or-render-a-movie) for hosting and optional headless Chrome instructions.
 
+## Choose ActionScript 1, 2 or 3
+
+In **New Project** select a language. Existing projects without a language setting use AS3. To change the entire project, choose **Actions → Current frame**, switch the language and click **Apply**. The editor keeps the source in its original syntax. Check the other frames and symbols before running it.
+
+For AS1 and AS2, select a clip and open **Actions → Selected instance** for button or clip events. Set **Linkage ID** in Properties for `attachMovie`. For AS2, use **Actions → AS2 classes** to add a class or interface, then set **AS2 class** in Properties to bind a clip. **Apply files** saves those definitions separately. **Apply** commits both frame and instance edits.
+
+When opening an older FLA, check how many actions were linked. **Recovered frame** loads the original frame text for review. You can close the dialog to discard edits. Scrubbing and **Play** preview the artwork. **Test Movie** runs scripts and **Publish → Standalone HTML** produces an offline player. See the [examples, limits and recovery guide](../../docs/classic-actionscript.md).
+
 ## Cutroom video editor
 
-In the current source build or Mac build 1013, choose **Examples → Interactive → Cutroom → Test Movie**. Import media into the movie, drag video to V1 or V2 and music to A1 or A2. Save the edit with **Save project** or render with **MP4** or **WebM**. Click **Save Sequence…** above the Stage for each result. Publish HTML to use the editor offline. See the [narrated tutorial, AS3 source and exercise files](../../examples/cutroom/README.md).
+On Mac or Windows, choose **Examples → Interactive → Cutroom → Test Movie**. Import media into the movie, drag video to V1 or V2 and music to A1 or A2. Save the edit with **Save project** or render with **MP4** or **WebM**. Click **Save Sequence…** above the Stage for each result. Publish HTML to use the editor offline. See the [narrated tutorial, AS3 source and exercise files](../../examples/cutroom/README.md).
 
 ## Editor help
 
@@ -67,7 +75,7 @@ In **Organize…**, select a symbol, enter a folder such as `Clock/Hands` and cl
 
 ## Run the examples
 
-Choose **Examples → Interactive → Petal Post → Test Movie** in the current source build. In Mac build 1015, use **Open Project** with [Petal Post.as3studio](../../examples/Petal%20Post.as3studio) and press **⌘R**. Move the pointer to steer, click to jump and double-click to run. Open **Classes & interfaces → Routes** to change the letters and paths, then use **Publish → Standalone HTML** to make an offline copy.
+Choose **Examples → Interactive → Petal Post → Test Movie** or open [Petal Post.as3studio](../../examples/Petal%20Post.as3studio) and press **⌘R** on Mac or **Ctrl+R** on Windows. Move the pointer to steer, click to jump and double-click to run. Open **Classes & interfaces → Routes** to change the letters and paths, then use **Publish → Standalone HTML** to make an offline copy.
 
 Choose **Examples → Interactive → Clockbloom** and run **Test Movie**. Draw or tap the matching mark, pick an upgrade after each wave and stop the Brass Queen. Open **Actions** on frame 1 for game logic. The [Clockbloom guide](../../examples/interactive#clockbloom) covers shortcuts, gesture recognition and the standalone proof of concept.
 
