@@ -16,19 +16,30 @@ const words = new Map(
 );
 const tokens =
   /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[a-zA-Z_$][\w$]*|[^\s]/g;
+const keywords = new Set(
+  (
+    "if else do while for in instanceof continue break switch case default " +
+    "var function new return this with try throw catch finally delete typeof void true false null"
+  ).split(" "),
+);
 export function normalizeAS1(source) {
   let previous = "";
   return source.replace(tokens, (token, offset) => {
     if (token.startsWith("//") || token.startsWith("/*")) return token;
     const lower = token.toLowerCase();
+    if (previous !== "." && keywords.has(lower)) {
+      previous = lower;
+      return lower;
+    }
     const op = words.get(lower);
     const operand =
+      previous.length > 0 &&
       /[\w$"'\])]/.test(previous[0]) &&
       !/^(var|function|return|new|case)$/i.test(previous);
     if (
       op &&
       (lower === "not"
-        ? previous !== "." &&
+        ? ![".", "var", "function"].includes(previous) &&
           !/^\s*[:=]/.test(source.slice(offset + token.length))
         : operand)
     ) {
@@ -69,6 +80,7 @@ const maxText = 1048576;
 // Type checks must not expose a host prototype or rely on script-writable IDs.
 const types = new WeakMap();
 const descriptions = new WeakMap();
+const formatting = new Set();
 export function nativeText(handle, format) {
   descriptions.set(handle, format);
   return format;
@@ -109,7 +121,16 @@ function joined(values, separator) {
 }
 export function text(value) {
   if (Array.isArray(value)) return joined(value, ",");
-  if (descriptions.has(value)) return descriptions.get(value)();
+  if (descriptions.has(value)) {
+    if (formatting.has(value) || formatting.size >= 64)
+      throw RangeError("Recursive ActionScript text conversion");
+    formatting.add(value);
+    try {
+      return stringResult(descriptions.get(value)());
+    } finally {
+      formatting.delete(value);
+    }
+  }
   if (value instanceof Map) return "[object Object]";
   if (typeof value === "function") return "[type Function]";
   return stringResult(String(value));
@@ -192,6 +213,7 @@ export function classicLibrary(version) {
   function set(obj, k, value) {
     const key = name(k);
     const descriptor = descriptors.get(obj)?.get(key);
+    if (descriptor?.flags & 4) return value;
     if (descriptor?.watch)
       value = descriptor.watch.call(
         obj,
@@ -227,15 +249,39 @@ export function classicLibrary(version) {
   }
   function remove(obj, k) {
     const key = name(k);
+    if (descriptors.get(obj)?.get(key)?.flags & 2) return false;
     descriptors.get(obj)?.delete(key);
     if (Array.isArray(obj) && indexed.test(key)) return delete obj[+key];
     return !!own(obj)?.delete(key);
   }
-  function keys(obj) {
+  function allKeys(obj) {
     const result = Array.isArray(obj) ? Object.keys(obj) : [];
     const fields = own(obj);
     if (fields) for (const key of fields.keys()) result.push(key);
     return result;
+  }
+  function keys(obj) {
+    const meta = descriptors.get(obj);
+    return allKeys(obj).filter((key) => !(meta?.get(key)?.flags & 1));
+  }
+  // Flags 1, 2 and 4 are DontEnum, DontDelete and ReadOnly, respectively.
+  // They apply only to private script properties, never the host object.
+  function ASSetPropFlags(obj, properties, enable, clear = 0) {
+    const names =
+      properties == null
+        ? allKeys(obj)
+        : Array.isArray(properties)
+          ? properties
+          : text(properties).split(",", maxEntries + 1);
+    checkSize(names.length);
+    const on = number(enable) & 7,
+      off = number(clear) & 7;
+    for (const property of names) {
+      const key = name(property);
+      if (!has(obj, key)) continue;
+      const descriptor = describe(obj, key);
+      descriptor.flags = (descriptor.flags & ~off) | on;
+    }
   }
   function sorted(array, by, options, custom) {
     const columns = Array.isArray(by) ? by : [by];
@@ -391,18 +437,21 @@ export function classicLibrary(version) {
   const length = (v) => text(v).length;
   const substring = (v, index, count) =>
     text(v).substr(number(index) - 1, number(count));
+  function ErrorConstructor(message = "") {
+    const error = table({
+      name: "Error",
+      message: text(message),
+      toString: () => text(get(error, "message")),
+    });
+    nativeText(error, get(error, "toString"));
+    return nativeHandle(error, ErrorConstructor);
+  }
   const globals = table({
     Math: math,
-    Array: builtin(list, flags),
+    ASSetPropFlags,
+    Array: builtin((...args) => list(...args), flags),
     Object: (value) => (value instanceof Map ? value : new Map()),
-    Error: (message = "") => {
-      const error = table({
-        name: "Error",
-        message: text(message),
-        toString: () => text(get(error, "message")),
-      });
-      return error;
-    },
+    Error: ErrorConstructor,
     String: builtin((...args) => (args.length ? text(args[0]) : ""), {
       fromCharCode: (...args) => String.fromCharCode(...args.map(number)),
     }),
@@ -437,5 +486,12 @@ export function classicLibrary(version) {
     Infinity,
     undefined,
   });
+  // Every movie owns its prototype extensions. These empty script maps
+  // contain no host constructor or native prototype chain.
+  for (const type of ["Object", "Array", "Error"]) {
+    const constructor = get(globals, type);
+    set(constructor, "prototype", new Map());
+    ASSetPropFlags(constructor, "prototype", 3);
+  }
   return { globals, get, set, has, remove, keys, addProperty };
 }

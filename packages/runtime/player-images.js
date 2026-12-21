@@ -75,7 +75,9 @@ function checkedBitmapSize(w, h, embedded) {
   // imports, video frames and animated GIFs retain the regular side limit.
   if (embedded && Math.max(w, h) > maxBitmapSide) {
     if (w && h && Math.max(w, h) <= 16384 && w * h <= 16777216) return [w, h];
-    throw Error("Wide project images must fit within 16,384 px per side and 16,777,216 pixels.");
+    throw Error(
+      "Wide project images must fit within 16,384 px per side and 16,777,216 pixels.",
+    );
   }
   if (!w || !h || Math.max(w, h) > maxBitmapSide || w * h > maxBitmapPixels)
     throw Error("Choose an image under 8,192 px per side and 32 megapixels.");
@@ -103,8 +105,7 @@ function gifBitmapSize(bytes, view) {
       width = view.getUint16(at + 5, true),
       height = view.getUint16(at + 7, true),
       packed = bytes[at + 9];
-    if (!width || !height || x + width > w || y + height > h)
-      invalidBitmap();
+    if (!width || !height || x + width > w || y + height > h) invalidBitmap();
     frames++;
     at += 10;
     if (packed & 0x80) at += 6 << (packed & 7);
@@ -123,7 +124,8 @@ function imageSize(source, embedded) {
   const bytes = bitmapBytes(source);
   if (bytes.length < 10) invalidBitmap();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint16(0) === 0xffd8) return checkedBitmapSize(...jpegBitmapSize(bytes), embedded);
+  if (view.getUint16(0) === 0xffd8)
+    return checkedBitmapSize(...jpegBitmapSize(bytes), embedded);
   if (
     bytes.length >= 24 &&
     view.getUint32(0) === 0x89504e47 &&
@@ -136,7 +138,7 @@ function imageSize(source, embedded) {
 }
 // Validate the entire library before the editor or player starts decoding.
 // The cache is keyed by payload, so repeated frames need only one allocation.
-export function projectBitmaps(symbols) {
+export function projectBitmaps(symbols, assets = {}) {
   const unique = new Set();
   let encoded = 0,
     pixels = 0;
@@ -163,6 +165,8 @@ export function projectBitmaps(symbols) {
       for (const bitmap of def.video) include(bitmap);
     }
   }
+  for (const file of Object.values(assets))
+    if (file.mime.startsWith("image/")) include(file.data);
   return unique;
 }
 export function decodeBitmap(encoded) {
@@ -171,7 +175,7 @@ export function decodeBitmap(encoded) {
   return createImageBitmap(new Blob([bytes]));
 }
 
-export async function loadImages(scene, clips, images) {
+export async function loadImages(scene, clips, images, preload = []) {
   // A vector skin source is fixed for the lifetime of this player. Rasterize
   // it once, even when several limbs reference the same library symbol.
   const textures = new Map();
@@ -185,6 +189,7 @@ export async function loadImages(scene, clips, images) {
     return images.get(data);
   }
   try {
+    for (const bitmap of preload) await loadBitmap(bitmap);
     for (const clip of clips) {
       const source = scene.symbols[clip.placement.ik?.skin?.source];
       if (source) {

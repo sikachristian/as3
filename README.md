@@ -66,7 +66,16 @@ The [public DMG](https://github.com/sikachristian/as3/releases/tag/v1.0.0-rc.1) 
 - **Older FLAs** open through **Open Project**. Use **Open XFL folder** for unpacked documents. Check the linked action count in **Actions**, then inspect the frames and instances. Hover over the status text for the full import report. [Reopen the original](docs/opening-fla.md#resaved-files-and-detailed-vector-exports) to retry resaved binary documents, [wide embedded backgrounds](docs/binary-recovery.md) and larger vector timelines. **Recovered frame** restores the imported text to the editor for review. Keep the original file and export an editable project copy.
 - **Play** previews artwork. **Test Movie** runs scripts. **Publish → Standalone HTML** produces an offline player. Only test or publish source you trust.
 
-Read the [AS1 and AS2 guide](docs/classic-actionscript.md) for working examples and limitations. Recovery is partial, especially for compiled SWFs, external dependencies and Flash-specific services.
+### Classic projects in the source build
+
+These features are available in source build 1018. The installers above contain build 1017. To try this branch on GitHub, choose **Code → Download ZIP**, extract it and open a terminal in the extracted folder. Follow [Run locally](#run-locally) starting at `npm ci --ignore-scripts`.
+
+- **Actions → Local files** attaches a folder or selected files. Edit an attached `.as` file, reference it with `#include "setup.as"`, then click **Apply files**. Classes, images, audio, XML and data can travel with the project. Test Movie and HTML exports resolve the supplied files offline.
+- **Actions → Selected instance → Recovered instance** brings back an imported button or clip handler for review. Use **Apply** to keep it. ZIP FLAs and XFL folders can supply local AS1 and AS2 source files alongside the timeline.
+- **Test Movie** now supports more Flash 4 actions, AS2 interfaces and inheritance, MX controls and tweens, scriptable text ranges, BitmapData drawing, filters, local video and input focus. Try the [class, data and playback examples](docs/classic-actionscript.md).
+- **Projects → Play SWF** runs an existing FWS or CWS file locally in an isolated Ruffle player. You can pause, restart or close it. **Open Project** still extracts editable bitmap frames from supported SWFs.
+
+Try the [AS1 frame action](docs/classic-actionscript.md#try-a-frame-action) or the [clickable AS2 clip](docs/classic-actionscript.md#make-a-clickable-clip-in-as2). The [compatibility guide](docs/classic-actionscript.md#compatibility-by-feature) lists tested operations and remaining limits. Some Flash APIs, component libraries and external services remain unavailable.
 
 ## Try the demos
 
@@ -273,7 +282,7 @@ The player supports nested timelines, named children, library class instances, t
 | WAV | Export the timeline or a frame range as 16-bit stereo PCM at 44.1 kHz. |
 | WebM | VP8 timeline capture with stage background and optional stereo Opus audio. Requires browser encoding support. |
 | Animated GIF | Export a looping or single-play frame range with optional transparent background, up to 50 fps. No sound. |
-| SWF | Silent bitmap-frame export. Import extracts supported JPEG2 image records from FWS/CWS files. Original code, vectors, audio and display-list timing are lost. |
+| SWF | **Play SWF** previews local FWS/CWS movies. **Open Project** extracts supported JPEG2 images. Export creates a silent bitmap sequence. Compiled scripts cannot be edited. |
 | XFL / FLA beta | Recover supported AS1 and AS2 frame and instance actions, nested artwork, frame animation, selected classic and shape tweens, masks, effects and local media from XFL folders and ZIP archives. Export supports named scenes with shared rectangular layers, frame labels, comments, anchors, locks, guides and sampled transforms. Adobe CS6 round trips remain unverified. |
 
 For a movie with a specific run time, choose **Duration in seconds** in [Video export options](apps/desktop/README.md#set-the-length-of-a-movie-or-sound-export). For a legacy project, review the [media recovery limits](apps/desktop/README.md#recover-xfl-media-and-shape-animation) and keep the original archive.
@@ -316,7 +325,7 @@ Start with a small reproducible project and the expected result. For compatibili
 
 - [Desktop editor](apps/desktop) owns authoring, import, assistant and preview.
 - [Scene validation](packages/scene) checks shared symbol and placement data.
-- [Compiler](packages/compiler) maps frame scripts to AS3, invokes Royale and builds the export.
+- [Compiler](packages/compiler) bundles the AS1 and AS2 interpreter, compiles AS3 with Royale and builds the export.
 - [Runtime](packages/runtime) implements playback and provides TypeScript declarations.
 - [Tests](tests) cover compilation failures, browser interaction, rendered pixels, offline exports and package consumption.
 
@@ -337,7 +346,9 @@ npm run test:cutroom
 npm run test:petal-post
 ```
 
-The language suite imports synthetic binary and ZIP FLAs, runs the scripts, checks class and instance edits, saves and reopens a project, and exercises standalone HTML and AS3 switching. See [testing with an original FLA](docs/classic-actionscript.md#run-the-checks) for the optional click-through test.
+The language suite imports synthetic binary and ZIP FLAs, checks local classes, includes and instance edits, then tests saved projects, offline rendering, controls, AS3 switching and generated AVM1 movies. Run `npm run test:fla -- "/path/to/folder"` for a read-only import and compile report on your own files. See [testing with an original FLA](docs/classic-actionscript.md#run-the-checks) for the optional click-through test.
+
+In the [build 1018 checks](docs/classic-actionscript.md#build-1018-checks), 92 local FLAs imported and all 52 projects identified as AS2 compiled. The collection check leaves scripts inactive. Separate playback tests cover AS1 and AS2.
 
 Petal Post checks the editor and offline controls, then completes all 25 levels with mouse events and again with keyboard events. Set `WEBKIT_BIN` to a Playwright WebKit launcher to repeat the run in WebKit.
 
@@ -349,6 +360,6 @@ The [Woodpecker workflow](.woodpecker.yml) runs `npm test` on Linux. The coverag
 
 ## License
 
-Original flashERAS code is available under the [MIT License](LICENSE). [Outfit](assets/flash-eras/Outfit-License.txt), [Inter](apps/desktop/Inter-LICENSE.txt) and [Lucide](apps/desktop/Lucide-LICENSE.txt) retain their own licenses. Apache Royale and other dependencies retain their upstream terms. See [architecture and distribution notes](docs/architecture.md) before redistributing the toolchain.
+Original flashERAS code is available under the [MIT License](LICENSE). [Outfit](assets/flash-eras/Outfit-License.txt), [Inter](apps/desktop/Inter-LICENSE.txt) and [Lucide](apps/desktop/Lucide-LICENSE.txt) retain their own licenses. The desktop packages include [Ruffle](https://github.com/ruffle-rs/ruffle) and its MIT and Apache 2.0 licenses. Apache Royale and other dependencies retain their upstream terms. See [architecture and distribution notes](docs/architecture.md) before redistributing the toolchain.
 
 flashERAS is an independent project. Adobe and OpenAI do not sponsor or endorse it.

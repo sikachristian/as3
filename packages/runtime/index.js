@@ -75,7 +75,7 @@ export async function createPlayer({
 }) {
   const { scene, link } = project;
   if (scene.version !== 1) throw Error("Unsupported project version");
-  projectBitmaps(scene.symbols);
+  const bitmaps = projectBitmaps(scene.symbols, scene.classicAssets);
   const timers = new Set();
   const loaders = new Set();
   const simulation = simulator(hit);
@@ -234,7 +234,8 @@ export async function createPlayer({
     return clip;
   }
   const root = mount(new Main(), { symbol: scene.root });
-  await loadImages(scene, clips, images);
+  // Classic linkage and loadMovie can use images without a stage placement.
+  await loadImages(scene, clips, images, project.initialize && bitmaps);
   root._stage = root;
   const detachSimulation = simulation.attach(root);
   root._pointer = new Point();
@@ -256,7 +257,7 @@ export async function createPlayer({
     audio,
   });
   // Attach all named children before running the first frame of any timeline.
-  project.initialize?.(root, clips);
+  project.initialize?.(root, clips, images, canvas);
   for (const clip of clips.slice().reverse()) clip.enter(clip._frame);
   const renderStage = createRenderer({
     ctx,

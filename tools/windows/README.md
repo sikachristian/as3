@@ -1,8 +1,10 @@
 # flashERAS for Windows x64
 
-**1.0 RC · Build 1017** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1017`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
+**1.0 RC · Source build 1018** targets Windows 10 and Windows 11 on x64. The launcher and installer use file version `1.0.0.1018`. Check **Help → About flashERAS** for the installed build. See [Install on Windows](../../README.md#install-on-windows) for system requirements, checksums and shortcuts.
 
 The Windows preview uses WinForms and Microsoft Edge WebView2. The [shared desktop package](../desktop.py) supplies the same editor, [AS1 and AS2 interpreter](../../docs/classic-actionscript.md), AS3 compiler and player, examples, Cutroom sample and menu commands as the Mac build. The host starts its bundled Node server on a private loopback address. Its input pipe closes when the window exits. AS3 compilation uses a separate temporary directory per request and needs no npm installation or symlink privilege.
+
+This source build adds **Projects → Play SWF** and **Actions → Local files** for AS1 and AS2 projects. The installer includes Ruffle and its licenses. The previously published build 1017 predates these features.
 
 ## Build the installer
 

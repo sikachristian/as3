@@ -1,3 +1,4 @@
+import { readSource } from "./project-files.js";
 import { recoverActions } from "./legacy-actions.js";
 import { libraryMedia, imageSize, readSoundData, soundAsset, readSoundCue, videoReader, videoCues } from "./xfl-media.js";
 import { readText } from "./xfl-text.js";
@@ -242,8 +243,7 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     } else if (type === "DOMShape" || type === "DOMRectangleObject" || type === "DOMOvalObject")
       symbols[id] = shape(el, title);
     else if (["DOMStaticText", "DOMDynamicText", "DOMInputText"].includes(type)) {
-      // Use the same first-run typography as simple XFL projects. Malformed
-      // dimensions should not cost a recovered timeline its remaining artwork.
+      // Invalid text dimensions should not prevent recovery of other artwork.
       if (el.querySelector("textRuns > DOMTextRun")) {
         try {
           const { definition, placement } = readText(el);
@@ -454,5 +454,17 @@ export async function timelineProject(docs, project, num, check, videoSound) {
     bitmaps: Object.values(symbols).filter(d => d.kind === "bitmap").length,
   };
   legacy.warnings = [...warnings];
-  return recoverActions(project, docs.actionScriptVersion, owners);
+  recoverActions(project, docs.actionScriptVersion, owners);
+  if (project.actionScriptVersion && docs.sources) {
+    const files = new Map();
+    try {
+      for (const source of docs.sources) await readSource(files, ...source);
+      project.classicFiles = Object.fromEntries(files);
+      legacy.warnings.push(files.size + " local ActionScript files. Review in Actions → Local files.");
+    } catch (error) {
+      // A malformed script attachment must not hide recoverable artwork.
+      legacy.warnings.push("Local ActionScript files omitted. " + error.message);
+    }
+  }
+  return project;
 }

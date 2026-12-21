@@ -44,6 +44,12 @@ var oldSize=save.getSize();
 save.data.name="Pilot";
 save.data.stage=2;
 save.data.preferences={sound:true,last:null,colors:["rose",undefined,new Date(400)]};
+save.data.special=[NaN,Infinity,-Infinity,-0,new Date(NaN)];
+save.data.other=save.data.preferences;
+save.data.date=save.data.preferences.colors[2];
+save.data.preferences.owner=save.data;
+save.data.loop=[];
+save.data.loop.push(save.data.loop);
 var ok=save.flush();
 var size=save.getSize();
 `);
@@ -62,7 +68,23 @@ assert.notEqual(load("slot", "/different"), save);
 assert.equal(get(movie("other").load("slot"), "getSize")(), 0);
 const reopened = movie(),
   copy = reopened.load("slot");
-assert.deepEqual(reopened.get(copy, "data"), get(save, "data"));
+const restored = reopened.get(copy, "data");
+assert.equal(restored.get("other"), restored.get("preferences"));
+assert.equal(restored.get("preferences").get("owner"), restored);
+assert.equal(
+  restored.get("date"),
+  restored.get("preferences").get("colors")[2],
+);
+assert.equal(restored.get("loop")[0], restored.get("loop"));
+const [nan, plus, minus, zero, invalidDate] = restored.get("special");
+assert(Number.isNaN(nan));
+assert.equal(plus, Infinity);
+assert.equal(minus, -Infinity);
+assert(Object.is(zero, -0));
+assert(Number.isNaN(invalidDate.getTime()));
+restored.delete("special");
+get(save, "data").delete("special");
+assert.deepEqual(restored, get(save, "data"));
 reopened.get(copy, "clear")();
 assert.equal(reopened.get(copy, "getSize")(), 0);
 assert.deepEqual([...records], [["unrelated", "preserve"]]);
@@ -73,6 +95,11 @@ for (const invalid of [
   "42",
   '["object",[[1,true]]]',
   '["date","abc"]',
+  '["object",[["attack",["ref",-1]]]]',
+  '["object",[["attack",["ref","constructor"]]]]',
+  '["ref",0]',
+  '["number","1"]',
+  '["array","abc"]',
   "x".repeat(102401),
 ]) {
   records.set(record, invalid);
@@ -82,8 +109,10 @@ for (const invalid of [
 records.delete(record);
 
 const data = get(save, "data");
+let tooDeep = null;
+for (let i = 0; i < 35; i++) tooDeep = [tooDeep];
 for (const v of [
-  data,
+  tooDeep,
   () => {},
   "x".repeat(102401),
   "é".repeat(55000),

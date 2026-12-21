@@ -1,3 +1,4 @@
+import { checkFiles, format } from "./project-files.js";
 import { ns, supported, identifier } from "./xfl-common.js";
 
 function xml(root, attributes, content) {
@@ -65,9 +66,19 @@ export function writeXfl(doc, pose, matrix, scenes) {
   supported(
     root.children.length &&
       root.children.length * root.frames <= 12000 &&
-      (classic || !Object.keys(doc.actions).length) &&
-      !Object.keys(doc.classicSources ?? {}).length,
+      (classic || !Object.keys(doc.actions).length),
   );
+  const local = new Map(Object.entries(doc.classicFiles ?? {}));
+  for (const [name, body] of Object.entries(doc.classicSources ?? {})) {
+    const path = name + ".as";
+    supported(doc.actionScriptVersion === 2 && !local.has(path));
+    local.set(path, body);
+  }
+  checkFiles(local);
+  for (const [path, body] of local) {
+    supported(classic && format(path) === "source");
+    files.push([path, new TextEncoder().encode(body)]);
+  }
   const layers = scenes.map(() => "");
   let includes = "";
   const entries = Object.entries(root.labels);

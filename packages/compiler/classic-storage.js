@@ -2,16 +2,31 @@ import { nativeHandle, text } from "./classic-library.js";
 
 const limit = 100 * 1024;
 const bytes = (value) => new TextEncoder().encode(value).length;
+const specialNumbers = new Map([
+  ["NaN", NaN],
+  ["Infinity", Infinity],
+  ["-Infinity", -Infinity],
+  ["-0", -0],
+]);
 
 // Use data-only tags. Parsed host records can never introduce JS objects,
 // functions or prototypes into the interpreter's object graph.
 function transfer(lib, value, saving) {
   let left = limit;
+  // Record references in traversal order. This preserves both cycles and
+  // shared subobjects, without permitting pointers into another movie.
+  const seen = new Map(),
+    restored = [];
   function visit(item, depth) {
     if (depth > 32 || --left < 0)
       throw RangeError("SharedObject nesting or size limit");
-    if (item === null || typeof item === "boolean" || typeof item === "number")
+    if (item === null || typeof item === "boolean") return item;
+    if (typeof item === "number") {
+      if (!saving) return item;
+      if (!Number.isFinite(item)) return ["number", String(item)];
+      if (Object.is(item, -0)) return ["number", "-0"];
       return item;
+    }
     if (typeof item === "string") {
       left -= item.length;
       if (left < 0) throw RangeError("SharedObject size limit");
@@ -20,7 +35,9 @@ function transfer(lib, value, saving) {
     const child = (v) => visit(v, depth + 1);
     if (saving) {
       if (item === undefined) return ["missing"];
-      if (item instanceof Date) return ["date", item.getTime()];
+      if (seen.has(item)) return ["ref", seen.get(item)];
+      seen.set(item, seen.size);
+      if (item instanceof Date) return ["date", child(item.getTime())];
       if (Array.isArray(item)) return ["array", Array.from(item, child)];
       if (item instanceof Map) {
         const pairs = [];
@@ -30,10 +47,32 @@ function transfer(lib, value, saving) {
     } else if (Array.isArray(item)) {
       const [tag, data] = item;
       if (tag === "missing") return undefined;
-      if (tag === "date" && typeof data === "number") return new Date(data);
-      if (tag === "array") return data.map(child);
+      if (tag === "number" && specialNumbers.has(data))
+        return specialNumbers.get(data);
+      if (
+        tag === "ref" &&
+        Number.isInteger(data) &&
+        data >= 0 &&
+        data < restored.length
+      )
+        return restored[data];
+      if (tag === "date") {
+        const time = child(data);
+        if (typeof time !== "number")
+          throw TypeError("Invalid SharedObject date");
+        const result = new Date(time);
+        restored.push(result);
+        return result;
+      }
+      if (tag === "array" && Array.isArray(data)) {
+        const result = [];
+        restored.push(result);
+        for (const value of data) result.push(child(value));
+        return result;
+      }
       if (tag === "object") {
         const result = new Map();
+        restored.push(result);
         for (const [k, v] of data) {
           if (typeof k !== "string")
             throw TypeError("Invalid SharedObject key");

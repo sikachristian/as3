@@ -157,6 +157,7 @@ function shadeRelief(fx, d, w, h, radius) {
 // Compose the isolated layer before applying its blend mode to the parent.
 function customFilter(fx) {
   return (
+    typeof fx.processPixels === "function" ||
     relief(fx) ||
     (fx.radiusY !== undefined && fx.radiusY !== fx.radius) ||
     fx.region === "inner" ||
@@ -202,6 +203,10 @@ function softwareFilters(context, stack) {
   const { width: w, height: h } = context.canvas;
   for (const fx of [stack].flat()) {
     if (fx.disabled) continue;
+    if (typeof fx.processPixels === "function") {
+      fx.processPixels(context);
+      continue;
+    }
     const radius = fx.radius * devicePixelRatio;
     if (fx.type === "shadow" || fx.type === "glow") {
       if (customFilter(fx)) {

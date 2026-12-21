@@ -11,6 +11,10 @@ import { studio, compile } from "../../apps/desktop/server.js";
 import { recoverActions } from "../../apps/desktop/legacy-actions.js";
 import { binaryAS1, zippedAS2, classicXml } from "../language-fixtures.js";
 import { pack } from "../xfl.js";
+import { checkCompiledClassic } from "./compiled-classic.js";
+import { checkClassicRender } from "./classic-render.js";
+import { checkLocalFiles } from "./local-files.js";
+import { checkSwf } from "./swf-preview.js";
 
 function verifyArchive() {
   const empty = { scene: {}, legacy: { scripts: [] } };
@@ -117,12 +121,18 @@ async function verifyXml(p) {
           symbols: { root: stage, chip },
         },
         actions: { 1: "stop();" },
+        classicSources: { Card: "class Card {}" },
+        classicFiles: { "inc/start.as": "trace(123);" },
       },
       pose,
       placementMatrix,
       sceneList(stage),
     );
     const back = await folder(exported);
+    const duplicate = await folder([
+      ...exported,
+      ["Card.as", "class Another {}"],
+    ]);
     // A vector-only archive can pair normal edges with cubic editing data.
     // Repeated pen moves exercise the larger path budget without creating
     // hundreds of thousands of vertices or requiring an external asset.
@@ -145,6 +155,10 @@ async function verifyXml(p) {
       game.scene.symbols.clip1.classicClass,
       game.scene.symbols.clip1.classicLinkage,
       tagged.actionScriptVersion,
+      duplicate.legacy.warnings.some((w) =>
+        w.includes("Duplicate source file"),
+      ),
+      back.classicFiles,
       back.actions[1],
       back.scene.symbols.clip1.actions[1],
       back.scene.symbols.scene.children[0].instanceActions,
@@ -158,6 +172,8 @@ async function verifyXml(p) {
     "Card",
     "tile",
     1,
+    true,
+    { "Card.as": "class Card {}", "inc/start.as": "trace(123);" },
     "stop();",
     'trace("nested");',
     "on (press) { trace(1 < 2 && true); }",
@@ -254,9 +270,12 @@ export async function checkLanguages(map, instrument, remote) {
         "inspector-instance",
         "legacy-actions",
         "project-chooser",
+        "project-files",
+        "swf-preview",
         "xfl",
         "xfl-archive",
         "xfl-timeline",
+        "xfl-text",
         "xfl-write",
       ]) {
         const path = "apps/desktop/" + name + ".js";
@@ -265,17 +284,50 @@ export async function checkLanguages(map, instrument, remote) {
           route.fulfill({ contentType: "text/javascript", body }),
         );
       }
+      for (const name of [
+        "player",
+        "player-input",
+        "native-controls",
+        "text",
+      ]) {
+        const path =
+          "packages/runtime/" + (name === "player" ? "index" : name) + ".js";
+        const body = instrument(path, path);
+        await p.route("**/" + name + ".js", (route) =>
+          route.fulfill({ contentType: "text/javascript", body }),
+        );
+      }
     }
     await p.goto(url);
     await p.waitForFunction(() => !document.body.inert);
+    await checkSwf(p);
     await verifyXml(p);
+    await checkClassicRender(p);
+    await checkCompiledClassic(browser, dir);
+    await checkLocalFiles({
+      p,
+      open,
+      click,
+      save,
+      run,
+      output,
+      close,
+      published,
+    });
     await open("Caption.fla", binaryAS1());
     assert.match(await p.innerText("#note"), /AS1 · 1 of 1/);
-    assert.match(await p.getAttribute("#note", "title"), /1 of 1 actions linked/);
+    assert.match(
+      await p.getAttribute("#note", "title"),
+      /1 of 1 actions linked/,
+    );
     await click("actions");
     assert.equal(await input("actionVersion"), "1");
     assert.match(await p.innerText("#classicHint"), /Imported 1 of 1 actions/);
     assert.match(await input("script"), /msg eq/);
+    await click("manageLocal");
+    await p.locator("#localFiles[open]").waitFor();
+    assert(await p.isDisabled("#removeLocal"));
+    await p.click("#localFiles [data-close]");
     await p.fill("#script", "stop();");
     await click("restoreFrame");
     assert.match(await input("script"), /msg eq/);
@@ -419,6 +471,9 @@ export async function checkLanguages(map, instrument, remote) {
     await select("actionVersion", 2);
     await click("instanceSource");
     assert.equal(await input("script"), "");
+    assert.equal(await p.innerText("#restoreFrame"), "Recovered instance");
+    await click("restoreFrame");
+    assert.match(await input("script"), /on \(release\)/);
     await p.keyboard.press("Escape");
     assert.deepEqual(JSON.parse(await save()).actions, {});
     await click("projects");

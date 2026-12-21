@@ -24,11 +24,13 @@
     "demo:cutroom": "node tools/cutroom.js",
     "demo:petal-post": "node examples/petal-post/build.js",
     "test:petal-post": "node tests/browser/petal-post.js",
+    "test:fla": "node tests/browser/fla-collection.js",
     "test:languages": "node tests/browser/languages.js",
     "test:cutroom": "node tests/browser/cutroom.js",
     "test:clockbloom": "node tests/browser/clockbloom.js"
   },
   "dependencies": {
+    "@ruffle-rs/ruffle": "0.8.0",
     "ag-psd": "34.2.6"
   }
 }

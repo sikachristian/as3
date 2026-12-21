@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { validateScene } from "../../packages/scene/validate.js";
+import { prepareClassic } from "./local-scripts.js";
 import { classicBundle } from "../../packages/compiler/classic.js";
 
 function example(name) {
@@ -36,7 +37,8 @@ function encodePlayer(scene, player) {
 }
 
 // Standalone exports and the interactive proof of concept use the same player.
-export async function compilePlayer({ scene, main, actions, sources = {}, debug, audioProfiles, actionScriptVersion = 3, classicSources }) {
+export async function compilePlayer(project) {
+  const { scene, main, actions, sources = {}, debug, audioProfiles, actionScriptVersion = 3 } = project;
   const folder = fs.mkdtempSync(join(tmpdir(), "flashERAS-job-"));
   try {
     const root = scene.symbols[scene.root];
@@ -44,8 +46,10 @@ export async function compilePlayer({ scene, main, actions, sources = {}, debug,
     validateScene(scene);
     if (audioProfiles) await publishAudio(scene, audioProfiles, folder);
     assert([1, 2, 3].includes(actionScriptVersion), "Unknown ActionScript version");
-    if (actionScriptVersion !== 3)
-      return encodePlayer(scene, await classicBundle(scene, actions, actionScriptVersion, classicSources));
+    if (actionScriptVersion !== 3) {
+      const local = prepareClassic(project);
+      return encodePlayer(scene, await classicBundle(scene, local.actions, actionScriptVersion, local.classes));
+    }
     for (const src of [main, ...Object.values(actions)])
       assert(
         typeof src === "string" && !/\binclude\b|\[\s*Embed\b/i.test(src),
@@ -263,8 +267,17 @@ const files = {
   "/easeljs.min.js": "node_modules/easeljs/lib/easeljs.min.js",
   "/easeljs-license.txt": "node_modules/easeljs/LICENSE.txt",
   "/swf.js": "apps/desktop/swf.js",
+  "/swf-preview.js": "apps/desktop/swf-preview.js",
+  "/project-files.js": "apps/desktop/project-files.js",
   "/figma.js": "apps/desktop/figma.js",
 };
+
+// The preview has an opaque origin. Only the public player runtime can
+// be fetched across origins. Never serve an arbitrary path from node_modules.
+const ruffle = "node_modules/@ruffle-rs/ruffle/";
+for (const file of fs.readdirSync(ruffle))
+  if (file === "ruffle.js" || file.endsWith(".wasm"))
+    files["/ruffle/" + file] = ruffle + file;
 
 const compress = promisify(gzip);
 const brotli = promisify(brotliCompress);
@@ -425,6 +438,8 @@ export function studio(config = {}) {
         return;
       }
       const path = files[req.url];
+      if (path.startsWith(ruffle))
+        res.setHeader("Access-Control-Allow-Origin", "*");
       const data = await fs.promises.readFile(path);
       const type = {
         svg: "image/svg+xml",
@@ -432,6 +447,7 @@ export function studio(config = {}) {
         cutroom: "application/octet-stream",
         txt: "text/plain",
         woff2: "font/woff2",
+        wasm: "application/wasm",
         js: "text/javascript",
       }[path.split(".").pop()];
       await sendAsset(req, res, type, data);

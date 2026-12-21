@@ -1,8 +1,11 @@
-import { number, nativeHandle } from "./classic-library.js";
+import { number, nativeHandle, text } from "./classic-library.js";
+import { drawMethods } from "./classic-draw.js";
+import { noiseMethods } from "./classic-noise.js";
+import { pixelMethods } from "./classic-pixels.js";
 
 // BitmapData's ARGB words are independent of the browser's premultiplied
 // canvas backing store. The canvas is a display surface, never a script value.
-export function bitmapData(lib, table, vm) {
+export function bitmapData(lib, table, vm, byScope, filters, library) {
   let pixels = 0;
   const { get, set, globals } = lib;
   const records = new WeakMap();
@@ -63,18 +66,56 @@ export function bitmapData(lib, table, vm) {
     function rect(r) {
       return ["x", "y", "width", "height"].map((k) => int(get(r, k)));
     }
-    function copyPixels(source, r, point) {
+    function sample(source) {
       const src = record(source);
-      const [sx, sy, w, h] = rect(r);
       if (source === handle) vm.charge(1 + Math.ceil((width * height) / 512));
-      const raw = src.image.data,
-        d = source === handle ? raw.slice() : raw;
-      region(int(get(point, "x")), int(get(point, "y")), w, h, (x, y) => {
-        x += sx;
-        y += sy;
+      const pixels =
+        source === handle ? src.image.data.slice() : src.image.data;
+      return (x, y) => {
         if (x < 0 || y < 0 || x >= src.width || y >= src.height) return 0;
         const i = (y * src.width + x) * 4;
-        return (d[i + 3] << 24) | (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+        return (
+          ((pixels[i + 3] << 24) |
+            (pixels[i] << 16) |
+            (pixels[i + 1] << 8) |
+            pixels[i + 2]) >>>
+          0
+        );
+      };
+    }
+    function copyPixels(
+      source,
+      r,
+      point,
+      alpha,
+      alphaPoint,
+      mergeAlpha = false,
+    ) {
+      const read = sample(source);
+      const [sx, sy, w, h] = rect(r);
+      const maskAt = alpha && sample(alpha),
+        ax = int(get(alphaPoint, "x")),
+        ay = int(get(alphaPoint, "y"));
+      region(int(get(point, "x")), int(get(point, "y")), w, h, (x, y, i) => {
+        const color = read(x + sx, y + sy);
+        const a =
+          (color >>> 24) * (maskAt ? (maskAt(x + ax, y + ay) >>> 24) / 255 : 1);
+        if (!mergeAlpha && transparent)
+          return (Math.round(a) << 24) | (color & 0xffffff);
+        const data = image.data;
+        const weight = data[i + 3] * (1 - a / 255),
+          total = a + weight;
+        if (!total) return 0;
+        const mix = (n, shift) =>
+          Math.round(
+            (((color >>> shift) & 255) * a + data[i + n] * weight) / total,
+          );
+        return (
+          (Math.round(total) << 24) |
+          (mix(0, 16) << 16) |
+          (mix(1, 8) << 8) |
+          mix(2, 0)
+        );
       });
     }
     function paint(r, color) {
@@ -119,9 +160,43 @@ export function bitmapData(lib, table, vm) {
       BitmapData,
     );
     records.set(handle, rec);
+    const api = {
+      byScope,
+      filters,
+      get,
+      vm,
+      record,
+      rec,
+      rect,
+      int,
+      handle,
+      transparent,
+      region,
+      rgba,
+      sample,
+      globals,
+    };
+    const methods = {
+      ...drawMethods(api),
+      ...pixelMethods(api),
+      ...noiseMethods(api),
+    };
+    for (const [name, method] of Object.entries(methods))
+      set(handle, name, method);
     paint(rectangle, fill);
     return handle;
   }
+  set(BitmapData, "loadBitmap", (id) => {
+    const bitmap = library.get(text(id));
+    if (!bitmap) return null;
+    const { width, height } = bitmap,
+      handle = BitmapData(width, height);
+    const rec = record(handle),
+      ctx = rec.surface.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    rec.image.data.set(ctx.getImageData(0, 0, width, height).data);
+    return handle;
+  });
   set(globals, "BitmapData", BitmapData);
   set(get(globals, "flash"), "display", table({ BitmapData }));
   return record;

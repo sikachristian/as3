@@ -612,3 +612,30 @@ dialog .closeWindow,
 @container (max-width: 555px) {
   #selectionInfo:not(:empty) { max-width: 22%; }
 }
+#swfPreview {
+  width: min(1040px, 96vw);
+  padding: 16px 20px;
+}
+#swfTitle, #swfInfo {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#swfScreen iframe { height: min(72vh, 66vw); }
+#swfInfo { margin-top: 10px; color: var(--quiet); }
+#localFiles {
+  width: min(760px, 94vw);
+  padding: 18px;
+}
+#localFiles p { color: var(--quiet); line-height: 1.5; }
+#localFiles #fileList, #localSource {
+  display: block;
+  margin-top: 12px;
+  width: 100%;
+  height: min(150px, 20vh);
+  padding: 8px;
+  font: 14px/1.5 ui-monospace, monospace;
+  background: var(--field);
+}
+#fileHint { flex: 1; }

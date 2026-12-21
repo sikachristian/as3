@@ -16,12 +16,16 @@
             <img width="146" height="45" alt="flashERAS" src="/flashERAS.svg" />
           </div>
           <div class="overline">WORKSPACE</div>
-          <button id="blank" class="primary">＋　New project</button
-          ><button id="open">↗　Open project…</button>
+          <button id="blank" class="primary">＋　New project</button>
+          <div class="importChoices">
+            <button id="open">↗　Open project…</button>
+            <button id="playSwf" title="Run a local compiled Flash movie in an isolated player">Play SWF…</button>
+          </div>
           <div class="importChoices">
             <button id="folderOpen">Open XFL folder…</button>
             <button id="pairFla">Pair FLAs…</button>
           </div>
+          <input id="swfFile" type="file" hidden accept=".swf" />
           <label class="xflAudioOption" title="Extract local video soundtracks when opening XFL folders or ZIP-based FLA files. Existing sound cues take priority.">
             <input type="checkbox" id="xflVideoSound" /> Import XFL video soundtracks
           </label>
@@ -1347,6 +1351,26 @@
         <button id="saveSources" class="primary">Apply files</button>
       </div>
     </dialog>
+    <dialog id="localFiles" aria-labelledby="localTitle">
+      <div class="bar"><b id="localTitle">Local project files</b>
+        <button class="closeWindow" data-close aria-label="Close">×</button>
+      </div>
+      <p>Attach AS files, XML, text, CSV, JSON, VARS, PNG, JPEG, GIF, MP3 or WAV. A folder keeps relative paths. Review the list before applying. Files travel with this project.</p>
+      <div class="codeTabs">
+        <button id="chooseFilesButton">Add files…</button>
+        <button id="chooseDirectoryButton">Add folder…</button>
+        <button id="removeLocal">Remove</button>
+        <input hidden id="chooseFiles" type="file" multiple accept=".as,.xml,.txt,.vars,.json,.csv,.png,.jpg,.jpeg,.gif,.mp3,.wav" />
+        <input hidden id="chooseDirectory" type="file" multiple webkitdirectory />
+      </div>
+      <select id="fileList" size="6" aria-label="Local files"></select>
+      <textarea id="localSource" spellcheck="false" aria-label="Local ActionScript source" wrap="off"></textarea>
+      <div class="dialogActions">
+        <small id="fileHint" role="status"></small>
+        <button data-close>Cancel</button>
+        <button id="saveLocal" class="primary">Apply files</button>
+      </div>
+    </dialog>
     <dialog id="code">
       <div class="bar">
         <b id="actionsTitle">Actions · AS3</b
@@ -1362,6 +1386,7 @@
         <button id="frameSource" aria-pressed="true">Current frame</button
         ><button id="mainSource" aria-pressed="false">Main.as</button>
         <button id="manageSources">Classes &amp; interfaces</button>
+        <button id="manageLocal" hidden>Local files…</button>
         <button id="restoreFrame" hidden title="Load the original FLA action into the editor for review">Recovered frame</button>
         <button id="formatScript" title="Format the active ActionScript source">Format</button>
       </div>
@@ -1410,6 +1435,16 @@
       </details>
       <iframe title="Test Movie" sandbox="allow-scripts"></iframe>
       <pre id="outputLog" aria-label="Trace output" aria-live="polite"></pre>
+    </dialog>
+    <dialog id="swfPreview" aria-labelledby="swfTitle">
+      <div class="bar">
+        <b id="swfTitle"></b><div class="space"></div>
+        <button id="pauseSwf">Pause</button>
+        <button id="restartSwf">Restart</button>
+        <button id="closeSwf" class="closeWindow" aria-label="Close">×</button>
+      </div>
+      <div id="swfScreen"></div>
+      <small id="swfInfo" role="status"></small>
     </dialog>
     <dialog class="taskWindow" id="traceOptions" aria-labelledby="traceTitle">
       <form id="traceForm">

@@ -4,7 +4,8 @@ import { parse } from "@babel/parser";
 import { build } from "esbuild";
 import { frameLabels, publishedCues } from "../runtime/index.js";
 import { normalizeAS1, rewriteAS1 } from "./classic-library.js";
-import { parseClassScript } from "./classic-classes.js";
+import { flash4, normalizeLegacy } from "./classic-env-flash4.js";
+import { parseClassScript, validateClasses } from "./classic-classes.js";
 
 const allowed = new Set(
   (
@@ -14,7 +15,7 @@ const allowed = new Set(
     "BinaryExpression LogicalExpression SequenceExpression CallExpression NewExpression " +
     "FunctionDeclaration FunctionExpression ReturnStatement VariableDeclaration VariableDeclarator " +
     "BlockStatement IfStatement EmptyStatement ForStatement WhileStatement DoWhileStatement " +
-    "ForInStatement SwitchStatement SwitchCase BreakStatement ContinueStatement " +
+    "LabeledStatement ForInStatement SwitchStatement SwitchCase BreakStatement ContinueStatement " +
     "TryStatement CatchClause ThrowStatement WithStatement ClassDeclaration ClassMethod " +
     "ClassProperty ClassBody Super"
   ).split(" "),
@@ -37,19 +38,6 @@ const events = new Map(
       "on" + name[0].toUpperCase() + name.slice(1),
     ]),
 );
-// Preserve strings and comments even when they contain examples of these
-// constructs. Babel can then parse each handler as a call and a separate block.
-const legacySyntax =
-  /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n\r]*|\/\*[\s\S]*?\*\/|\b(on(?:ClipEvent)?)\s*\(([^(){}]+)\)\s*\{|\b(tellTarget|ifFrameLoaded)\s*\(([^()]*)\)\s*\{/gi;
-function normalize(token, kind, params, action, argument) {
-  if (action)
-    return action.toLowerCase() === "telltarget"
-      ? "with(__target(" + argument + ")){"
-      : "if(true){";
-  if (!kind) return token;
-  const keys = params.replace(/\bkeyPress\s+(["'])([^"']+)\1/gi, '"$2"');
-  return kind + "(" + keys + ");{";
-}
 function instanceHandlers(body) {
   const handlers = [];
   body = body.filter((node) => node.type !== "EmptyStatement");
@@ -77,7 +65,7 @@ export function parseClassic(source, version, where, instance = false) {
   try {
     if (typeof source !== "string" || source.length > 1048576)
       throw Error("Invalid script or script over 1 MiB");
-    const original = source.replace(legacySyntax, normalize);
+    const original = normalizeLegacy(version === 1 ? flash4(source) : source);
     const { program } =
       version === 1
         ? parse(normalizeAS1(original), {
@@ -180,7 +168,7 @@ export function classScripts(sources) {
       }
     if (size === pending.size) throw Error("Circular AS2 inheritance");
   }
-  return ordered;
+  return validateClasses(ordered);
 }
 export async function classicBundle(
   scene,

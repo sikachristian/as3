@@ -1,10 +1,17 @@
+import { installTweens } from "./classic-vm-tween.js";
+import { drawingExtent, drawingStep } from "./classic-shapes.js";
 import { classicVM } from "./classic-vm.js";
 import { classicLibrary, text, number as numeric } from "./classic-library.js";
 import { environment, keyCodes } from "./classic-environment.js";
+import { classicText } from "./classic-text.js";
 import { classicStyle } from "./classic-style.js";
 import { destination } from "../runtime/clip-timeline.js";
+import { classicControls } from "./classic-controls.js";
+import { classicVideo } from "./classic-video.js";
+import { classicLoader } from "./classic-loader.js";
 import { bitmapData } from "./classic-bitmap.js";
 import { installStorage } from "./classic-storage.js";
+import { classicFilters, blend } from "./classic-filters.js";
 
 // Script objects are Map handles. Backing display objects, DOM nodes, player
 // internals and the JavaScript prototype chain are never passed to scripts.
@@ -44,8 +51,6 @@ const props = {
   tabEnabled: "tabEnabled",
   tabIndex: "tabIndex",
   _name: "name",
-  text: "text",
-  htmlText: "text",
 };
 
 export function classicProject({ scene, scripts, version, classes = [] }) {
@@ -60,13 +65,19 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     byScope = new WeakMap(),
     active = new WeakSet(),
     watched = new WeakMap();
+  const prototypeEvents = new Set();
+  const textEdits = table({ replaceText: true, replaceSel: true });
   const depths = new WeakMap(),
     registered = new Map();
-  const style = classicStyle({ lib, table, byScope });
+  const fields = classicText({ lib, table });
+  const style = { ...classicStyle({ lib, table, byScope }), ...fields.methods };
   const poseChanges = new WeakMap();
   let root,
     host,
     getBitmap,
+    filters,
+    controls,
+    imageCache,
     started = false;
   const vm = classicVM(version, {
     ...lib,
@@ -117,7 +128,49 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     return target;
   }
 
+  // Flash 4 exported indexed properties as well as underscore names.
+  const propertyNames =
+    "_x _y _xscale _yscale _currentframe _totalframes _alpha _visible _width _height _rotation _target _framesloaded _name _droptarget _url _highquality _focusrect _soundbuftime _quality _xmouse _ymouse".split(
+      " ",
+    );
+  const legacyKey = (key) =>
+    typeof key === "number" ? propertyNames[key] : key;
+  function reference(clip, key) {
+    const address = text(key);
+    const at = Math.max(
+      address.lastIndexOf(":"),
+      address.lastIndexOf("."),
+      address.lastIndexOf("/"),
+    );
+    if (at < 0) return [wrap(clip), address];
+    const target = resolve(clip, address.slice(0, at + 1));
+    return [wrap(target), address.slice(at + 1)];
+  }
+  function readVariable(clip, key) {
+    const [scope, id] = reference(clip, key);
+    return vm.lookup(scope, id);
+  }
+  function writeVariable(clip, key, value) {
+    const [scope, id] = reference(clip, key);
+    if (scope) vm.assign(scope, id, value);
+  }
+  function callFrame(clip, key) {
+    const [scope, frame] = reference(clip, key);
+    const target = byScope.get(scope);
+    if (!target) return;
+    const n = destination(target, /^\d+$/.test(frame) ? Number(frame) : frame);
+    const index = target.def.classic?.[n];
+    if (index !== undefined)
+      execute(target, "call " + frame, () => vm.run(scripts[index], scope));
+  }
+
   const getters = table({
+    ...fields.getters,
+    text: (c) => c.text,
+    variable: (c) => c.placement.asVariable,
+    transform: (c) => lib.get(lib.globals, "Transform")(wrap(c)),
+    filters: (c) => filters.read(c),
+    blendMode: (c) => c.blendMode,
     _root: () => wrap(root),
     _level0: () => wrap(root),
     _parent: (c) => wrap(c.parent),
@@ -127,12 +180,12 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     _xmouse: (c) => c.mouseX,
     _ymouse: (c) => c.mouseY,
     _target: path,
-    _width: (c) => Math.abs(c.scaleX) * (c.def.w ?? 0),
-    _height: (c) => Math.abs(c.scaleY) * (c.def.h ?? 0),
+    _width: (c) => Math.abs(c.scaleX) * (drawingExtent(c).w ?? 0),
+    _height: (c) => Math.abs(c.scaleY) * (drawingExtent(c).h ?? 0),
     _droptarget: (c) => (c.dropTarget ? path(c.dropTarget) : ""),
     mask: (c) => wrap(c.mask),
     textColor: (c) => parseInt(c.def.ink?.slice(1), 16),
-    length: (c) => c.text?.length,
+    length: (c) => c.length ?? c.text?.length,
   });
   function has(obj, property) {
     const clip = byScope.get(obj),
@@ -156,18 +209,51 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
       return percent.has(key) ? value * 100 : value;
     }
     if (lib.has(obj, key)) return lib.get(obj, key);
-    if (methods.has(key)) return (...args) => methods.get(key)(clip, ...args);
+    if (methods.has(key))
+      return (...args) => {
+        const result = methods.get(key)(clip, ...args);
+        if (textEdits.has(key)) boundFields.get(clip)?.read();
+        return result;
+      };
     return wrap(instance(clip, key)) ?? lib.get(obj, key);
+  }
+  function watchPrototype(key) {
+    if (prototypeEvents.has(key)) return;
+    prototypeEvents.add(key);
+    const visit = (c) => {
+      for (const child of c.children) {
+        if (active.has(child)) watch(child, key);
+        visit(child);
+      }
+    };
+    visit(root);
   }
   function set(obj, property, value) {
     const clip = byScope.get(obj),
       key = name(property);
-    if (!clip) return lib.set(obj, key, value);
-    if (key === name("textColor"))
+    if (!clip) {
+      const movie = lib.get(lib.globals, "MovieClip");
+      if (events.has(key) && obj === lib.get(movie, "prototype"))
+        watchPrototype(key);
+      if (obj === movie && key === name("prototype") && value instanceof Map)
+        for (const event of events.keys())
+          if (value.has(event)) watchPrototype(event);
+      return lib.set(obj, key, value);
+    }
+    if (key === name("text") || key === name("htmlText")) {
+      if (key === name("text")) fields.plain(clip, value);
+      else fields.html(clip, value);
+      boundFields.get(clip)?.read();
+    } else if (key === name("variable")) {
+      clip.placement = { ...clip.placement, asVariable: text(value) };
+      bindText(clip, text(value));
+    } else if (key === name("filters")) filters.write(clip, value);
+    else if (key === name("blendMode")) clip.blendMode = blend(value);
+    else if (key === name("textColor"))
       style.setTextFormat(clip, table({ color: value }));
     else if (readable.has(key)) {
       const prop = readable.get(key);
-      if (prop === "name" || prop === "text") clip[prop] = text(value);
+      if (prop === "name") clip[prop] = text(value);
       else if (typeof clip[prop] === "boolean") clip[prop] = !!value;
       else clip[prop] = numeric(value) / (percent.has(key) ? 100 : 1);
       if (clip.placement.keys && Object.hasOwn(matrixProps, key)) {
@@ -176,7 +262,7 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
       }
     } else if (key === "_width" || key === "_height") {
       const [scale, dim] = key === "_width" ? ["scaleX", "w"] : ["scaleY", "h"];
-      clip[scale] = numeric(value) / (clip.def[dim] || 1);
+      clip[scale] = numeric(value) / (drawingExtent(clip)[dim] || 1);
     } else if (key === "mask") clip.mask = byScope.get(value) ?? null;
     else {
       if (events.has(key)) watch(clip, key);
@@ -211,7 +297,9 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     const scope = wrap(clip);
     const fn = vm.lookup(scope, k);
     if (typeof fn === "function")
-      execute(clip, k, () => vm.call(fn, scope, []));
+      execute(clip, k, () =>
+        vm.call(fn, scope, k === name("onChanged") ? [scope] : []),
+      );
     for (const handler of scripts[clip.placement.handlers] ?? []) {
       if (name(handler.event) !== k) continue;
       if (handler.key) {
@@ -247,25 +335,58 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
       send(clip, key, e);
     });
   }
+  const boundFields = new WeakMap(),
+    bindings = new WeakMap();
+  function unbindText(clip) {
+    const state = boundFields.get(clip);
+    if (!state) return;
+    const current = state.read();
+    boundFields.delete(clip);
+    state.fields.delete(clip);
+    if (state.fields.size) return;
+    bindings.get(state.owner).delete(state.key);
+    lib.remove(state.owner, state.key);
+    lib.set(state.owner, state.key, current);
+  }
   function bindText(clip, variable) {
-    const at = variable.lastIndexOf(".");
-    const key = variable.slice(at + 1);
-    const owner = wrap(resolve(clip.parent, variable.slice(0, at + 1)));
+    unbindText(clip);
+    if (!variable) return;
+    const [owner, id] = reference(clip.parent, variable);
     if (!owner) return;
-    let value = lib.get(owner, key) ?? clip.text;
-    let displayed = (clip.text = text(value));
-    lib.addProperty(
-      owner,
-      key,
-      () => (clip.text === displayed ? value : clip.text),
-      (v) => {
+    const key = name(id);
+    if (!bindings.has(owner)) bindings.set(owner, new Map());
+    const groups = bindings.get(owner);
+    if (!groups.has(key)) {
+      const members = new Map();
+      let value = lib.get(owner, key) ?? clip.text;
+      function write(v, source) {
         value = v;
-        displayed = clip.text = text(v);
-      },
-    );
+        for (const member of members.keys()) {
+          if (member !== source) fields.plain(member, v);
+          members.set(member, member.text);
+        }
+      }
+      function read() {
+        for (const [member, displayed] of members)
+          if (member.text !== displayed) {
+            write(member.text, member);
+            break;
+          }
+        return value;
+      }
+      groups.set(key, { read, fields: members, owner, key });
+      lib.addProperty(owner, key, read, write);
+    }
+    const state = groups.get(key);
+    const value = state.read();
+    if (clip.text !== text(value)) fields.plain(clip, value);
+    state.fields.set(clip, clip.text);
+    boundFields.set(clip, state);
   }
   function boot(clip) {
     active.add(clip);
+    for (const key of prototypeEvents) watch(clip, key);
+    if (clip.def.canvasText || clip.def.field) fields.connect(clip, wrap(clip));
     if (clip.placement.asVariable) bindText(clip, clip.placement.asVariable);
     const handlers = scripts[clip.placement.handlers];
     const linked = clip.def.classicClass || clip.def.linkage;
@@ -286,6 +407,7 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
   function unload(clip) {
     send(clip, name("onUnload"));
     active.delete(clip);
+    unbindText(clip);
     poseChanges.delete(clip);
     for (const child of clip.children) if (active.has(child)) unload(child);
   }
@@ -368,7 +490,22 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     checkSubtree(symbol, 0);
     created--; // place() counts the root of the new tree
     const Type = host.libraryClass(symbol, host.flash.display.MovieClip);
-    return new Type();
+    const instance = new Type();
+    // libraryClass mounts the tree after the initial decoder pass. Reuse
+    // validated images in late attachments, including nested symbols.
+    function restore(clip) {
+      const { bitmap, bitmapFill, video } = clip.def;
+      if (bitmap) clip.bitmap = imageCache.get(bitmap);
+      if (bitmapFill)
+        clip._tile = imageCache.get(scene.symbols[bitmapFill.source].bitmap);
+      if (video) {
+        clip._video = video.map((key) => imageCache.get(key));
+        clip.bitmap = clip._video[clip._frame - 1];
+      }
+      for (const child of clip.children) restore(child);
+    }
+    restore(instance);
+    return instance;
   }
   function duplicate(source, id, d, init) {
     if (!source.parent) return;
@@ -389,7 +526,7 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     clip.startDrag(!!lock, bounds);
   }
   function bounds(c, target) {
-    const d = c.def;
+    const d = drawingExtent(c);
     const x = d.left ?? 0,
       y = d.top ?? 0,
       w = d.w ?? 0,
@@ -420,10 +557,14 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     gotoAndPlay: (c, a, b) => go(c, true, a, b),
     gotoAndStop: (c, a, b) => go(c, false, a, b),
     __target: (c, v) => wrap(resolve(c, v)),
-    getProperty: (c, v, k) => get(wrap(resolve(c, v)), k),
-    setProperty: (c, v, k, value) => set(wrap(resolve(c, v)), k, value),
+    getProperty: (c, v, k) => get(wrap(resolve(c, v)), legacyKey(k)),
+    setProperty: (c, v, k, value) =>
+      set(wrap(resolve(c, v)), legacyKey(k), value),
+    getVariable: readVariable,
+    setVariable: writeVariable,
+    call: callFrame,
     targetPath: (c, v) => path(resolve(c, v)),
-    eval: (c, v) => wrap(resolve(c, v)),
+    eval: (c, v) => wrap(resolve(c, v)) ?? readVariable(c, v),
     getDepth: depth,
     getNextHighestDepth: (c) =>
       c.children.reduce((n, child) => Math.max(depth(child) + 1, n), 0),
@@ -436,10 +577,31 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
         c.parent.swapChildren(c, target);
         depths.set(c, b);
         depths.set(target, a);
-      } else depths.set(c, numeric(other));
+      } else {
+        const destination = numeric(other);
+        depths.set(c, destination);
+        const index = c.parent.children.filter(
+          (item) => item !== c && depth(item) < destination,
+        ).length;
+        c.parent.setChildIndex(c, index);
+      }
     },
     createEmptyMovieClip: (c, id, d) =>
       place(c, new host.flash.display.MovieClip(), id, d),
+    beginBitmapFill(c, data, matrix, repeat = true) {
+      const { surface } = getBitmap(data);
+      const pattern = surface
+        .getContext("2d")
+        .createPattern(surface, repeat ? "repeat" : "no-repeat");
+      if (matrix) {
+        const [a, b, cc, d, e, f] = ["a", "b", "c", "d", "tx", "ty"].map((k) =>
+          numeric(lib.get(matrix, k)),
+        );
+        pattern.setTransform({ a, b, c: cc, d, e, f });
+      }
+      c.graphics.fill = pattern;
+      c.graphics.active = null;
+    },
     attachBitmap(c, data, d, snap, smoothing) {
       const { surface, width, height } = getBitmap(data);
       const bitmap = new host.flash.display.MovieClip();
@@ -477,6 +639,7 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
         ([, def]) => (def.classicLinkage ?? def.linkage) === className,
       );
       if (entry) return place(c, make(entry[0]), id, d, init);
+      return controls.attach(c, className, id, d, init);
     },
     startDrag(c, lock, ...args) {
       if (byScope.has(lock) || typeof lock === "string")
@@ -500,8 +663,6 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
       );
     },
     getBounds: (c, target) => table(bounds(c, byScope.get(target) ?? c)),
-    getBytesLoaded: () => 1,
-    getBytesTotal: () => 1,
   });
 
   for (const fn of ["localToGlobal", "globalToLocal"])
@@ -526,6 +687,7 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
     methods.set(name(fn), (c, ...args) => {
       const values = args.map(numeric);
       if (values.length > alpha) values[alpha] /= 100;
+      drawingStep(c, fn, values);
       c.graphics[fn](...values);
     });
   }
@@ -535,18 +697,63 @@ export function classicProject({ scene, scripts, version, classes = [] }) {
       host = bindings;
       return host.flash.display.MovieClip;
     },
-    initialize(stage) {
+    initialize(stage, clips, images = new Map(), canvas) {
       root = stage;
+      imageCache = images;
+      // Native typing must update sibling fields even on a stopped frame
+      // with no script polling the bound variable.
+      root.addEventListener(
+        "change",
+        (e) => boundFields.get(e.target)?.read(),
+        true,
+      );
       environment({
         lib,
         vm,
+        byScope,
+        clips,
+        canvas,
+        resolve,
+        path,
+        poseChanges,
+        wrap,
+        assets: scene.classicAssets,
+        sounds: scene.sounds,
         root,
         scope: wrap(root),
         flash: host.flash,
         trace: host.trace,
         table,
       });
-      getBitmap = bitmapData(lib, table, vm);
+      installTweens({ lib, vm, root, table });
+      controls = classicControls({ lib, vm, table, host, place });
+      methods.set(name("createClassObject"), controls.createClassObject);
+      const load = classicLoader({
+        root,
+        images,
+        assets: scene.classicAssets,
+        lib,
+        wrap,
+        resolve,
+        table,
+        erase,
+        empty(id, depth) {
+          const clip = new host.flash.display.MovieClip();
+          place(root, clip, id, depth);
+          return clip;
+        },
+        send: (clip, key) => send(clip, name(key)),
+      });
+      const video = classicVideo({ lib, vm, root, table, scene, images });
+      for (const [key, fn] of table({ ...load, ...video }))
+        methods.set(key, fn);
+      filters = classicFilters(lib, table, (data) => getBitmap(data));
+      const library = new Map();
+      for (const def of Object.values(scene.symbols)) {
+        const key = def.classicLinkage ?? def.linkage;
+        if (key && def.bitmap) library.set(key, images.get(def.bitmap));
+      }
+      getBitmap = bitmapData(lib, table, vm, byScope, filters, library);
       installStorage(lib, root.def.title, vm.charge);
       lib.set(
         lib.globals.get(name("Object")),

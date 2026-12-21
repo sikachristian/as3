@@ -18,9 +18,15 @@ export function recoverActions(project, version, owners) {
   legacy.frameOwners = owners;
   const classic = !!project.actionScriptVersion;
   let bound = 0;
+  const originals = new Map();
   for (const def of Object.values(scene.symbols)) {
     for (const p of def.children ?? []) {
       if (p.actionSource) {
+        // Multiple handlers on a single placement are edited as one block.
+        // Keep its original available even when the language is ambiguous.
+        if (!originals.has(p.actionSource))
+          originals.set(p.actionSource, originals.size);
+        p.archivedAction = originals.get(p.actionSource);
         if (classic) {
           p.instanceActions = p.actionSource;
           bound++;
@@ -29,6 +35,7 @@ export function recoverActions(project, version, owners) {
       }
     }
   }
+  if (originals.size) legacy.instanceSources = [...originals.keys()];
   if (!classic) {
     warnings.push("ActionScript preserved as inactive source");
     return project;

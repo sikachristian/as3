@@ -26,7 +26,7 @@ def stage_studio(dest, inspector):
         'playwright-core', 'esbuild/lib', 'esbuild/LICENSE.md', 'esbuild/package.json',
         '@babel/parser', '@jridgewell/sourcemap-codec', 'ag-psd/dist/bundle.js',
         'ag-psd/LICENSE', 'base64-js/LICENSE', 'pako/LICENSE', 'easeljs/lib/easeljs.min.js',
-        'easeljs/LICENSE.txt',
+        'easeljs/LICENSE.txt', '@ruffle-rs/ruffle',
     ):
         path = Path('node_modules') / dep
         copy(path, dest / path)
