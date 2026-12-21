@@ -1,6 +1,6 @@
 # Opening an FLA in flashERAS
 
-**flashERAS 1.0 RC · Build 1017**
+**flashERAS 1.0 RC · Build 1018**
 
 Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** per file, including each file in a companion pair. Large documents need additional memory for decoded media and timelines. Limits on decoded content and unsupported records still apply.
 
@@ -10,8 +10,8 @@ Studio accepts binary and ZIP-based FLAs up to **1 GiB (1,073,741,824 bytes)** p
 2. On the welcome screen choose **Open project…** and select the original `.fla`. For an unpacked XFL project, choose **Open XFL folder…** and select the folder containing `DOMDocument.xml`. Resume autosave restores an earlier conversion and skips the importer.
 3. Read the import warning. Check the stage dimensions, FPS, frame count and layer names against the source. Use the **Frame** field to inspect the start, middle, end and transitions. Studio may open on a populated frame so artwork is immediately visible.
 4. Inspect the Library for missing symbols. For a long binary timeline, each main row controls a synchronized symbol. Open that symbol to edit the individual placements. Blank exposures, audio cues and script-only rows can have keys without visible art.
-5. Check the language and the number of linked actions. Open **Actions → Current frame** or select a symbol and choose **Selected instance**. In the source build, click **Recovered instance** to review the archived handler. Open **Actions → Local files** to inspect attached `.as` files from classic XFL folders and ZIP FLAs. Review the source before running it. If a frame was archived without a language, select the correct language, click **Recovered frame** and **Apply**. See the [AS1 and AS2 guide](classic-actionscript.md).
-6. Choose **File → Export Project** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. In the source build choose **Projects → Play SWF** to compare interaction and sound against the original compiled movie. Studio’s SWF image import cannot recover the authoring timeline.
+5. Check the language and the number of linked actions. Open **Actions → Current frame** or select a symbol and choose **Selected instance**. Click **Recovered instance** to review the archived handler. Open **Actions → Local files** to inspect attached `.as` files from classic XFL folders and ZIP FLAs. Review the source before running it. If a frame was archived without a language, select the correct language, click **Recovered frame** and **Apply**. See the [AS1 and AS2 guide](classic-actionscript.md).
+6. Choose **File → Export Project** for a separate editable `.as3studio` copy. Use **Test Movie** for Studio playback. **Publish** produces browser HTML. Choose **Projects → Play SWF** to compare interaction and sound against the original compiled movie. Studio’s SWF image import cannot recover the authoring timeline.
 
 ## Recover missing symbols with a companion FLA
 

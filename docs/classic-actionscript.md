@@ -1,6 +1,6 @@
 # ActionScript 1, 2 and 3 in flashERAS
 
-Build 1017 introduced the classic source interpreter. Source build 1018 extends it and adds separate local playback for compiled SWFs. The download links for build 1017 predate those changes. One language applies to the entire project. AS3 remains the default, including for existing `.as3studio` projects with no language setting. AS3 continues to use Apache Royale and the flashERAS player. All three languages share the Stage, timeline, Test Movie and standalone HTML workflow.
+Build 1017 introduced the classic source interpreter. Build 1018 extends it and adds local playback for compiled SWFs on Mac and Windows. One language applies to the entire project. AS3 remains the default, including for existing `.as3studio` projects with no language setting. AS3 continues to use Apache Royale and the flashERAS player. All three languages share the Stage, timeline, Test Movie and standalone HTML workflow.
 
 ## Try a frame action
 

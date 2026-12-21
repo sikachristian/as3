@@ -12,7 +12,7 @@ In **New Project** select a language. Existing projects without a language setti
 
 For AS1 and AS2, select a clip and open **Actions → Selected instance** for button or clip events. Set **Linkage ID** in Properties for `attachMovie`. For AS2, use **Actions → AS2 classes** to add a class or interface, then set **AS2 class** in Properties to bind a clip. **Apply files** saves those definitions separately. **Apply** commits both frame and instance edits.
 
-In the source build, open **Actions → Local files** to attach classes, includes, data, images and sounds to a classic project. Use **Add folder** to preserve subfolders. Check the list, select a source file to edit it, then click **Apply files**. Your frame draft stays open. See [classic ActionScript](../../docs/classic-actionscript.md) for examples and limits.
+Open **Actions → Local files** to attach classes, includes, data, images and sounds to a classic project. Use **Add folder** to preserve subfolders. Check the list, select a source file to edit it, then click **Apply files**. Your frame draft stays open. See [classic ActionScript](../../docs/classic-actionscript.md) for examples and limits.
 
 When opening an older FLA, check how many actions were linked. **Recovered frame** loads the original frame text for review. For a placed handler, choose **Selected instance → Recovered instance**. You can close the dialog to discard edits. Scrubbing and **Play** preview the artwork. **Test Movie** runs scripts and **Publish → Standalone HTML** produces an offline player. See the [examples, limits and recovery guide](../../docs/classic-actionscript.md).
 
@@ -357,7 +357,7 @@ Drag across the numbered header to scrub the stage. Drag the ends of an onion sp
 
 ## Legacy SWF interchange
 
-In the source build, **Projects → Play SWF** opens a local FWS or CWS movie up to 64 MiB expanded in the bundled [Ruffle player](https://ruffle.rs/). Use **Pause**, **Resume**, **Restart** and the close button. The filename and latest trace appear outside the movie. Network requests and script access to the editor are disabled. Playback accuracy depends on the movie. Code in the SWF stays compiled.
+**Projects → Play SWF** opens a local FWS or CWS movie up to 64 MiB expanded in the bundled [Ruffle player](https://ruffle.rs/). Use **Pause**, **Resume**, **Restart** and the close button. The filename and latest trace appear outside the movie. Network requests and script access to the editor are disabled. Playback accuracy depends on the movie. Code in the SWF stays compiled.
 
 In Document Properties choose SWF bitmap frames to export a silent, script-free animation including the stage background. Save the editable project separately. Text controls and native buttons require HTML publishing. The export uses the PNG sheet size limits and a maximum side of 6,553 pixels.
 

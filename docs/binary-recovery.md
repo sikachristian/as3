@@ -1,6 +1,6 @@
 # Recover an older FLA
 
-**flashERAS 1.0 RC · Build 1017**
+**flashERAS 1.0 RC · Build 1018**
 
 Choose **Open project** and select a copy of the original FLA. Studio recognizes the compound document header used by older Flash releases. This recovery path is separate from the ZIP and folder XFL importer. It was tested on nine local binary documents with Flash 8, CS3 and CS4 record layouts. Neither the originals nor their assets are included in the repository.
 
