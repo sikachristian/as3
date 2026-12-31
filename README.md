@@ -4,6 +4,8 @@
 
 flashERAS is a free, open-source animation and interactive app editor. It brings the Flash authoring workflow to modern browsers. Draw a scene, turn artwork into reusable symbols, and use ActionScript 1, 2 or 3 to decide what happens when somebody clicks, drags, or plays a sound. The offline web player runs supported AS1 and AS2 source through an interpreter. The editor compiles AS3 with Apache Royale. Your audience needs no Flash Player.
 
+[![Buy me a coffee](docs/images/buy-me-a-coffee.svg)](https://buymeacoffee.com/christiansika)
+
 ## Get flashERAS 1.0 RC
 
 | [Download for Windows (.exe)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-Setup-x64.exe) | [Download for Mac (.dmg)](https://github.com/sikachristian/as3/releases/download/v1.0.0-rc.1/flashERAS-1.0-RC-arm64.dmg) |
